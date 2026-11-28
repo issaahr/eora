@@ -1,0 +1,203 @@
+import {
+  Box,
+  Button,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
+
+import { eoraTokens } from '../../theme/eoraTokens';
+import type { AccountTransaction } from '../../types/history';
+import { TransactionType, transactionTypeLabels } from '../../types/transaction';
+import { formatDecimalCurrency } from '../../utils/currency';
+
+interface HistoryEntriesProps {
+  desktop: boolean;
+  transactions: AccountTransaction[];
+  actionsDisabled: boolean;
+  onEdit(transaction: AccountTransaction): void;
+  onDelete(transaction: AccountTransaction): void;
+}
+
+type EntryActionsProps = Pick<HistoryEntriesProps, 'actionsDisabled' | 'onEdit' | 'onDelete'> & {
+  transaction: AccountTransaction;
+};
+
+function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryActionsProps) {
+  if (!transaction.isManualExpense && !transaction.isManualIncome && !transaction.isManualTransfer) return null;
+
+  return (
+    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      <Button
+        size="small"
+        aria-label={'Editar ' + transaction.description}
+        aria-haspopup="dialog"
+        disabled={actionsDisabled}
+        onClick={() => onEdit(transaction)}
+      >
+        Editar
+      </Button>
+      <Button
+        size="small"
+        color="error"
+        aria-label={'Excluir ' + transaction.description}
+        aria-haspopup="dialog"
+        disabled={actionsDisabled}
+        onClick={() => onDelete(transaction)}
+      >
+        Excluir
+      </Button>
+    </Stack>
+  );
+}
+
+function accountLabel(transaction: AccountTransaction) {
+  return transaction.destinationAccountName
+    ? transaction.accountName + ' → ' + transaction.destinationAccountName
+    : transaction.accountName;
+}
+
+function EntryDate({ date, short = false }: { date: string; short?: boolean }) {
+  const [year, month, day] = date.split('-');
+  return (
+    <Typography component="time" dateTime={date} variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+      {short ? day + '/' + month : day + '/' + month + '/' + year}
+    </Typography>
+  );
+}
+
+function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
+  const isIncome = transaction.type === TransactionType.Income;
+  const isExpense = transaction.type === TransactionType.Expense;
+
+  return (
+    <Typography
+      component="span"
+      variant="amount"
+      color={isIncome ? 'success.main' : isExpense ? 'error.main' : 'text.primary'}
+      sx={{ overflowWrap: 'anywhere' }}
+    >
+      {isIncome && <span aria-hidden="true">▲ +</span>}
+      {isExpense && <span aria-hidden="true">▼ −</span>}
+      {formatDecimalCurrency(transaction.amountDecimal)}
+    </Typography>
+  );
+}
+
+export function HistoryEntries({ desktop, transactions, ...actions }: HistoryEntriesProps) {
+  if (transactions.length === 0) {
+    return (
+      <Typography role="status" color="text.secondary">
+        Nenhum lançamento neste mês.
+      </Typography>
+    );
+  }
+
+  if (!desktop) {
+    return (
+      <Paper
+        component="ul"
+        role="list"
+        variant="outlined"
+        aria-label="Lançamentos do mês"
+        sx={{ listStyle: 'none', m: 0, p: 0, borderColor: 'text.primary' }}
+      >
+        {transactions.map((transaction) => (
+          <Box
+            key={transaction.id}
+            component="li"
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'auto minmax(0, 1fr) minmax(0, auto)',
+              gap: 2,
+              p: 3,
+              '& + &': { borderTop: 1, borderColor: 'divider' },
+            }}
+          >
+            <EntryDate date={transaction.transactionDate} short />
+            <Box sx={{ overflowWrap: 'anywhere' }}>
+              <Typography>{transaction.description}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {transactionTypeLabels[transaction.type]} · {accountLabel(transaction)}
+              </Typography>
+            </Box>
+            <Box sx={{ maxWidth: eoraTokens.ledger.mobileAmountWidth, textAlign: 'right' }}>
+              <EntryAmount transaction={transaction} />
+            </Box>
+            <Box sx={{ gridColumn: '2 / -1', '&:empty': { display: 'none' } }}>
+              <EntryActions transaction={transaction} {...actions} />
+            </Box>
+          </Box>
+        ))}
+      </Paper>
+    );
+  }
+
+  return (
+    <TableContainer component={Paper} variant="outlined" sx={{ borderColor: 'text.primary' }}>
+      <Table
+        aria-label="Lançamentos do mês"
+        size="small"
+        sx={{ '& .MuiTableCell-root': { px: 3, py: 2, overflowWrap: 'anywhere' } }}
+      >
+        <TableHead
+          sx={{
+            '& .MuiTableCell-root': {
+              typography: 'button',
+              borderBottom: eoraTokens.ledger.headerRule,
+              borderColor: 'text.primary',
+            },
+          }}
+        >
+          <TableRow>
+            <TableCell scope="col">Data</TableCell>
+            <TableCell scope="col">Descrição</TableCell>
+            <TableCell scope="col">Conta</TableCell>
+            <TableCell scope="col" align="right">
+              Entradas
+            </TableCell>
+            <TableCell scope="col" align="right">
+              Saídas
+            </TableCell>
+            <TableCell scope="col" align="right">
+              Ações
+            </TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {transactions.map((transaction) => (
+            <TableRow key={transaction.id} sx={{ '&:last-child td': { borderBottom: 0 } }}>
+              <TableCell>
+                <EntryDate date={transaction.transactionDate} />
+              </TableCell>
+              <TableCell>
+                <Typography>{transaction.description}</Typography>
+                {transaction.type === TransactionType.Transfer && (
+                  <Typography component="div" variant="body2" color="text.secondary">
+                    Transferência · <EntryAmount transaction={transaction} />
+                  </Typography>
+                )}
+              </TableCell>
+              <TableCell>{accountLabel(transaction)}</TableCell>
+              <TableCell align="right">
+                {transaction.type === TransactionType.Income && <EntryAmount transaction={transaction} />}
+              </TableCell>
+              <TableCell align="right">
+                {transaction.type === TransactionType.Expense && <EntryAmount transaction={transaction} />}
+              </TableCell>
+              <TableCell align="right">
+                <EntryActions transaction={transaction} {...actions} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}

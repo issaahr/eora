@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Alert, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { manualTransactionSchema } from '../../schemas/manualEntrySchema';
@@ -12,46 +12,37 @@ import type {
   ManualTransactionRequest,
   ManualTransferRequest,
 } from '../../types/history';
-import { manualTransactionLabels } from '../../types/history';
+import { manualKindByType, manualTransactionLabels } from '../../types/history';
+import { FormDialog } from '../common/FormDialog';
 
-interface ManualTransactionFormProps {
-  kind: ManualTransactionKind;
+interface ManualTransactionDialogProps {
   accounts: Account[];
   defaultAccountId: number | null;
   defaultDate: string;
   transaction: AccountTransaction | null;
-  disabled: boolean;
-  children: ReactNode;
-  onSave(entry: ManualTransactionRequest | ManualTransferRequest): Promise<void>;
-  onCancel(): void;
+  onSave(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest): Promise<void>;
+  onClose(): void;
 }
 
-export function ManualTransactionForm({
-  kind,
+export function ManualTransactionDialog({
   accounts,
   defaultAccountId,
   defaultDate,
   transaction,
-  disabled,
-  children,
   onSave,
-  onCancel,
-}: ManualTransactionFormProps) {
-  const isTransfer = kind === 'transfer';
-  const label = manualTransactionLabels[kind];
-  const title = transaction ? 'Editar ' + label : 'Nova ' + label;
+  onClose,
+}: ManualTransactionDialogProps) {
   const [submitError, setSubmitError] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const { control, getFieldState, getValues, register, handleSubmit, reset, setValue, formState } = useForm<
+  const { control, getFieldState, register, handleSubmit, clearErrors, setValue, formState } = useForm<
     z.input<typeof manualTransactionSchema>,
     unknown,
     z.output<typeof manualTransactionSchema>
   >({
     resolver: zodResolver(manualTransactionSchema),
     defaultValues: {
-      kind,
+      kind: transaction ? manualKindByType[transaction.type] : 'expense',
       accountId: String(transaction?.accountId ?? defaultAccountId ?? ''),
-      ...(isTransfer ? { destinationAccountId: String(transaction?.destinationAccountId ?? '') } : {}),
+      destinationAccountId: String(transaction?.destinationAccountId ?? ''),
       description: transaction?.description ?? '',
       amount: transaction?.amountDecimal.replace('.', ',') ?? '',
       transactionDate: transaction?.transactionDate ?? defaultDate,
@@ -59,14 +50,14 @@ export function ManualTransactionForm({
   });
   const { errors, isSubmitting } = formState;
   const destinationError = getFieldState('destinationAccountId', formState).error;
+  const { ref: descriptionRef, ...descriptionField } = register('description');
+  const { ref: dateRef, ...dateField } = register('transactionDate');
+  const { ref: amountRef, ...amountField } = register('amount');
 
-  useEffect(() => {
-    if (transaction) {
-      heading.current?.focus();
-    } else if (defaultAccountId !== null) {
-      setValue('accountId', String(defaultAccountId), { shouldValidate: true });
-    }
-  }, [defaultAccountId, setValue, transaction]);
+  const kind = useWatch({ control, name: 'kind' });
+  const isTransfer = kind === 'transfer';
+  const label = manualTransactionLabels[kind];
+  const needsAccounts = accounts.length < (isTransfer ? 2 : 1);
 
   const submit = handleSubmit(async (payload) => {
     setSubmitError(false);
@@ -74,22 +65,51 @@ export function ManualTransactionForm({
       const { accountId, description, amount, transactionDate } = payload;
       const entry = { accountId, description, amount, transactionDate };
       await onSave(
+        payload.kind,
         payload.kind === 'transfer' ? { ...entry, destinationAccountId: payload.destinationAccountId } : entry,
       );
-      if (!transaction) {
-        reset({ ...getValues(), description: '', amount: '' });
-      }
     } catch {
       setSubmitError(true);
     }
   });
 
   return (
-    <Stack component="form" aria-labelledby="transaction-heading" spacing={2} onSubmit={submit} noValidate>
-      <Typography variant="h6" component="h2" id="transaction-heading" tabIndex={-1} ref={heading}>
-        {title}
-      </Typography>
-      {children}
+    <FormDialog
+      title={transaction ? 'Editar ' + label : 'Novo lançamento'}
+      submitLabel={transaction ? 'Salvar alterações' : 'Lançar ' + label}
+      busy={isSubmitting}
+      submitDisabled={needsAccounts}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      {!transaction && (
+        <ToggleButtonGroup
+          aria-label="Tipo de lançamento"
+          value={kind}
+          exclusive
+          fullWidth
+          size="small"
+          disabled={isSubmitting}
+          onChange={(_, value: ManualTransactionKind | null) => {
+            if (value) {
+              setValue('kind', value);
+              clearErrors();
+            }
+          }}
+          sx={{ '& .MuiToggleButton-root': { px: 2 } }}
+        >
+          <ToggleButton value="expense">Despesa</ToggleButton>
+          <ToggleButton value="income">Receita</ToggleButton>
+          <ToggleButton value="transfer">Transferência</ToggleButton>
+        </ToggleButtonGroup>
+      )}
+      {needsAccounts && (
+        <Alert severity="info">
+          {isTransfer
+            ? 'Cadastre duas contas para lançar uma transferência.'
+            : 'Crie uma conta manual para registrar um lançamento.'}
+        </Alert>
+      )}
       {submitError && <Alert severity="error">Não foi possível salvar o lançamento. Tente novamente.</Alert>}
       <Controller
         name="accountId"
@@ -100,7 +120,7 @@ export function ManualTransactionForm({
             inputRef={ref}
             select
             label={isTransfer ? 'Conta de origem' : 'Conta'}
-            disabled={disabled || isSubmitting}
+            disabled={needsAccounts || isSubmitting}
             error={!!errors.accountId}
             helperText={errors.accountId?.message}
           >
@@ -123,7 +143,7 @@ export function ManualTransactionForm({
               inputRef={ref}
               select
               label="Conta de destino"
-              disabled={disabled || isSubmitting}
+              disabled={needsAccounts || isSubmitting}
               error={!!destinationError}
               helperText={destinationError?.message}
             >
@@ -139,7 +159,10 @@ export function ManualTransactionForm({
       )}
       <TextField
         label="Descrição"
-        {...register('description')}
+        autoFocus={transaction !== null}
+        disabled={isSubmitting}
+        {...descriptionField}
+        inputRef={descriptionRef}
         error={!!errors.description}
         helperText={errors.description?.message}
       />
@@ -147,31 +170,25 @@ export function ManualTransactionForm({
         <TextField
           label="Data da movimentação"
           type="date"
+          disabled={isSubmitting}
           slotProps={{ inputLabel: { shrink: true } }}
-          {...register('transactionDate')}
+          {...dateField}
+          inputRef={dateRef}
           error={!!errors.transactionDate}
           helperText={errors.transactionDate?.message}
           fullWidth
         />
         <TextField
           label="Valor (R$)"
+          disabled={isSubmitting}
           slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-          {...register('amount')}
+          {...amountField}
+          inputRef={amountRef}
           error={!!errors.amount}
           helperText={errors.amount?.message}
           fullWidth
         />
       </Stack>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-        {transaction && (
-          <Button type="button" onClick={onCancel} disabled={isSubmitting}>
-            Cancelar edição
-          </Button>
-        )}
-        <Button type="submit" variant="contained" disabled={disabled || isSubmitting}>
-          {transaction ? 'Salvar alterações' : 'Lançar ' + label}
-        </Button>
-      </Stack>
-    </Stack>
+    </FormDialog>
   );
 }

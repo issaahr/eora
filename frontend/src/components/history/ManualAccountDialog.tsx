@@ -1,47 +1,51 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, TextField } from '@mui/material';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { manualAccountSchema } from '../../schemas/manualEntrySchema';
+import { FormDialog } from '../common/FormDialog';
 
-interface ManualAccountFormProps {
-  disabled: boolean;
+interface ManualAccountDialogProps {
+  onClose(): void;
   onCreate(name: string): Promise<void>;
 }
 
-export function ManualAccountForm({ disabled, onCreate }: ManualAccountFormProps) {
+export function ManualAccountDialog({ onClose, onCreate }: ManualAccountDialogProps) {
   const [submitError, setSubmitError] = useState(false);
-  const { register, handleSubmit, reset, formState } = useForm({
+  const { register, handleSubmit, formState } = useForm({
     resolver: zodResolver(manualAccountSchema),
     defaultValues: { name: '' },
   });
+  const { ref, ...nameField } = register('name');
 
   const submit = handleSubmit(async ({ name }) => {
     setSubmitError(false);
     try {
       await onCreate(name);
-      reset();
     } catch {
       setSubmitError(true);
     }
   });
 
   return (
-    <Stack component="form" aria-label="Nova conta manual" spacing={2} onSubmit={submit} noValidate>
-      <Typography variant="h6" component="h2">
-        Nova conta manual
-      </Typography>
+    <FormDialog
+      title="Nova conta manual"
+      submitLabel="Criar conta"
+      busy={formState.isSubmitting}
+      onSubmit={submit}
+      onClose={onClose}
+    >
       {submitError && <Alert severity="error">Não foi possível cadastrar a conta. Tente novamente.</Alert>}
       <TextField
         label="Nome da conta"
-        {...register('name')}
+        autoFocus
+        disabled={formState.isSubmitting}
+        {...nameField}
+        inputRef={ref}
         error={!!formState.errors.name}
         helperText={formState.errors.name?.message}
       />
-      <Button type="submit" variant="outlined" disabled={disabled || formState.isSubmitting}>
-        Criar conta
-      </Button>
-    </Stack>
+    </FormDialog>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   CircularProgress,
   Dialog,
@@ -7,11 +8,14 @@ import {
   DialogContentText,
   DialogTitle,
 } from '@mui/material';
+import { useId } from 'react';
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
+  error?: string;
+  confirmLabel?: string;
   isConfirming?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -23,17 +27,39 @@ interface ConfirmDialogProps {
  * a ação assíncrona (ex: delete) está em andamento, evitando cliques
  * duplicados.
  */
-export function ConfirmDialog({ open, title, message, isConfirming = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  error,
+  confirmLabel = 'Confirmar',
+  isConfirming = false,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
+  const messageId = useId();
+
   return (
-    <Dialog open={open} onClose={isConfirming ? undefined : onCancel}>
+    <Dialog
+      open={open}
+      fullWidth
+      maxWidth="xs"
+      aria-describedby={messageId}
+      onClose={isConfirming ? undefined : onCancel}
+    >
       <DialogTitle>{title}</DialogTitle>
 
-      <DialogContent>
-        <DialogContentText>{message}</DialogContentText>
+      <DialogContent dividers>
+        <DialogContentText id={messageId}>{message}</DialogContentText>
+        {error && (
+          <Alert severity="error" sx={{ mt: 3 }}>
+            {error}
+          </Alert>
+        )}
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={onCancel} disabled={isConfirming}>
+        <Button autoFocus onClick={onCancel} disabled={isConfirming}>
           Cancelar
         </Button>
 
@@ -42,9 +68,9 @@ export function ConfirmDialog({ open, title, message, isConfirming = false, onCo
           variant="contained"
           onClick={onConfirm}
           disabled={isConfirming}
-          startIcon={isConfirming ? <CircularProgress size={16} color="inherit" /> : undefined}
+          startIcon={isConfirming ? <CircularProgress size="1em" color="inherit" aria-hidden="true" /> : undefined}
         >
-          Confirmar
+          {confirmLabel}
         </Button>
       </DialogActions>
     </Dialog>

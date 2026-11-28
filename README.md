@@ -66,6 +66,10 @@ Consulte os guias específicos:
 - [Escopo do MVP](./docs/project-scope.md)
 - [Instruções de desenvolvimento](./AGENTS.md)
 
+## Integração contínua
+
+O [workflow de CI](./.github/workflows/ci.yml) roda em pull requests para `main` e em pushes na `main`. O job **Frontend** instala as dependências pelo lockfile, roda lint e testes e gera o build. O job **Backend** usa o SDK do `global.json` para rodar a suíte em `Release`.
+
 ## Licença
 
 Este projeto está disponível sob a licença MIT.

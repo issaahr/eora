@@ -149,3 +149,15 @@ O catálogo começa vazio. Use `POST /api/Category` pelo Swagger com um nome fic
 A resposta `201` traz o identificador interno e o nome sem os espaços nas pontas. Envie `{"name":"alimentação de teste"}` para conferir o conflito `409`. A comparação ignora maiúsculas e minúsculas, espaços nas pontas e formas Unicode canonicamente equivalentes. Nomes vazios, só com espaços ou com mais de 150 caracteres retornam `400`.
 
 Use `GET /api/Category` para conferir a lista ordenada pelo nome normalizado. A resposta é `200`, com uma lista vazia se ainda não houver categorias.
+
+### Classificar um lançamento
+
+Crie uma categoria e um lançamento de teste vinculado a uma conta. Use o ID do lançamento em `PUT /api/Transaction/{id}/category` e o ID retornado pelo catálogo no corpo da requisição.
+
+```json
+{"categoryId":1}
+```
+
+A resposta `200` traz `transactionId`, `categoryId`, `categoryName` e `categoryManuallySet`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
+
+Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do lançamento. O item traz a categoria efetiva e a indicação de decisão manual. Uma transação ainda sem decisão tem `categoryManuallySet: false`. Depois de limpar a categoria manualmente, `categoryId` e `categoryName` ficam nulos e `categoryManuallySet` fica verdadeiro. A operação vale para lançamentos de qualquer origem vinculados a uma conta.

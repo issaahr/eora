@@ -70,6 +70,10 @@ Contas e transações têm identidade interna. As referências externas ficam as
 
 A data da movimentação tem significado financeiro e `CreatedAt` registra a criação do lançamento. No cartão, o histórico pode apresentar a data original da compra e os agregados mensais usam o mês de vencimento da fatura. Cada parcela segue a sua própria fatura. As regras de fechamento estão no [escopo do MVP](project-scope.md).
 
+### Classificação
+
+`CategoryId` guarda o vínculo com a categoria interna. A operação de classificação manual grava `CategoryManuallySet` mesmo quando a categoria é removida. Assim, a ingestão pode distinguir uma escolha explícita de um lançamento que ainda pode receber sugestão. [Revisão de classificações](https://github.com/issaahr/eora/issues/16)
+
 ### Valores monetários
 
 Valores financeiros utilizam `decimal` no backend, evitando problemas de precisão comuns ao tipo `double`.

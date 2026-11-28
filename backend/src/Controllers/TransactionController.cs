@@ -176,6 +176,26 @@ public sealed class TransactionController(
     }
 
     /// <summary>
+    /// Atribui, troca ou limpa a categoria de um lançamento do Livro-caixa e registra a decisão manual.
+    /// </summary>
+    /// <param name="id">Identificador interno do lançamento.</param>
+    /// <param name="request">Identificador interno da categoria ou nulo para limpar o vínculo.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>O identificador do lançamento, a categoria efetiva e a indicação de decisão manual.</returns>
+    [HttpPut("{id:int}/category")]
+    [ProducesResponseType<TransactionCategoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<TransactionCategoryResponse>> SetCategory(
+        int id,
+        SetTransactionCategoryRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await service.SetCategoryAsync(id, request, cancellationToken));
+    }
+
+    /// <summary>
     /// Lista uma página do mês, com filtro opcional por conta e totais do período.
     /// </summary>
     /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e conta opcional.</param>

@@ -22,4 +22,4 @@ export const manualExpenseSchema = z.object({
   transactionDate: z.iso.date({ error: 'Informe a data da movimentação.' }),
 });
 
-export type CreateManualExpense = z.output<typeof manualExpenseSchema>;
+export type ManualExpense = z.output<typeof manualExpenseSchema>;

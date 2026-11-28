@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import type { CreateManualExpense } from '../schemas/manualEntrySchema';
+import type { ManualExpense } from '../schemas/manualEntrySchema';
 import { historyService } from '../services/historyService';
 
 function todayInFortaleza() {
@@ -67,10 +67,25 @@ export function useHistory() {
     return account;
   }
 
-  async function createExpense(expense: CreateManualExpense) {
+  function refreshHistory() {
+    setHistoryStatus('loading');
+    setHistoryRevision((revision) => revision + 1);
+  }
+
+  async function createExpense(expense: ManualExpense) {
     await historyService.createExpense(expense);
     setMonth(expense.transactionDate.slice(0, 7));
-    setHistoryRevision((revision) => revision + 1);
+    refreshHistory();
+  }
+
+  async function updateExpense(id: number, expense: ManualExpense) {
+    await historyService.updateExpense(id, expense);
+    refreshHistory();
+  }
+
+  async function deleteExpense(id: number) {
+    await historyService.deleteExpense(id);
+    refreshHistory();
   }
 
   return {
@@ -83,7 +98,9 @@ export function useHistory() {
     historyStatus,
     createAccount,
     createExpense,
+    updateExpense,
+    deleteExpense,
     retryAccounts: () => setAccountsRevision((revision) => revision + 1),
-    retryHistory: () => setHistoryRevision((revision) => revision + 1),
+    retryHistory: refreshHistory,
   };
 }

@@ -9,5 +9,6 @@ public sealed record AccountTransactionResponse(
     string Description,
     decimal Amount,
     TransactionType Type,
-    DateOnly TransactionDate
+    DateOnly TransactionDate,
+    bool IsManualExpense
 );

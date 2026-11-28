@@ -20,6 +20,7 @@ public class Transaction
     public int? AccountId { get; set; }
     public Account? Account { get; set; }
     public DateOnly? TransactionDate { get; set; }
+    public TransactionOrigin? Origin { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

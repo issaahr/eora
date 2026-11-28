@@ -3,10 +3,10 @@ using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 
 namespace HouseholdExpenseManager.Api.Validators.Transaction;
 
-public sealed class CreateManualExpenseRequestValidator
-    : AbstractValidator<CreateManualExpenseRequest>
+public sealed class ManualExpenseRequestValidator
+    : AbstractValidator<ManualExpenseRequest>
 {
-    public CreateManualExpenseRequestValidator()
+    public ManualExpenseRequestValidator()
     {
         RuleFor(request => request.AccountId)
             .GreaterThan(0)

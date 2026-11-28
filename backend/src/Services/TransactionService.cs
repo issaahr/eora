@@ -19,12 +19,10 @@ public sealed class TransactionService(AppDbContext context)
 {
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> CreateManualExpenseAsync(
-        CreateManualExpenseRequest request,
+        ManualExpenseRequest request,
         CancellationToken cancellationToken)
     {
-        Account account = await context.Accounts
-            .FirstOrDefaultAsync(account => account.Id == request.AccountId, cancellationToken)
-            ?? throw new NotFoundException("Conta não encontrada.");
+        Account account = await GetAccountAsync(request.AccountId, cancellationToken);
 
         Transaction transaction = new()
         {
@@ -32,16 +30,39 @@ public sealed class TransactionService(AppDbContext context)
             TransactionDate = request.TransactionDate,
             Description = request.Description.Trim(),
             Amount = request.Amount,
-            Type = TransactionType.Expense
+            Type = TransactionType.Expense,
+            Origin = TransactionOrigin.Manual
         };
 
         context.Transactions.Add(transaction);
         await context.SaveChangesAsync(cancellationToken);
 
-        return new AccountTransactionResponse(
-            transaction.Id, account.Id, account.Name, transaction.Description,
-            transaction.Amount, transaction.Type, request.TransactionDate
-        );
+        return MapAccountTransaction(transaction);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountTransactionResponse> UpdateManualExpenseAsync(
+        int id,
+        ManualExpenseRequest request,
+        CancellationToken cancellationToken)
+    {
+        Transaction transaction = await GetManualExpenseAsync(id, cancellationToken);
+        transaction.Account = await GetAccountAsync(request.AccountId, cancellationToken);
+        transaction.Description = request.Description.Trim();
+        transaction.Amount = request.Amount;
+        transaction.TransactionDate = request.TransactionDate;
+
+        await SaveManualExpenseChangeAsync(cancellationToken);
+
+        return MapAccountTransaction(transaction);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken)
+    {
+        Transaction transaction = await GetManualExpenseAsync(id, cancellationToken);
+        context.Transactions.Remove(transaction);
+        await SaveManualExpenseChangeAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -64,7 +85,8 @@ public sealed class TransactionService(AppDbContext context)
                 transaction.Description,
                 transaction.Amount,
                 transaction.Type,
-                transaction.TransactionDate!.Value
+                transaction.TransactionDate!.Value,
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Expense
             ))
             .ToListAsync(cancellationToken);
     }
@@ -167,6 +189,47 @@ public sealed class TransactionService(AppDbContext context)
             .ToList();
     }
 
+
+    private async Task<Account> GetAccountAsync(int id, CancellationToken cancellationToken)
+    {
+        return await context.Accounts.FirstOrDefaultAsync(account => account.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Conta não encontrada.");
+    }
+
+    private async Task<Transaction> GetManualExpenseAsync(int id, CancellationToken cancellationToken)
+    {
+        return await context.Transactions.FirstOrDefaultAsync(transaction =>
+            transaction.Id == id
+            && transaction.Origin == TransactionOrigin.Manual
+            && transaction.Type == TransactionType.Expense, cancellationToken)
+            ?? throw new NotFoundException("Despesa manual não encontrada.");
+    }
+
+    private async Task SaveManualExpenseChangeAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new NotFoundException("Despesa manual não encontrada.");
+        }
+    }
+
+    private static AccountTransactionResponse MapAccountTransaction(Transaction transaction)
+    {
+        return new AccountTransactionResponse(
+            transaction.Id,
+            transaction.Account!.Id,
+            transaction.Account.Name,
+            transaction.Description,
+            transaction.Amount,
+            transaction.Type,
+            transaction.TransactionDate!.Value,
+            true
+        );
+    }
 
     /// <summary>
     /// Converte uma entidade para o DTO de resposta.

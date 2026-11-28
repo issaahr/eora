@@ -97,3 +97,7 @@ Pelo Livro-caixa, crie uma conta manual, registre uma despesa com a data da movi
 | Conferir o mês seguinte | `GET /api/Transaction/history?month=2026-11-01` | `200` com lista vazia em um banco de teste sem outros lançamentos |
 
 O filtro `month` exige o primeiro dia do mês. O histórico usa a data informada no lançamento e inclui transações vinculadas a contas.
+
+No Livro-caixa, use **Editar** para alterar a conta, a descrição, o valor ou a data. Se a nova data pertencer a outro mês, o histórico atualiza o mês selecionado e a despesa passa a aparecer no mês de destino. Use **Excluir** e confirme para retirar a despesa do histórico.
+
+Pela API, `PUT /api/Transaction/manual-expense/{id}` recebe os mesmos campos usados na criação e retorna `200` com a despesa atualizada. `DELETE /api/Transaction/manual-expense/{id}` retorna `204` ao excluir. Os dois endpoints retornam `404` se o ID não identificar uma despesa manual.

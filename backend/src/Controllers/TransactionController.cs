@@ -28,11 +28,46 @@ public sealed class TransactionController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualExpense(
-        CreateManualExpenseRequest request,
+        ManualExpenseRequest request,
         CancellationToken cancellationToken)
     {
         AccountTransactionResponse response = await service.CreateManualExpenseAsync(request, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, response);
+    }
+
+    /// <summary>
+    /// Atualiza uma despesa manual e sua data de movimentação.
+    /// </summary>
+    /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="request">Novos dados da conta, descrição, valor e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>A despesa atualizada, no mês da nova data.</returns>
+    [HttpPut("manual-expense/{id:int}")]
+    [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AccountTransactionResponse>> UpdateManualExpense(
+        int id,
+        ManualExpenseRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await service.UpdateManualExpenseAsync(id, request, cancellationToken));
+    }
+
+    /// <summary>
+    /// Exclui uma despesa manual do histórico.
+    /// </summary>
+    /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    [HttpDelete("manual-expense/{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DeleteManualExpense(int id, CancellationToken cancellationToken)
+    {
+        await service.DeleteManualExpenseAsync(id, cancellationToken);
+        return NoContent();
     }
 
     /// <summary>

@@ -15,18 +15,26 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useHistory } from '../hooks/useHistory';
 import { manualAccountSchema, manualExpenseSchema } from '../schemas/manualEntrySchema';
+import type { AccountTransaction } from '../services/historyService';
 import { formatCurrency } from '../utils/currency';
 
 export function HistoryPage() {
   const history = useHistory();
   const [accountError, setAccountError] = useState(false);
   const [expenseError, setExpenseError] = useState(false);
+  const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AccountTransaction | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(false);
+  const expenseHeading = useRef<HTMLHeadingElement>(null);
+  const isEditing = editingExpenseId !== null;
   const accountForm = useForm({
     resolver: zodResolver(manualAccountSchema),
     defaultValues: { name: '' },
@@ -43,7 +51,7 @@ export function HistoryPage() {
     try {
       const account = await history.createAccount(name);
       accountForm.reset();
-      expenseForm.setValue('accountId', String(account.id), { shouldValidate: true });
+      if (!isEditing) expenseForm.setValue('accountId', String(account.id), { shouldValidate: true });
     } catch {
       setAccountError(true);
     }
@@ -52,7 +60,12 @@ export function HistoryPage() {
   const submitExpense = expenseForm.handleSubmit(async (expense) => {
     setExpenseError(false);
     try {
-      await history.createExpense(expense);
+      if (editingExpenseId === null) {
+        await history.createExpense(expense);
+      } else {
+        await history.updateExpense(editingExpenseId, expense);
+        setEditingExpenseId(null);
+      }
       expenseForm.reset({
         accountId: String(expense.accountId),
         description: '',
@@ -63,6 +76,44 @@ export function HistoryPage() {
       setExpenseError(true);
     }
   });
+
+  function startEditing(transaction: AccountTransaction) {
+    setExpenseError(false);
+    setEditingExpenseId(transaction.id);
+    expenseForm.reset({
+      accountId: String(transaction.accountId),
+      description: transaction.description,
+      amount: transaction.amount.toFixed(2).replace('.', ','),
+      transactionDate: transaction.transactionDate,
+    });
+    expenseHeading.current?.focus();
+  }
+
+  function cancelEditing() {
+    setExpenseError(false);
+    setEditingExpenseId(null);
+    expenseForm.reset({
+      accountId: expenseForm.getValues('accountId'),
+      description: '',
+      amount: '',
+      transactionDate: history.today,
+    });
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete || isDeleting) return;
+
+    setDeleteError(false);
+    setIsDeleting(true);
+    try {
+      await history.deleteExpense(pendingDelete.id);
+      setPendingDelete(null);
+    } catch {
+      setDeleteError(true);
+    } finally {
+      setIsDeleting(false);
+    }
+  }
 
   return (
     <Stack spacing={3}>
@@ -90,9 +141,9 @@ export function HistoryPage() {
         </Button>
       </Stack>
 
-      <Stack component="form" aria-label="Nova despesa" spacing={2} onSubmit={submitExpense} noValidate>
-        <Typography variant="h6" component="h2">
-          Nova despesa
+      <Stack component="form" aria-labelledby="expense-heading" spacing={2} onSubmit={submitExpense} noValidate>
+        <Typography variant="h6" component="h2" id="expense-heading" tabIndex={-1} ref={expenseHeading}>
+          {isEditing ? 'Editar despesa' : 'Nova despesa'}
         </Typography>
         {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
         {history.accountsStatus === 'error' && (
@@ -151,15 +202,22 @@ export function HistoryPage() {
             fullWidth
           />
         </Stack>
-        <Button
-          type="submit"
-          variant="contained"
-          disabled={
-            expenseForm.formState.isSubmitting || history.accountsStatus !== 'ready' || history.accounts.length === 0
-          }
-        >
-          Lançar despesa
-        </Button>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          {isEditing && (
+            <Button type="button" onClick={cancelEditing} disabled={expenseForm.formState.isSubmitting}>
+              Cancelar edição
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={
+              expenseForm.formState.isSubmitting || history.accountsStatus !== 'ready' || history.accounts.length === 0
+            }
+          >
+            {isEditing ? 'Salvar alterações' : 'Lançar despesa'}
+          </Button>
+        </Stack>
       </Stack>
 
       <Stack spacing={2} component="section" aria-labelledby="history-title">
@@ -193,6 +251,7 @@ export function HistoryPage() {
                     <TableCell>Descrição</TableCell>
                     <TableCell>Conta</TableCell>
                     <TableCell align="right">Valor</TableCell>
+                    <TableCell align="right">Ações</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -202,6 +261,32 @@ export function HistoryPage() {
                       <TableCell>{transaction.description}</TableCell>
                       <TableCell>{transaction.accountName}</TableCell>
                       <TableCell align="right">{formatCurrency(transaction.amount)}</TableCell>
+                      <TableCell align="right">
+                        {transaction.isManualExpense && (
+                          <>
+                            <Button
+                              size="small"
+                              aria-label={`Editar ${transaction.description}`}
+                              disabled={isEditing || expenseForm.formState.isSubmitting}
+                              onClick={() => startEditing(transaction)}
+                            >
+                              Editar
+                            </Button>
+                            <Button
+                              size="small"
+                              color="error"
+                              aria-label={`Excluir ${transaction.description}`}
+                              disabled={isEditing || expenseForm.formState.isSubmitting}
+                              onClick={() => {
+                                setDeleteError(false);
+                                setPendingDelete(transaction);
+                              }}
+                            >
+                              Excluir
+                            </Button>
+                          </>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -209,6 +294,18 @@ export function HistoryPage() {
             </TableContainer>
           ))}
       </Stack>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Excluir despesa"
+        message={
+          deleteError
+            ? 'Não foi possível excluir a despesa. Tente novamente.'
+            : `Excluir a despesa “${pendingDelete?.description ?? ''}” do histórico?`
+        }
+        isConfirming={isDeleting}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
     </Stack>
   );
 }

@@ -1,4 +1,4 @@
-import type { CreateManualExpense } from '../schemas/manualEntrySchema';
+import type { ManualExpense } from '../schemas/manualEntrySchema';
 import { api } from './api';
 
 interface Account {
@@ -6,9 +6,10 @@ interface Account {
   name: string;
 }
 
-interface AccountTransaction extends CreateManualExpense {
+export interface AccountTransaction extends ManualExpense {
   id: number;
   accountName: string;
+  isManualExpense: boolean;
 }
 
 export const historyService = {
@@ -30,7 +31,15 @@ export const historyService = {
     return data;
   },
 
-  async createExpense(expense: CreateManualExpense): Promise<void> {
+  async createExpense(expense: ManualExpense): Promise<void> {
     await api.post('/api/transaction/manual-expense', expense);
+  },
+
+  async updateExpense(id: number, expense: ManualExpense): Promise<void> {
+    await api.put(`/api/transaction/manual-expense/${id}`, expense);
+  },
+
+  async deleteExpense(id: number): Promise<void> {
+    await api.delete(`/api/transaction/manual-expense/${id}`);
   },
 };

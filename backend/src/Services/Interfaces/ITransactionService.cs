@@ -17,8 +17,29 @@ public interface ITransactionService
     /// <returns>A despesa registrada com os dados da conta.</returns>
     /// <exception cref="NotFoundException">A conta informada não existe.</exception>
     Task<AccountTransactionResponse> CreateManualExpenseAsync(
-        CreateManualExpenseRequest request,
+        ManualExpenseRequest request,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atualiza os dados de uma despesa manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A despesa atualizada.</returns>
+    /// <exception cref="NotFoundException">A despesa manual ou a conta informada não existe.</exception>
+    Task<AccountTransactionResponse> UpdateManualExpenseAsync(
+        int id,
+        ManualExpenseRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Exclui uma despesa manual do histórico.
+    /// </summary>
+    /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <exception cref="NotFoundException">A despesa manual não existe.</exception>
+    Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken);
 
     /// <summary>
     /// Consulta os lançamentos por conta no mês da movimentação.

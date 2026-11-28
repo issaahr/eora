@@ -35,6 +35,10 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .HasForeignKey(t => t.AccountId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(t => t.Origin)
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
         builder.HasIndex(t => new { t.TransactionDate, t.Id });
 
         // Os registros do desafio ficam separados do histórico por conta.

@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
-import type { AccountTransaction, ManualTransactionRequest, MonthlyHistory } from '../types/history';
+import type { AccountTransaction, HistoryQuery, ManualTransactionRequest, MonthlyHistory } from '../types/history';
 import { TransactionType } from '../types/transaction';
 import { HistoryPage } from './HistoryPage';
 
@@ -55,14 +55,13 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
     isManualExpense: true,
   };
 
-  vi.mocked(api.get).mockImplementation(async (url, config) => ({
-    data:
-      url === '/api/account'
-        ? [{ id: 1, name: 'Carteira' }]
-        : expense && config?.params.month === `${expense.transactionDate.slice(0, 7)}-01`
-          ? historyPage([expense])
-          : historyPage(),
-  }));
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
+
+    const query = config?.params as HistoryQuery | undefined;
+    const item = expense && query?.month === `${expense.transactionDate.slice(0, 7)}-01` ? expense : undefined;
+    return { data: historyPage(item ? [item] : []) };
+  });
   vi.mocked(api.put).mockImplementation(async (_url, payload) => {
     if (!expense) throw new Error('Despesa de teste ausente.');
     const { amount, ...fields } = payload as ManualTransactionRequest;
@@ -250,7 +249,8 @@ it.each([
           { id: 2, name: 'Reserva' },
         ],
       };
-    const page = config?.params?.page ?? 1;
+    const query = config?.params as HistoryQuery | undefined;
+    const page = query?.page ?? 1;
     if (desktop && page === 2 && !failedPageTwo) {
       failedPageTwo = true;
       throw new Error('Falha de teste na paginação');
@@ -366,7 +366,8 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   };
   vi.mocked(api.get).mockImplementation(async (url, config) => {
     if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
-    const item = income && config?.params.month === income.transactionDate.slice(0, 7) + '-01' ? income : undefined;
+    const query = config?.params as HistoryQuery | undefined;
+    const item = income && query?.month === income.transactionDate.slice(0, 7) + '-01' ? income : undefined;
     return {
       data: {
         ...historyPage(item ? [item] : []),

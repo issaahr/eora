@@ -28,6 +28,11 @@ type LedgerDialog =
   | { type: 'edit-entry'; entry: AccountTransaction }
   | { type: 'delete-entry'; entry: AccountTransaction };
 
+function isKeyboardActivation(event: Event) {
+  // O navegador usa detalhe zero para um clique disparado por teclado.
+  return event instanceof MouseEvent && event.detail === 0;
+}
+
 export function HistoryPage() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('sm'), { defaultMatches: true, noSsr: true });
@@ -44,6 +49,9 @@ export function HistoryPage() {
   const pagination = useRef<HTMLElement>(null);
   const retryHistoryButton = useRef<HTMLButtonElement>(null);
   const focusHistoryAfterRequest = useRef(false);
+  const createCategoryButton = useRef<HTMLButtonElement>(null);
+  const retryCategoriesButton = useRef<HTMLButtonElement>(null);
+  const focusCategoriesAfterRetry = useRef(false);
   const accountsReady = history.accountsStatus === 'ready';
   const categoriesReady = history.categoriesStatus === 'ready';
   const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
@@ -74,10 +82,15 @@ export function HistoryPage() {
     target?.focus();
   }, [history.historyStatus]);
 
-  function rememberKeyboardActivation(event: Event) {
-    // O navegador usa detalhe zero para um clique disparado por teclado.
-    focusHistoryAfterRequest.current = event instanceof MouseEvent && event.detail === 0;
-  }
+  useEffect(() => {
+    if (!focusCategoriesAfterRetry.current || history.categoriesStatus === 'loading') return;
+
+    focusCategoriesAfterRetry.current = false;
+    if (document.activeElement !== document.body) return;
+
+    const target = history.categoriesStatus === 'error' ? retryCategoriesButton.current : createCategoryButton.current;
+    target?.focus();
+  }, [history.categoriesStatus]);
 
   function closeDialog() {
     setDialog(null);
@@ -142,6 +155,7 @@ export function HistoryPage() {
             Nova conta
           </Button>
           <Button
+            ref={createCategoryButton}
             variant="outlined"
             aria-haspopup="dialog"
             disabled={!categoriesReady}
@@ -160,7 +174,20 @@ export function HistoryPage() {
       )}
       {history.categoriesStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando categorias" />}
       {history.categoriesStatus === 'error' && (
-        <Alert severity="error" action={<Button onClick={history.retryCategories}>Tentar novamente</Button>}>
+        <Alert
+          severity="error"
+          action={
+            <Button
+              ref={retryCategoriesButton}
+              onClick={(event) => {
+                focusCategoriesAfterRetry.current = isKeyboardActivation(event.nativeEvent);
+                history.retryCategories();
+              }}
+            >
+              Tentar novamente
+            </Button>
+          }
+        >
           Não foi possível carregar as categorias.
         </Alert>
       )}
@@ -205,7 +232,7 @@ export function HistoryPage() {
                   <Button
                     ref={retryHistoryButton}
                     onClick={(event) => {
-                      rememberKeyboardActivation(event.nativeEvent);
+                      focusHistoryAfterRequest.current = isKeyboardActivation(event.nativeEvent);
                       history.retryHistory();
                     }}
                   >
@@ -260,7 +287,7 @@ export function HistoryPage() {
                 count={pageCount}
                 siblingCount={desktop ? 1 : 0}
                 onChange={(event, page) => {
-                  rememberKeyboardActivation(event.nativeEvent);
+                  focusHistoryAfterRequest.current = isKeyboardActivation(event.nativeEvent);
                   history.setPage(page);
                 }}
                 getItemAriaLabel={(type, page) => {

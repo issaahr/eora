@@ -170,3 +170,19 @@ Crie uma categoria e um lançamento de teste vinculado a uma conta. Use o ID do 
 A resposta `200` traz `transactionId`, `categoryId`, `categoryName` e `categoryManuallySet`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
 
 Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do lançamento. O item traz a categoria efetiva e a indicação de decisão manual. Uma transação ainda sem decisão tem `categoryManuallySet: false`. Depois de limpar a categoria manualmente, `categoryId` e `categoryName` ficam nulos e `categoryManuallySet` fica verdadeiro. A operação vale para lançamentos de qualquer origem vinculados a uma conta.
+
+### Verificação relacional da classificação
+
+Use apenas um PostgreSQL descartável com as migrations aplicadas. Crie uma conta vazia com `POST /api/Account` e substitua o valor de `"AccountId"` pelo identificador retornado antes de executar a carga abaixo. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.
+
+```sql
+INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
+VALUES (1, 'Despesa de ingestão fictícia', 'Expense', 3.02, DATE '2026-10-01', NOW(), NULL),
+       (1, 'Receita de controle', 'Income', 99.00, DATE '2026-10-03', NOW(), 'Manual');
+
+INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
+SELECT 1, 'Despesa manual fictícia ' || n, 'Expense', 1.00, DATE '2026-10-03', NOW(), 'Manual'
+FROM generate_series(1, 20) AS fixture(n);
+```
+
+Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.

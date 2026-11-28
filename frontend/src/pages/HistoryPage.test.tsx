@@ -235,6 +235,47 @@ it('repete a consulta de contas sem recarregar o histórico', async () => {
   expect(fetchHistory).toHaveBeenCalledTimes(1);
 });
 
+it('preserva a navegação por teclado ao repetir a consulta de categorias', async () => {
+  const user = userEvent.setup();
+  let finishCategories!: (value: { data: { id: number; name: string }[] }) => void;
+  const loadingCategories = new Promise<{ data: { id: number; name: string }[] }>((resolve) => {
+    finishCategories = resolve;
+  });
+  const fetchCategories = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Falha inicial'))
+    .mockRejectedValueOnce(new Error('Falha na primeira tentativa'))
+    .mockReturnValueOnce(loadingCategories);
+  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage() });
+  vi.mocked(api.get).mockImplementation((url) => {
+    if (url === '/api/category') return fetchCategories();
+    if (url === '/api/account') return Promise.resolve({ data: [] });
+    return fetchHistory();
+  });
+
+  render(<HistoryPage />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Não foi possível carregar as categorias.');
+  const create = screen.getByRole('button', { name: 'Nova categoria' });
+  expect(create).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Filtrar por tipo' })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(await screen.findByRole('status')).toHaveTextContent('Nenhum lançamento neste mês.');
+
+  const retry = within(alert).getByRole('button', { name: 'Tentar novamente' });
+  act(() => retry.focus());
+  await user.keyboard('{Enter}');
+  const retryAfterFailure = await screen.findByRole('button', { name: 'Tentar novamente' });
+  expect(retryAfterFailure).toHaveFocus();
+
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('progressbar', { name: 'Carregando categorias' })).toBeInTheDocument();
+  expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
+  finishCategories({ data: [{ id: 1, name: 'Compras' }] });
+  await waitFor(() => expect(create).toHaveFocus());
+  expect(screen.getByRole('combobox', { name: 'Filtrar por categoria' })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(fetchHistory).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   { viewport: 'desktop', desktop: true, itemRole: 'row' },
   { viewport: 'mobile', desktop: false, itemRole: 'listitem' },

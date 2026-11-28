@@ -4,21 +4,23 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
-import { manualExpenseSchema } from '../../schemas/manualEntrySchema';
-import type { Account, AccountTransaction, ManualExpenseRequest } from '../../types/history';
+import { manualTransactionSchema } from '../../schemas/manualEntrySchema';
+import type { Account, AccountTransaction, ManualExpenseRequest, ManualTransferRequest } from '../../types/history';
 
-interface ManualExpenseFormProps {
+interface ManualTransactionFormProps {
+  kind: 'expense' | 'transfer';
   accounts: Account[];
   defaultAccountId: number | null;
   defaultDate: string;
   transaction: AccountTransaction | null;
   disabled: boolean;
   children: ReactNode;
-  onSave(expense: ManualExpenseRequest): Promise<void>;
+  onSave(expense: ManualExpenseRequest | ManualTransferRequest): Promise<void>;
   onCancel(): void;
 }
 
-export function ManualExpenseForm({
+export function ManualTransactionForm({
+  kind,
   accounts,
   defaultAccountId,
   defaultDate,
@@ -27,23 +29,34 @@ export function ManualExpenseForm({
   children,
   onSave,
   onCancel,
-}: ManualExpenseFormProps) {
+}: ManualTransactionFormProps) {
+  const isTransfer = kind === 'transfer';
+  const title = transaction
+    ? isTransfer
+      ? 'Editar transferência'
+      : 'Editar despesa'
+    : isTransfer
+      ? 'Nova transferência'
+      : 'Nova despesa';
   const [submitError, setSubmitError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const { control, register, handleSubmit, reset, setValue, formState } = useForm<
-    z.input<typeof manualExpenseSchema>,
+  const { control, getFieldState, getValues, register, handleSubmit, reset, setValue, formState } = useForm<
+    z.input<typeof manualTransactionSchema>,
     unknown,
-    ManualExpenseRequest
+    z.output<typeof manualTransactionSchema>
   >({
-    resolver: zodResolver(manualExpenseSchema),
+    resolver: zodResolver(manualTransactionSchema),
     defaultValues: {
+      kind,
       accountId: String(transaction?.accountId ?? defaultAccountId ?? ''),
+      ...(isTransfer ? { destinationAccountId: String(transaction?.destinationAccountId ?? '') } : {}),
       description: transaction?.description ?? '',
       amount: transaction?.amountDecimal.replace('.', ',') ?? '',
       transactionDate: transaction?.transactionDate ?? defaultDate,
     },
   });
   const { errors, isSubmitting } = formState;
+  const destinationError = getFieldState('destinationAccountId', formState).error;
 
   useEffect(() => {
     if (transaction) {
@@ -53,17 +66,16 @@ export function ManualExpenseForm({
     }
   }, [defaultAccountId, setValue, transaction]);
 
-  const submit = handleSubmit(async (expense) => {
+  const submit = handleSubmit(async (payload) => {
     setSubmitError(false);
     try {
-      await onSave(expense);
+      const { accountId, description, amount, transactionDate } = payload;
+      const entry = { accountId, description, amount, transactionDate };
+      await onSave(
+        payload.kind === 'transfer' ? { ...entry, destinationAccountId: payload.destinationAccountId } : entry,
+      );
       if (!transaction) {
-        reset({
-          accountId: String(expense.accountId),
-          description: '',
-          amount: '',
-          transactionDate: expense.transactionDate,
-        });
+        reset({ ...getValues(), description: '', amount: '' });
       }
     } catch {
       setSubmitError(true);
@@ -73,10 +85,10 @@ export function ManualExpenseForm({
   return (
     <Stack component="form" aria-labelledby="expense-heading" spacing={2} onSubmit={submit} noValidate>
       <Typography variant="h6" component="h2" id="expense-heading" tabIndex={-1} ref={heading}>
-        {transaction ? 'Editar despesa' : 'Nova despesa'}
+        {title}
       </Typography>
       {children}
-      {submitError && <Alert severity="error">Não foi possível salvar a despesa. Tente novamente.</Alert>}
+      {submitError && <Alert severity="error">Não foi possível salvar o lançamento. Tente novamente.</Alert>}
       <Controller
         name="accountId"
         control={control}
@@ -85,7 +97,7 @@ export function ManualExpenseForm({
             {...field}
             inputRef={ref}
             select
-            label="Conta"
+            label={isTransfer ? 'Conta de origem' : 'Conta'}
             disabled={disabled || isSubmitting}
             error={!!errors.accountId}
             helperText={errors.accountId?.message}
@@ -99,6 +111,30 @@ export function ManualExpenseForm({
           </TextField>
         )}
       />
+      {isTransfer && (
+        <Controller
+          name="destinationAccountId"
+          control={control}
+          render={({ field: { ref, ...field } }) => (
+            <TextField
+              {...field}
+              inputRef={ref}
+              select
+              label="Conta de destino"
+              disabled={disabled || isSubmitting}
+              error={!!destinationError}
+              helperText={destinationError?.message}
+            >
+              <MenuItem value="">Selecione uma conta de destino</MenuItem>
+              {accounts.map((account) => (
+                <MenuItem key={account.id} value={String(account.id)}>
+                  {account.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+        />
+      )}
       <TextField
         label="Descrição"
         {...register('description')}
@@ -131,7 +167,7 @@ export function ManualExpenseForm({
           </Button>
         )}
         <Button type="submit" variant="contained" disabled={disabled || isSubmitting}>
-          {transaction ? 'Salvar alterações' : 'Lançar despesa'}
+          {transaction ? 'Salvar alterações' : isTransfer ? 'Lançar transferência' : 'Lançar despesa'}
         </Button>
       </Stack>
     </Stack>

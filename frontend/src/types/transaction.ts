@@ -4,6 +4,7 @@
 export enum TransactionType {
   Expense = 0,
   Income = 1,
+  Transfer = 2,
 }
 
 /**
@@ -12,6 +13,7 @@ export enum TransactionType {
 export const transactionTypeLabels = {
   [TransactionType.Expense]: 'Despesa',
   [TransactionType.Income]: 'Receita',
+  [TransactionType.Transfer]: 'Transferência',
 } as const;
 
 /**

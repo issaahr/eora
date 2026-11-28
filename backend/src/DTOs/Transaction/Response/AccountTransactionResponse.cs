@@ -11,7 +11,10 @@ public sealed record AccountTransactionResponse(
     decimal Amount,
     TransactionType Type,
     DateOnly TransactionDate,
-    bool IsManualExpense
+    bool IsManualExpense,
+    int? DestinationAccountId = null,
+    string? DestinationAccountName = null,
+    bool IsManualTransfer = false
 )
 {
     /// <summary>

@@ -87,6 +87,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)");
 
+                    b.Property<int?>("DestinationAccountId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Origin")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -106,6 +109,8 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("DestinationAccountId");
+
                     b.HasIndex("PersonId");
 
                     b.HasIndex("TransactionDate", "Id");
@@ -113,6 +118,8 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Transactions", t =>
                         {
                             t.HasCheckConstraint("CK_Transactions_OwnerAndDate", "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL) OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Transactions_TransferDestination", "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL AND \"AccountId\" <> \"DestinationAccountId\") OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)");
                         });
                 });
 
@@ -123,12 +130,19 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "DestinationAccount")
+                        .WithMany()
+                        .HasForeignKey("DestinationAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HouseholdExpenseManager.Api.Entities.Person", "Person")
                         .WithMany("Transactions")
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Account");
+
+                    b.Navigation("DestinationAccount");
 
                     b.Navigation("Person");
                 });

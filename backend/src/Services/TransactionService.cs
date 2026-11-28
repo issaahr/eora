@@ -1,3 +1,4 @@
+using System.Globalization;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
@@ -22,22 +23,7 @@ public sealed class TransactionService(AppDbContext context)
         ManualExpenseRequest request,
         CancellationToken cancellationToken)
     {
-        Account account = await GetAccountAsync(request.AccountId, cancellationToken);
-
-        Transaction transaction = new()
-        {
-            Account = account,
-            TransactionDate = request.TransactionDate,
-            Description = request.Description.Trim(),
-            Amount = request.Amount,
-            Type = TransactionType.Expense,
-            Origin = TransactionOrigin.Manual
-        };
-
-        context.Transactions.Add(transaction);
-        await context.SaveChangesAsync(cancellationToken);
-
-        return MapAccountTransaction(transaction);
+        return await CreateManualTransactionAsync(request, TransactionType.Expense, null, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -46,39 +32,99 @@ public sealed class TransactionService(AppDbContext context)
         ManualExpenseRequest request,
         CancellationToken cancellationToken)
     {
-        Transaction transaction = await GetManualExpenseAsync(id, cancellationToken);
-        transaction.Account = await GetAccountAsync(request.AccountId, cancellationToken);
-        transaction.Description = request.Description.Trim();
-        transaction.Amount = request.Amount;
-        transaction.TransactionDate = request.TransactionDate;
-
-        await SaveManualExpenseChangeAsync(cancellationToken);
-
-        return MapAccountTransaction(transaction);
+        return await UpdateManualTransactionAsync(id, request, TransactionType.Expense, null, cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken)
     {
-        Transaction transaction = await GetManualExpenseAsync(id, cancellationToken);
-        context.Transactions.Remove(transaction);
-        await SaveManualExpenseChangeAsync(cancellationToken);
+        await DeleteManualTransactionAsync(id, TransactionType.Expense, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountTransactionResponse> CreateManualTransferAsync(
+        ManualTransferRequest request, CancellationToken cancellationToken)
+    {
+        Account destination = await GetTransferDestinationAsync(request, cancellationToken);
+        return await CreateManualTransactionAsync(request, TransactionType.Transfer, destination, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountTransactionResponse> UpdateManualTransferAsync(
+        int id, ManualTransferRequest request, CancellationToken cancellationToken)
+    {
+        Account destination = await GetTransferDestinationAsync(request, cancellationToken);
+        return await UpdateManualTransactionAsync(id, request, TransactionType.Transfer, destination, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken)
+    {
+        await DeleteManualTransactionAsync(id, TransactionType.Transfer, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<MonthlyHistoryResponse> GetPagedHistoryAsync(HistoryQuery query, CancellationToken cancellationToken)
+    {
+        IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId);
+        int? accountId = query.AccountId;
+        var totals = await history.GroupBy(_ => 1)
+            .Select(group => new
+            {
+                Count = group.Count(),
+                Income = group.Sum(transaction => transaction.Type == TransactionType.Income ? transaction.Amount : 0m),
+                Expense = group.Sum(transaction => transaction.Type == TransactionType.Expense ? transaction.Amount : 0m),
+                Transfers = group.Sum(transaction =>
+                    accountId != null && transaction.Type == TransactionType.Transfer
+                        ? transaction.DestinationAccountId == accountId ? transaction.Amount : -transaction.Amount
+                        : 0m)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        int count = totals?.Count ?? 0;
+        int lastPage = count == 0 ? 1 : (count - 1) / query.PageSize + 1;
+        int page = Math.Min(query.Page, lastPage);
+        List<AccountTransactionResponse> items = await ProjectHistory(
+            OrderHistory(history).Skip((page - 1) * query.PageSize).Take(query.PageSize))
+            .ToListAsync(cancellationToken);
+
+        decimal income = totals?.Income ?? 0m;
+        decimal expense = totals?.Expense ?? 0m;
+        decimal netMovement = income - expense + (totals?.Transfers ?? 0m);
+        return new MonthlyHistoryResponse(items, page, query.PageSize, count,
+            income.ToString("0.00", CultureInfo.InvariantCulture),
+            expense.ToString("0.00", CultureInfo.InvariantCulture),
+            netMovement.ToString("0.00", CultureInfo.InvariantCulture));
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<AccountTransactionResponse>> GetHistoryAsync(
-        DateOnly month,
-        CancellationToken cancellationToken)
+        DateOnly month, CancellationToken cancellationToken)
+    {
+        return await ProjectHistory(OrderHistory(QueryHistory(month, null))).ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<Transaction> QueryHistory(DateOnly month, int? accountId)
     {
         DateOnly start = new(month.Year, month.Month, 1);
         DateOnly end = new(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
 
-        return await context.Transactions
-            .AsNoTracking()
-            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end)
-            .OrderByDescending(transaction => transaction.TransactionDate)
-            .ThenByDescending(transaction => transaction.Id)
-            .Select(transaction => new AccountTransactionResponse(
+        IQueryable<Transaction> history = context.Transactions.AsNoTracking()
+            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end);
+        return accountId.HasValue
+            ? history.Where(transaction => transaction.AccountId == accountId || transaction.DestinationAccountId == accountId)
+            : history;
+    }
+
+    private static IOrderedQueryable<Transaction> OrderHistory(IQueryable<Transaction> history)
+    {
+        return history.OrderByDescending(transaction => transaction.TransactionDate)
+            .ThenByDescending(transaction => transaction.Id);
+    }
+
+    private static IQueryable<AccountTransactionResponse> ProjectHistory(IQueryable<Transaction> history)
+    {
+        return history.Select(transaction => new AccountTransactionResponse(
                 transaction.Id,
                 transaction.Account!.Id,
                 transaction.Account.Name,
@@ -86,9 +132,11 @@ public sealed class TransactionService(AppDbContext context)
                 transaction.Amount,
                 transaction.Type,
                 transaction.TransactionDate!.Value,
-                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Expense
-            ))
-            .ToListAsync(cancellationToken);
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Expense,
+                transaction.DestinationAccountId,
+                transaction.DestinationAccount != null ? transaction.DestinationAccount.Name : null,
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Transfer
+            ));
     }
 
     /// <summary>
@@ -190,22 +238,68 @@ public sealed class TransactionService(AppDbContext context)
     }
 
 
+    private async Task<AccountTransactionResponse> CreateManualTransactionAsync(
+        ManualExpenseRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
+    {
+        Transaction transaction = new() { Description = request.Description.Trim(), Type = type, Origin = TransactionOrigin.Manual };
+        await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
+        context.Transactions.Add(transaction);
+        await context.SaveChangesAsync(cancellationToken);
+        return MapAccountTransaction(transaction);
+    }
+
+    private async Task<AccountTransactionResponse> UpdateManualTransactionAsync(
+        int id, ManualExpenseRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
+    {
+        Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
+        await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
+        await SaveManualTransactionChangeAsync(cancellationToken);
+        return MapAccountTransaction(transaction);
+    }
+
+    private async Task DeleteManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken)
+    {
+        Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
+        context.Transactions.Remove(transaction);
+        await SaveManualTransactionChangeAsync(cancellationToken);
+    }
+
+    private async Task SetManualTransactionDetailsAsync(
+        Transaction transaction, ManualExpenseRequest request, Account? destination, CancellationToken cancellationToken)
+    {
+        transaction.Account = await GetAccountAsync(request.AccountId, cancellationToken);
+        transaction.DestinationAccount = destination;
+        transaction.Description = request.Description.Trim();
+        transaction.Amount = request.Amount;
+        transaction.TransactionDate = request.TransactionDate;
+    }
+
+    private async Task<Account> GetTransferDestinationAsync(ManualTransferRequest request, CancellationToken cancellationToken)
+    {
+        if (request.AccountId == request.DestinationAccountId)
+        {
+            throw new BusinessException("As contas de origem e destino devem ser diferentes.");
+        }
+
+        return await GetAccountAsync(request.DestinationAccountId, cancellationToken);
+    }
+
     private async Task<Account> GetAccountAsync(int id, CancellationToken cancellationToken)
     {
         return await context.Accounts.FirstOrDefaultAsync(account => account.Id == id, cancellationToken)
             ?? throw new NotFoundException("Conta não encontrada.");
     }
 
-    private async Task<Transaction> GetManualExpenseAsync(int id, CancellationToken cancellationToken)
+    private async Task<Transaction> GetManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken)
     {
         return await context.Transactions.FirstOrDefaultAsync(transaction =>
             transaction.Id == id
             && transaction.Origin == TransactionOrigin.Manual
-            && transaction.Type == TransactionType.Expense, cancellationToken)
-            ?? throw new NotFoundException("Despesa manual não encontrada.");
+            && transaction.Type == type, cancellationToken)
+            ?? throw new NotFoundException("Lançamento manual não encontrado.");
     }
 
-    private async Task SaveManualExpenseChangeAsync(CancellationToken cancellationToken)
+    private async Task SaveManualTransactionChangeAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -213,7 +307,7 @@ public sealed class TransactionService(AppDbContext context)
         }
         catch (DbUpdateConcurrencyException)
         {
-            throw new NotFoundException("Despesa manual não encontrada.");
+            throw new NotFoundException("Lançamento manual não encontrado.");
         }
     }
 
@@ -227,7 +321,10 @@ public sealed class TransactionService(AppDbContext context)
             transaction.Amount,
             transaction.Type,
             transaction.TransactionDate!.Value,
-            true
+            transaction.Type == TransactionType.Expense,
+            transaction.DestinationAccount?.Id,
+            transaction.DestinationAccount?.Name,
+            transaction.Type == TransactionType.Transfer
         );
     }
 

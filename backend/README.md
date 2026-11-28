@@ -103,3 +103,18 @@ No Livro-caixa, use **Editar** para alterar a conta, a descrição, o valor ou a
 Pela API, `PUT /api/Transaction/manual-expense/{id}` recebe os mesmos campos usados na criação e retorna `200` com a despesa atualizada. `DELETE /api/Transaction/manual-expense/{id}` retorna `204` ao excluir. Os dois endpoints retornam `404` se o ID não identificar uma despesa manual.
 
 Para preservar os centavos no JavaScript, envie `amount` como texto decimal com ponto e leia `amountDecimal` nas respostas de criação, edição e histórico. A API também aceita `amount` numérico na entrada e mantém esse campo numérico na resposta para compatibilidade.
+
+### Transferências e paginação
+
+1. Cadastre duas contas fictícias e anote seus IDs. No Livro-caixa, selecione **Transferência**, preencha as duas contas e informe a data e o valor.
+2. Pela API, envie `POST /api/Transaction/manual-transfer`. Exemplo com as contas 1 e 2 e data de 31 de outubro.
+
+   ```json
+   {"accountId":1,"destinationAccountId":2,"description":"Mover para reserva","amount":"50.01","transactionDate":"2026-10-31"}
+   ```
+
+3. Consulte `GET /api/Transaction/history/paged?month=2026-10-01&page=1&pageSize=20&accountId=2`. A transferência deve aparecer com os dois nomes de conta. Troque `accountId` para consultar a origem ou omita o filtro para ver o histórico consolidado.
+
+O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em ordem decrescente. A resposta traz `items`, `page`, `pageSize`, `totalCount` e os totais de todo o conjunto filtrado. A página 1 é o padrão e o tamanho padrão é 20, com máximo de 100. Se a página solicitada ficar além da última disponível, a API retorna a última página válida.
+
+A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.

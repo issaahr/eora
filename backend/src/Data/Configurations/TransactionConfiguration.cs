@@ -35,6 +35,11 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .HasForeignKey(t => t.AccountId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(t => t.DestinationAccount)
+            .WithMany()
+            .HasForeignKey(t => t.DestinationAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(t => t.Origin)
             .HasConversion<string>()
             .HasMaxLength(32);
@@ -48,6 +53,13 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             "OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL)"
         ));
 
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_Transactions_TransferDestination",
+            "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL " +
+            "AND \"AccountId\" <> \"DestinationAccountId\") " +
+            "OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)"
+        ));
 
         builder.Property(t => t.CreatedAt)
             .IsRequired();

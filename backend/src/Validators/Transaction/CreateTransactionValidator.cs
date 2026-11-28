@@ -24,7 +24,7 @@ public sealed class CreateTransactionRequestValidator
             .WithMessage("O valor da transação deve ser positivo.");
 
         RuleFor(x => x.Type)
-            .IsInEnum()
+            .Must(type => type is Enums.TransactionType.Expense or Enums.TransactionType.Income)
             .WithMessage("O tipo da transação é inválido.");
 
         RuleFor(x => x.PersonId)

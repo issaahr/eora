@@ -4,11 +4,13 @@ export const manualAccountSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome da conta.').max(150, 'Use até 150 caracteres.'),
 });
 
-export const manualExpenseSchema = z.object({
-  accountId: z
-    .string()
-    .regex(/^[1-9]\d*$/, 'Selecione uma conta.')
-    .transform(Number),
+const accountId = z
+  .string()
+  .regex(/^[1-9]\d*$/, 'Selecione uma conta.')
+  .transform(Number);
+
+const manualExpenseSchema = z.object({
+  accountId,
   description: z.string().trim().min(1, 'Informe a descrição.').max(250, 'Use até 250 caracteres.'),
   amount: z
     .string()
@@ -22,3 +24,18 @@ export const manualExpenseSchema = z.object({
     .refine((value) => value.length <= 19, 'Use até 16 algarismos antes dos centavos.'),
   transactionDate: z.iso.date({ error: 'Informe a data da movimentação.' }),
 });
+
+const manualTransferSchema = manualExpenseSchema
+  .extend({
+    kind: z.literal('transfer'),
+    destinationAccountId: accountId,
+  })
+  .refine((value) => value.accountId !== value.destinationAccountId, {
+    path: ['destinationAccountId'],
+    message: 'Selecione uma conta diferente da origem.',
+  });
+
+export const manualTransactionSchema = z.discriminatedUnion('kind', [
+  manualExpenseSchema.extend({ kind: z.literal('expense') }),
+  manualTransferSchema,
+]);

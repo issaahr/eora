@@ -1,4 +1,10 @@
-import type { Account, AccountTransaction, ManualExpenseRequest } from '../types/history';
+import type {
+  Account,
+  HistoryQuery,
+  ManualExpenseRequest,
+  ManualTransferRequest,
+  MonthlyHistory,
+} from '../types/history';
 import { api } from './api';
 
 export const historyService = {
@@ -12,9 +18,9 @@ export const historyService = {
     return data;
   },
 
-  async getHistory(month: string, signal: AbortSignal): Promise<AccountTransaction[]> {
-    const { data } = await api.get<AccountTransaction[]>('/api/transaction/history', {
-      params: { month: `${month}-01` },
+  async getHistory(query: HistoryQuery, signal: AbortSignal): Promise<MonthlyHistory> {
+    const { data } = await api.get<MonthlyHistory>('/api/transaction/history/paged', {
+      params: { ...query, month: `${query.month}-01` },
       signal,
     });
     return data;
@@ -30,5 +36,17 @@ export const historyService = {
 
   async deleteExpense(id: number): Promise<void> {
     await api.delete(`/api/transaction/manual-expense/${id}`);
+  },
+
+  async createTransfer(transfer: ManualTransferRequest): Promise<void> {
+    await api.post('/api/transaction/manual-transfer', transfer);
+  },
+
+  async updateTransfer(id: number, transfer: ManualTransferRequest): Promise<void> {
+    await api.put(`/api/transaction/manual-transfer/${id}`, transfer);
+  },
+
+  async deleteTransfer(id: number): Promise<void> {
+    await api.delete(`/api/transaction/manual-transfer/${id}`);
   },
 };

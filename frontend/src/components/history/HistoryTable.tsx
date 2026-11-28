@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 
 import type { AccountTransaction } from '../../types/history';
+import { TransactionType } from '../../types/transaction';
 import { formatDecimalCurrency } from '../../utils/currency';
 
 interface HistoryTableProps {
@@ -41,11 +42,22 @@ export function HistoryTable({ transactions, actionsDisabled, onEdit, onDelete }
           {transactions.map((transaction) => (
             <TableRow key={transaction.id}>
               <TableCell>{transaction.transactionDate.split('-').reverse().join('/')}</TableCell>
-              <TableCell>{transaction.description}</TableCell>
-              <TableCell>{transaction.accountName}</TableCell>
+              <TableCell>
+                {transaction.description}
+                {transaction.type === TransactionType.Transfer && (
+                  <Typography component="div" variant="caption" color="text.secondary">
+                    Transferência
+                  </Typography>
+                )}
+              </TableCell>
+              <TableCell>
+                {transaction.destinationAccountName
+                  ? `${transaction.accountName} → ${transaction.destinationAccountName}`
+                  : transaction.accountName}
+              </TableCell>
               <TableCell align="right">{formatDecimalCurrency(transaction.amountDecimal)}</TableCell>
               <TableCell align="right">
-                {transaction.isManualExpense && (
+                {(transaction.isManualExpense || transaction.isManualTransfer) && (
                   <>
                     <Button
                       size="small"

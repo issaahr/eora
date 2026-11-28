@@ -71,6 +71,79 @@ public sealed class TransactionController(
     }
 
     /// <summary>
+    /// Registra uma transferência entre duas contas próprias.
+    /// </summary>
+    /// <param name="request">Origem, destino, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>A transferência registrada no histórico das duas contas.</returns>
+    [HttpPost("manual-transfer")]
+    [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AccountTransactionResponse>> CreateManualTransfer(
+        ManualTransferRequest request, CancellationToken cancellationToken)
+    {
+        AccountTransactionResponse response = await service.CreateManualTransferAsync(request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, response);
+    }
+
+    /// <summary>
+    /// Atualiza uma transferência manual entre contas próprias.
+    /// </summary>
+    /// <param name="id">Identificador da transferência.</param>
+    /// <param name="request">Novos dados da origem, destino, descrição, valor e data.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>A transferência atualizada.</returns>
+    [HttpPut("manual-transfer/{id:int}")]
+    [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AccountTransactionResponse>> UpdateManualTransfer(
+        int id, ManualTransferRequest request, CancellationToken cancellationToken)
+    {
+        return Ok(await service.UpdateManualTransferAsync(id, request, cancellationToken));
+    }
+
+    /// <summary>
+    /// Remove uma transferência manual do histórico de ambas as contas.
+    /// </summary>
+    /// <param name="id">Identificador da transferência.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    [HttpDelete("manual-transfer/{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DeleteManualTransfer(int id, CancellationToken cancellationToken)
+    {
+        await service.DeleteManualTransferAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Lista uma página do mês, com filtro opcional por conta e totais do período.
+    /// </summary>
+    /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e conta opcional.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Página em ordem decrescente de data e identificador, com totais de todo o conjunto filtrado.</returns>
+    [HttpGet("history/paged")]
+    [ProducesResponseType<MonthlyHistoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<MonthlyHistoryResponse>> GetPagedHistory(
+        [FromQuery] HistoryQuery query, CancellationToken cancellationToken)
+    {
+        if (query.Month.Day != 1)
+        {
+            ModelState.AddModelError(nameof(query.Month), "Informe o primeiro dia do mês.");
+            return ValidationProblem(ModelState);
+        }
+
+        return Ok(await service.GetPagedHistoryAsync(query, cancellationToken));
+    }
+
+    /// <summary>
     /// Lista os lançamentos por conta no mês da movimentação.
     /// </summary>
     /// <param name="month" example="2026-10-01">Primeiro dia do mês, no formato AAAA-MM-01.</param>

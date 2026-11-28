@@ -12,6 +12,26 @@ export interface ManualExpenseRequest {
   transactionDate: string;
 }
 
+export interface ManualTransferRequest extends ManualExpenseRequest {
+  destinationAccountId: number;
+}
+
+export interface HistoryQuery {
+  month: string;
+  page: number;
+  accountId: number | null;
+}
+
+export interface MonthlyHistory {
+  items: AccountTransaction[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  incomeDecimal: string;
+  expenseDecimal: string;
+  netMovementDecimal: string;
+}
+
 export interface AccountTransaction {
   id: number;
   accountId: number;
@@ -22,4 +42,7 @@ export interface AccountTransaction {
   type: TransactionType;
   transactionDate: string;
   isManualExpense: boolean;
+  destinationAccountId?: number | null;
+  destinationAccountName?: string | null;
+  isManualTransfer?: boolean;
 }

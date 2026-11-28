@@ -42,6 +42,45 @@ public interface ITransactionService
     Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Registra uma transferência manual entre duas contas distintas.
+    /// </summary>
+    /// <param name="request">Origem, destino, descrição, valor e data.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A transferência registrada.</returns>
+    Task<AccountTransactionResponse> CreateManualTransferAsync(
+        ManualTransferRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atualiza uma transferência manual e suas contas.
+    /// </summary>
+    /// <param name="id">Identificador da transferência.</param>
+    /// <param name="request">Novos dados da origem, destino, descrição, valor e data.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A transferência atualizada.</returns>
+    Task<AccountTransactionResponse> UpdateManualTransferAsync(
+        int id,
+        ManualTransferRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Exclui a transferência manual do histórico das duas contas.
+    /// </summary>
+    /// <param name="id">Identificador da transferência.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Consulta uma página do histórico mensal com totais do conjunto filtrado.
+    /// </summary>
+    /// <param name="query">Mês, página, tamanho e conta opcional.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Página ordenada por data e identificador, com totais do mês.</returns>
+    Task<MonthlyHistoryResponse> GetPagedHistoryAsync(
+        HistoryQuery query,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Consulta os lançamentos por conta no mês da movimentação.
     /// </summary>
     /// <param name="month">Data que identifica o mês a consultar.</param>

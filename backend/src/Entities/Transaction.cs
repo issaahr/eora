@@ -19,6 +19,8 @@ public class Transaction
     public Person? Person { get; set; }
     public int? AccountId { get; set; }
     public Account? Account { get; set; }
+    public int? DestinationAccountId { get; set; }
+    public Account? DestinationAccount { get; set; }
     public DateOnly? TransactionDate { get; set; }
     public TransactionOrigin? Origin { get; set; }
 

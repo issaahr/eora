@@ -92,7 +92,11 @@ function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
 
 export function HistoryEntries({ desktop, transactions, ...actions }: HistoryEntriesProps) {
   if (transactions.length === 0) {
-    return <Typography color="text.secondary">Nenhum lançamento neste mês.</Typography>;
+    return (
+      <Typography role="status" color="text.secondary">
+        Nenhum lançamento neste mês.
+      </Typography>
+    );
   }
 
   if (!desktop) {

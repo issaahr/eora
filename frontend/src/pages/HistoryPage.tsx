@@ -48,6 +48,9 @@ export function HistoryPage() {
   const [deleteError, setDeleteError] = useState(false);
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const focusHistoryOnClose = useRef(false);
+  const pagination = useRef<HTMLElement>(null);
+  const retryHistoryButton = useRef<HTMLButtonElement>(null);
+  const focusHistoryAfterRequest = useRef(false);
   const accountsReady = history.accountsStatus === 'ready';
   const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
   const pendingDelete = dialog?.type === 'delete-entry' ? dialog.entry : null;
@@ -62,6 +65,25 @@ export function HistoryPage() {
       historyHeading.current?.focus();
     }
   }, [dialog]);
+
+  useEffect(() => {
+    if (!focusHistoryAfterRequest.current || history.historyStatus === 'loading') return;
+
+    focusHistoryAfterRequest.current = false;
+    if (document.activeElement !== document.body) return;
+
+    const target =
+      history.historyStatus === 'error'
+        ? retryHistoryButton.current
+        : (pagination.current?.querySelector<HTMLButtonElement>('button[aria-current="page"]') ??
+          historyHeading.current);
+    target?.focus();
+  }, [history.historyStatus]);
+
+  function rememberKeyboardActivation(event: Event) {
+    // O navegador usa detalhe zero para um clique disparado por teclado.
+    focusHistoryAfterRequest.current = event instanceof MouseEvent && event.detail === 0;
+  }
 
   function closeDialog() {
     setDialog(null);
@@ -191,7 +213,20 @@ export function HistoryPage() {
           <Box sx={{ gridArea: 'entries', minWidth: 0 }} aria-busy={history.historyStatus === 'loading'}>
             {history.historyStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando histórico" />}
             {history.historyStatus === 'error' && (
-              <Alert severity="error" action={<Button onClick={history.retryHistory}>Tentar novamente</Button>}>
+              <Alert
+                severity="error"
+                action={
+                  <Button
+                    ref={retryHistoryButton}
+                    onClick={(event) => {
+                      rememberKeyboardActivation(event.nativeEvent);
+                      history.retryHistory();
+                    }}
+                  >
+                    Tentar novamente
+                  </Button>
+                }
+              >
                 Não foi possível carregar o histórico.
               </Alert>
             )}
@@ -231,10 +266,14 @@ export function HistoryPage() {
               </Typography>
               <Pagination
                 aria-label="Páginas do histórico"
+                ref={pagination}
                 page={result.page}
                 count={pageCount}
                 siblingCount={desktop ? 1 : 0}
-                onChange={(_, page) => history.setPage(page)}
+                onChange={(event, page) => {
+                  rememberKeyboardActivation(event.nativeEvent);
+                  history.setPage(page);
+                }}
                 getItemAriaLabel={(type, page) => {
                   if (type === 'previous') return 'Página anterior';
                   if (type === 'next') return 'Próxima página';

@@ -54,6 +54,8 @@ O Livro-caixa mostra uma tabela a partir de 720 px e uma lista abaixo desse pont
 
 Os formulários do Livro-caixa usam [FormDialog](src/components/common/FormDialog.tsx) para compartilhar título, conteúdo rolável e ações. O tema MUI define a moldura, o espaçamento e o botão destrutivo. Em caso de erro ao salvar, o diálogo mantém os campos preenchidos para uma nova tentativa.
 
+Ao paginar por teclado, o foco segue para a página carregada. Se a consulta falhar, o foco vai para **Tentar novamente**, que repete a consulta com os mesmos filtros. Ao conferir em desktop e celular, selecione um mês sem lançamentos para verificar a mensagem de vazio e os totais zerados.
+
 ## Executando sem Docker
 
 Instale as dependências:

@@ -156,6 +156,62 @@ it('seleciona a conta recém-criada e envia os centavos digitados como texto dec
   );
 });
 
+it('distingue carregamento, falha e histórico vazio, com tentativas independentes', async () => {
+  const user = userEvent.setup();
+  let finishAccounts!: (value: { data: [] }) => void;
+  let failHistory!: (reason: Error) => void;
+  const loadingAccounts = new Promise<{ data: [] }>((resolve) => {
+    finishAccounts = resolve;
+  });
+  const loadingHistory = new Promise<{ data: MonthlyHistory }>((_resolve, reject) => {
+    failHistory = reject;
+  });
+  const fetchAccounts = vi.fn().mockReturnValueOnce(loadingAccounts);
+  const fetchHistory = vi.fn().mockReturnValueOnce(loadingHistory).mockResolvedValue({ data: historyPage() });
+  vi.mocked(api.get).mockImplementation((url) => (url === '/api/account' ? fetchAccounts() : fetchHistory()));
+
+  render(<HistoryPage />);
+  expect(screen.getByRole('progressbar', { name: 'Carregando contas' })).toBeInTheDocument();
+  expect(screen.getByRole('progressbar', { name: 'Carregando histórico' })).toBeInTheDocument();
+  expect(screen.queryByText('Nenhum lançamento neste mês.')).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Totais do mês' })).not.toBeInTheDocument();
+
+  finishAccounts({ data: [] });
+  failHistory(new Error('Falha de teste'));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Não foi possível carregar o histórico.');
+  expect(screen.getByRole('button', { name: 'Nova conta' })).toBeEnabled();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+  await user.click(within(alert).getByRole('button', { name: 'Tentar novamente' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Nenhum lançamento neste mês.');
+  expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*0,00/);
+  expect(fetchAccounts).toHaveBeenCalledTimes(1);
+  expect(fetchHistory).toHaveBeenCalledTimes(2);
+});
+
+it('repete a consulta de contas sem recarregar o histórico', async () => {
+  const user = userEvent.setup();
+  const fetchAccounts = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Falha de teste'))
+    .mockResolvedValue({ data: [{ id: 1, name: 'Carteira' }] });
+  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage() });
+  vi.mocked(api.get).mockImplementation((url) => (url === '/api/account' ? fetchAccounts() : fetchHistory()));
+
+  render(<HistoryPage />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Não foi possível carregar as contas.');
+  expect(screen.getByRole('button', { name: 'Nova conta' })).toBeDisabled();
+  expect(await screen.findByRole('status')).toHaveTextContent('Nenhum lançamento neste mês.');
+
+  await user.click(within(alert).getByRole('button', { name: 'Tentar novamente' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Nova conta' })).toBeEnabled());
+  expect(screen.getByRole('combobox', { name: 'Filtrar por conta' })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(fetchAccounts).toHaveBeenCalledTimes(2);
+  expect(fetchHistory).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   { viewport: 'desktop', desktop: true, itemRole: 'row' },
   { viewport: 'mobile', desktop: false, itemRole: 'listitem' },
@@ -170,6 +226,7 @@ it.each([
     })),
   );
   const user = userEvent.setup();
+  let failedPageTwo = false;
   const transfer: AccountTransaction = {
     id: 18,
     accountId: 1,
@@ -194,6 +251,10 @@ it.each([
         ],
       };
     const page = config?.params?.page ?? 1;
+    if (desktop && page === 2 && !failedPageTwo) {
+      failedPageTwo = true;
+      throw new Error('Falha de teste na paginação');
+    }
     const item = page === 1 ? { ...transfer, id: 19, description: 'Transferência mais recente' } : transfer;
     return {
       data: {
@@ -212,7 +273,17 @@ it.each([
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
   await screen.findByText('Página 1 de 2');
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
-  await user.click(screen.getByRole('button', { name: 'Próxima página' }));
+  const nextPage = screen.getByRole('button', { name: 'Próxima página' });
+  if (desktop) {
+    nextPage.focus();
+    await user.keyboard('{Enter}');
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Tentar novamente' });
+    expect(retry).toHaveFocus();
+    expect(screen.queryByRole('region', { name: 'Totais do mês' })).not.toBeInTheDocument();
+    await user.keyboard('{Enter}');
+  } else {
+    await user.pointer({ keys: '[TouchA]', target: nextPage });
+  }
 
   const entries = await screen.findByRole(desktop ? 'table' : 'list', { name: 'Lançamentos do mês' });
   const entry = within(entries)
@@ -225,6 +296,7 @@ it.each([
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
   expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*550,11/);
+  if (desktop) expect(screen.getByRole('button', { name: 'Página 2', current: 'page' })).toHaveFocus();
   expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/paged',
     expect.objectContaining({ params: { month: '2024-03-01', accountId: 2, page: 2 } }),

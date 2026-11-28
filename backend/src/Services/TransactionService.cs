@@ -116,6 +116,20 @@ public sealed class TransactionService(AppDbContext context)
     public async Task<MonthlyHistoryResponse> GetPagedHistoryAsync(HistoryQuery query, CancellationToken cancellationToken)
     {
         IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId);
+        if (query.Type is TransactionType type)
+        {
+            history = history.Where(transaction => transaction.Type == type);
+        }
+
+        if (query.CategoryId is int categoryId)
+        {
+            history = history.Where(transaction => transaction.CategoryId == categoryId);
+        }
+        else if (query.Uncategorized)
+        {
+            history = history.Where(transaction => transaction.CategoryId == null);
+        }
+
         int? accountId = query.AccountId;
         var totals = await history.GroupBy(_ => 1)
             .Select(group => new

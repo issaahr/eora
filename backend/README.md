@@ -138,6 +138,15 @@ O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em
 
 A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.
 
+### Filtrar o histórico por tipo e categoria
+
+No histórico paginado, `type` aceita `Expense`, `Income` ou `Transfer` (respectivamente `0`, `1` e `2`). Use `categoryId` para uma categoria específica ou `uncategorized=true` para **Sem categoria**. O filtro **Todas** omite os dois parâmetros de categoria. **Sem categoria** inclui lançamentos ainda sem classificação e lançamentos cuja categoria foi removida pela pessoa.
+
+- Com despesas de teste classificadas na categoria 1 e vinculadas à conta 1, consulte `GET /api/Transaction/history/paged?month=2026-10-01&accountId=1&type=Expense&categoryId=1&pageSize=1`. Use os identificadores da conta e da categoria criadas. Se houver duas despesas correspondentes, cada página mostra uma linha, `totalCount` vale 2 e `expenseDecimal` soma as duas.
+- Troque `categoryId=1` por `uncategorized=true` para consultar as despesas da mesma conta e mês sem categoria.
+
+Os filtros são combinados antes da contagem, dos totais e da paginação. Uma consulta válida sem correspondências retorna `200` com lista vazia e totais zerados. Tipos inválidos, IDs menores que 1 e a combinação de `categoryId` com `uncategorized=true` retornam `400`.
+
 ### Catálogo de categorias
 
 O catálogo começa vazio. Use `POST /api/Category` pelo Swagger com um nome fictício.

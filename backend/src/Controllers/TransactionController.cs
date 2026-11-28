@@ -196,9 +196,9 @@ public sealed class TransactionController(
     }
 
     /// <summary>
-    /// Lista uma página do mês, com filtro opcional por conta e totais do período.
+    /// Lista uma página do mês, com filtros opcionais de conta, tipo e categoria.
     /// </summary>
-    /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e conta opcional.</param>
+    /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e filtros. Use uma categoria específica ou selecione Sem categoria.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Página em ordem decrescente de data e identificador, com totais de todo o conjunto filtrado.</returns>
     [HttpGet("history/paged")]

@@ -118,9 +118,9 @@ public interface ITransactionService
     /// <summary>
     /// Consulta uma página do histórico mensal com totais do conjunto filtrado.
     /// </summary>
-    /// <param name="query">Mês, página, tamanho e conta opcional.</param>
+    /// <param name="query">Mês, paginação e filtros opcionais de conta, tipo e categoria.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
-    /// <returns>Página ordenada por data e identificador, com totais do mês.</returns>
+    /// <returns>Página ordenada por data e identificador, com os totais do conjunto filtrado.</returns>
     Task<MonthlyHistoryResponse> GetPagedHistoryAsync(
         HistoryQuery query,
         CancellationToken cancellationToken);

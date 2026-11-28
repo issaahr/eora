@@ -14,7 +14,8 @@ public sealed record AccountTransactionResponse(
     bool IsManualExpense,
     int? DestinationAccountId = null,
     string? DestinationAccountName = null,
-    bool IsManualTransfer = false
+    bool IsManualTransfer = false,
+    bool IsManualIncome = false
 )
 {
     /// <summary>

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 
-public record ManualExpenseRequest(
+public record ManualTransactionRequest(
     int AccountId,
     string Description,
     [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] decimal Amount,

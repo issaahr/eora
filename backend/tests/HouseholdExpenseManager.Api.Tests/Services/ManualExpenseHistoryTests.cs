@@ -23,10 +23,10 @@ public sealed class ManualExpenseHistoryTests
         AccountResponse account = await accounts.CreateAsync(new CreateAccountRequest("Carteira"), default);
 
         AccountTransactionResponse expense = await transactions.CreateManualExpenseAsync(
-            new ManualExpenseRequest(account.Id, "Mercado", 89.50m, new DateOnly(2024, 2, 29)),
+            new ManualTransactionRequest(account.Id, "Mercado", 89.50m, new DateOnly(2024, 2, 29)),
             default);
         await transactions.CreateManualExpenseAsync(
-            new ManualExpenseRequest(account.Id, "Padaria", 12m, new DateOnly(2024, 3, 1)),
+            new ManualTransactionRequest(account.Id, "Padaria", 12m, new DateOnly(2024, 3, 1)),
             default);
 
         context.Transactions.Add(new Transaction
@@ -58,11 +58,11 @@ public sealed class ManualExpenseHistoryTests
         DateOnly januaryDate = new(2026, 1, 31);
         DateOnly februaryDate = new(2026, 2, 1);
         AccountTransactionResponse expense = await transactions.CreateManualExpenseAsync(
-            new ManualExpenseRequest(wallet.Id, "Mercado", 89.50m, januaryDate), default);
+            new ManualTransactionRequest(wallet.Id, "Mercado", 89.50m, januaryDate), default);
         context.ChangeTracker.Clear();
 
         AccountTransactionResponse updated = await transactions.UpdateManualExpenseAsync(
-            expense.Id, new ManualExpenseRequest(checking.Id, "Mercado atualizado", 95.25m, februaryDate), default);
+            expense.Id, new ManualTransactionRequest(checking.Id, "Mercado atualizado", 95.25m, februaryDate), default);
         context.ChangeTracker.Clear();
 
         Assert.Equal(expense.Id, updated.Id);
@@ -98,7 +98,7 @@ public sealed class ManualExpenseHistoryTests
         TransactionService service = new(context);
 
         await Assert.ThrowsAsync<NotFoundException>(() => service.UpdateManualExpenseAsync(
-            transaction.Id, new ManualExpenseRequest(account.Id, "Outra descrição", 60m, date), default));
+            transaction.Id, new ManualTransactionRequest(account.Id, "Outra descrição", 60m, date), default));
         await Assert.ThrowsAsync<NotFoundException>(() => service.DeleteManualExpenseAsync(transaction.Id, default));
 
         AccountTransactionResponse item = Assert.Single(await service.GetHistoryAsync(date, default));

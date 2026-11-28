@@ -5,14 +5,22 @@ export interface Account {
   name: string;
 }
 
-export interface ManualExpenseRequest {
+export type ManualTransactionKind = 'expense' | 'income' | 'transfer';
+
+export const manualTransactionLabels: Record<ManualTransactionKind, string> = {
+  expense: 'despesa',
+  income: 'receita',
+  transfer: 'transferência',
+};
+
+export interface ManualTransactionRequest {
   accountId: number;
   description: string;
   amount: string;
   transactionDate: string;
 }
 
-export interface ManualTransferRequest extends ManualExpenseRequest {
+export interface ManualTransferRequest extends ManualTransactionRequest {
   destinationAccountId: number;
 }
 
@@ -42,6 +50,7 @@ export interface AccountTransaction {
   type: TransactionType;
   transactionDate: string;
   isManualExpense: boolean;
+  isManualIncome: boolean;
   destinationAccountId?: number | null;
   destinationAccountName?: string | null;
   isManualTransfer?: boolean;

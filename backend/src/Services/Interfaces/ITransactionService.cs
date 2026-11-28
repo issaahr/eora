@@ -17,7 +17,7 @@ public interface ITransactionService
     /// <returns>A despesa registrada com os dados da conta.</returns>
     /// <exception cref="NotFoundException">A conta informada não existe.</exception>
     Task<AccountTransactionResponse> CreateManualExpenseAsync(
-        ManualExpenseRequest request,
+        ManualTransactionRequest request,
         CancellationToken cancellationToken);
 
     /// <summary>
@@ -30,7 +30,7 @@ public interface ITransactionService
     /// <exception cref="NotFoundException">A despesa manual ou a conta informada não existe.</exception>
     Task<AccountTransactionResponse> UpdateManualExpenseAsync(
         int id,
-        ManualExpenseRequest request,
+        ManualTransactionRequest request,
         CancellationToken cancellationToken);
 
     /// <summary>
@@ -40,6 +40,38 @@ public interface ITransactionService
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <exception cref="NotFoundException">A despesa manual não existe.</exception>
     Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Registra uma receita manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A receita registrada com os dados da conta.</returns>
+    /// <exception cref="NotFoundException">A conta informada não existe.</exception>
+    Task<AccountTransactionResponse> CreateManualIncomeAsync(
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atualiza os dados de uma receita manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A receita atualizada.</returns>
+    /// <exception cref="NotFoundException">A receita manual ou a conta informada não existe.</exception>
+    Task<AccountTransactionResponse> UpdateManualIncomeAsync(
+        int id,
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Exclui uma receita manual do histórico.
+    /// </summary>
+    /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <exception cref="NotFoundException">A receita manual não existe.</exception>
+    Task DeleteManualIncomeAsync(int id, CancellationToken cancellationToken);
 
     /// <summary>
     /// Registra uma transferência manual entre duas contas distintas.

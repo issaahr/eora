@@ -28,7 +28,7 @@ public sealed class TransactionController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualExpense(
-        ManualExpenseRequest request,
+        ManualTransactionRequest request,
         CancellationToken cancellationToken)
     {
         AccountTransactionResponse response = await service.CreateManualExpenseAsync(request, cancellationToken);
@@ -49,7 +49,7 @@ public sealed class TransactionController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualExpense(
         int id,
-        ManualExpenseRequest request,
+        ManualTransactionRequest request,
         CancellationToken cancellationToken)
     {
         return Ok(await service.UpdateManualExpenseAsync(id, request, cancellationToken));
@@ -67,6 +67,60 @@ public sealed class TransactionController(
     public async Task<IActionResult> DeleteManualExpense(int id, CancellationToken cancellationToken)
     {
         await service.DeleteManualExpenseAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Lança uma receita manual em uma conta existente.
+    /// </summary>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação. O valor aceita número ou texto decimal com ponto.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>A receita criada com o identificador e o nome da conta.</returns>
+    [HttpPost("manual-income")]
+    [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AccountTransactionResponse>> CreateManualIncome(
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        AccountTransactionResponse response = await service.CreateManualIncomeAsync(request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, response);
+    }
+
+    /// <summary>
+    /// Atualiza uma receita manual e sua data de movimentação.
+    /// </summary>
+    /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="request">Novos dados da conta, descrição, valor e data. O valor aceita número ou texto decimal com ponto.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>A receita atualizada, no mês da nova data.</returns>
+    [HttpPut("manual-income/{id:int}")]
+    [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AccountTransactionResponse>> UpdateManualIncome(
+        int id,
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await service.UpdateManualIncomeAsync(id, request, cancellationToken));
+    }
+
+    /// <summary>
+    /// Exclui uma receita manual do histórico.
+    /// </summary>
+    /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    [HttpDelete("manual-income/{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DeleteManualIncome(int id, CancellationToken cancellationToken)
+    {
+        await service.DeleteManualIncomeAsync(id, cancellationToken);
         return NoContent();
     }
 
@@ -178,7 +232,6 @@ public sealed class TransactionController(
     )]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Create(
         CreateTransactionRequest request)

@@ -1,8 +1,8 @@
 import type {
   Account,
   HistoryQuery,
-  ManualExpenseRequest,
-  ManualTransferRequest,
+  ManualTransactionKind,
+  ManualTransactionRequest,
   MonthlyHistory,
 } from '../types/history';
 import { api } from './api';
@@ -26,27 +26,15 @@ export const historyService = {
     return data;
   },
 
-  async createExpense(expense: ManualExpenseRequest): Promise<void> {
-    await api.post('/api/transaction/manual-expense', expense);
+  async createEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest): Promise<void> {
+    await api.post(`/api/transaction/manual-${kind}`, entry);
   },
 
-  async updateExpense(id: number, expense: ManualExpenseRequest): Promise<void> {
-    await api.put(`/api/transaction/manual-expense/${id}`, expense);
+  async updateEntry(kind: ManualTransactionKind, id: number, entry: ManualTransactionRequest): Promise<void> {
+    await api.put(`/api/transaction/manual-${kind}/${id}`, entry);
   },
 
-  async deleteExpense(id: number): Promise<void> {
-    await api.delete(`/api/transaction/manual-expense/${id}`);
-  },
-
-  async createTransfer(transfer: ManualTransferRequest): Promise<void> {
-    await api.post('/api/transaction/manual-transfer', transfer);
-  },
-
-  async updateTransfer(id: number, transfer: ManualTransferRequest): Promise<void> {
-    await api.put(`/api/transaction/manual-transfer/${id}`, transfer);
-  },
-
-  async deleteTransfer(id: number): Promise<void> {
-    await api.delete(`/api/transaction/manual-transfer/${id}`);
+  async deleteEntry(kind: ManualTransactionKind, id: number): Promise<void> {
+    await api.delete(`/api/transaction/manual-${kind}/${id}`);
   },
 };

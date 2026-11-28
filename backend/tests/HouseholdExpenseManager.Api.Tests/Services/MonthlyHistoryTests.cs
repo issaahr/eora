@@ -28,7 +28,7 @@ public sealed class MonthlyHistoryTests
         });
         await context.SaveChangesAsync();
         TransactionService service = new(context);
-        await service.CreateManualExpenseAsync(new ManualExpenseRequest(wallet.Id, "Mercado", 30m, date), default);
+        await service.CreateManualExpenseAsync(new ManualTransactionRequest(wallet.Id, "Mercado", 30m, date), default);
         AccountTransactionResponse transfer = await service.CreateManualTransferAsync(
             new ManualTransferRequest(wallet.Id, savings.Id, "Reserva", 50.01m, date), default);
         context.ChangeTracker.Clear();
@@ -61,6 +61,57 @@ public sealed class MonthlyHistoryTests
         Assert.Equal(1, afterDelete.Page);
         Assert.Empty(afterDelete.Items);
         Assert.Equal("0.00", afterDelete.NetMovementDecimal);
+    }
+
+    [Fact]
+    public async Task ManualIncome_ShouldUpdateMonthlyTotalsWhenCreatedMovedAndDeleted()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        Account wallet = new() { Name = "Carteira" };
+        Account savings = new() { Name = "Reserva" };
+        context.Accounts.AddRange(wallet, savings);
+        await context.SaveChangesAsync();
+        TransactionService service = new(context);
+
+        DateOnly october = new(2026, 10, 1);
+        DateOnly november = october.AddMonths(1);
+        ManualTransactionRequest request = new(wallet.Id, "Receita de teste", 70368744177664.01m, october.AddDays(30));
+        AccountTransactionResponse expense = await service.CreateManualExpenseAsync(
+            new ManualTransactionRequest(wallet.Id, "Mercado", 30.05m, october), default);
+        AccountTransactionResponse income = await service.CreateManualIncomeAsync(request, default);
+        context.ChangeTracker.Clear();
+
+        MonthlyHistoryResponse history = await service.GetPagedHistoryAsync(
+            new HistoryQuery { Month = october, AccountId = wallet.Id, PageSize = 1 }, default);
+        Assert.True(income.IsManualIncome);
+        Assert.Equal(income, Assert.Single(history.Items));
+        Assert.Equal("70368744177664.01", history.IncomeDecimal);
+        Assert.Equal("30.05", history.ExpenseDecimal);
+        Assert.Equal("70368744177633.96", history.NetMovementDecimal);
+        await Assert.ThrowsAsync<NotFoundException>(() => service.DeleteManualIncomeAsync(expense.Id, default));
+
+        AccountTransactionResponse updated = await service.UpdateManualIncomeAsync(
+            income.Id, request with { AccountId = savings.Id, Amount = 200.10m, TransactionDate = november }, default);
+        context.ChangeTracker.Clear();
+
+        history = await service.GetPagedHistoryAsync(new HistoryQuery { Month = october }, default);
+        Assert.Equal(expense, Assert.Single(history.Items));
+        Assert.Equal("0.00", history.IncomeDecimal);
+        Assert.Equal("-30.05", history.NetMovementDecimal);
+
+        HistoryQuery savingsInNovember = new() { Month = november, AccountId = savings.Id };
+        history = await service.GetPagedHistoryAsync(savingsInNovember, default);
+        Assert.Equal(income.Id, updated.Id);
+        Assert.Equal(updated, Assert.Single(history.Items));
+        Assert.Equal("200.10", history.IncomeDecimal);
+        Assert.Equal("200.10", history.NetMovementDecimal);
+
+        await service.DeleteManualIncomeAsync(income.Id, default);
+
+        history = await service.GetPagedHistoryAsync(savingsInNovember, default);
+        Assert.Empty(history.Items);
+        Assert.Equal("0.00", history.IncomeDecimal);
+        Assert.Equal("0.00", history.NetMovementDecimal);
     }
 
     [Fact]

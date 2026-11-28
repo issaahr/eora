@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 
+import { App } from '../App';
 import { api } from '../services/api';
-import type { AccountTransaction, ManualExpenseRequest, MonthlyHistory } from '../types/history';
+import type { AccountTransaction, ManualTransactionRequest, MonthlyHistory } from '../types/history';
 import { TransactionType } from '../types/transaction';
 import { HistoryPage } from './HistoryPage';
 
@@ -35,6 +37,7 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
     amount: Number(largeAmount),
     amountDecimal: largeAmount,
     type: TransactionType.Expense,
+    isManualIncome: false,
     isManualExpense: true,
   };
 
@@ -48,7 +51,7 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
   }));
   vi.mocked(api.put).mockImplementation(async (_url, payload) => {
     if (!expense) throw new Error('Despesa de teste ausente.');
-    const { amount, ...fields } = payload as ManualExpenseRequest;
+    const { amount, ...fields } = payload as ManualTransactionRequest;
     expense = { ...expense, ...fields, amount: Number(amount), amountDecimal: amount };
     return { data: expense };
   });
@@ -137,6 +140,7 @@ it('requisita a próxima página com o filtro de conta e exibe a transferência 
     amount: 50.01,
     amountDecimal: '50.01',
     type: TransactionType.Transfer,
+    isManualIncome: false,
     isManualExpense: false,
     isManualTransfer: true,
   };
@@ -207,3 +211,95 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
     }),
   );
 });
+
+it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma receita', async () => {
+  const user = userEvent.setup();
+  let income: AccountTransaction | undefined;
+  const recordIncome = (payload: ManualTransactionRequest) => {
+    const { amount, ...fields } = payload;
+    income = {
+      ...fields,
+      id: 9,
+      accountName: 'Carteira',
+      amount: Number(amount),
+      amountDecimal: amount,
+      type: TransactionType.Income,
+      isManualExpense: false,
+      isManualIncome: true,
+    };
+    return { data: income };
+  };
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
+    const item = income && config?.params.month === income.transactionDate.slice(0, 7) + '-01' ? income : undefined;
+    return {
+      data: {
+        ...historyPage(item ? [item] : []),
+        incomeDecimal: item?.amountDecimal ?? '0.00',
+        netMovementDecimal: item?.amountDecimal ?? '0.00',
+      },
+    };
+  });
+  vi.mocked(api.post).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
+  vi.mocked(api.put).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
+  vi.mocked(api.delete).mockImplementation(async () => {
+    income = undefined;
+    return { data: undefined };
+  });
+
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  await screen.findByRole('heading', { name: 'Livro-caixa' });
+  expect(screen.queryByRole('tab', { name: 'Pessoas' })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Receita' }));
+  const form = within(screen.getByRole('form', { name: 'Nova receita' }));
+  await user.click(form.getByRole('combobox', { name: 'Conta' }));
+  await user.click(await screen.findByRole('option', { name: 'Carteira' }));
+  await user.type(form.getByLabelText('Descrição'), 'Salário de teste');
+  await user.type(form.getByLabelText('Valor (R$)'), '125,40');
+  fireEvent.change(form.getByLabelText('Data da movimentação'), { target: { value: '2024-10-31' } });
+  await user.click(form.getByRole('button', { name: 'Lançar receita' }));
+
+  const totals = () => within(screen.getByRole('region', { name: 'Totais do mês' }));
+  const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
+  expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-income', {
+    accountId: 1,
+    description: 'Salário de teste',
+    transactionDate: '2024-10-31',
+    amount: '125.40',
+  });
+  expect(totals().getByText(/Receitas R\$\s*125,40/)).toBeInTheDocument();
+  expect(totals().getByText(/Despesas R\$\s*0,00/)).toBeInTheDocument();
+
+  await user.click(editButton);
+  const edit = within(screen.getByRole('form', { name: 'Editar receita' }));
+  expect(edit.getByLabelText('Valor (R$)')).toHaveValue('125,40');
+  await user.clear(edit.getByLabelText('Valor (R$)'));
+  await user.type(edit.getByLabelText('Valor (R$)'), '200,10');
+  fireEvent.change(edit.getByLabelText('Data da movimentação'), { target: { value: '2024-11-01' } });
+  await user.click(edit.getByRole('button', { name: 'Salvar alterações' }));
+  await screen.findByText('Nenhum lançamento neste mês.');
+  expect(api.put).toHaveBeenCalledWith('/api/transaction/manual-income/9', {
+    accountId: 1,
+    description: 'Salário de teste',
+    transactionDate: '2024-11-01',
+    amount: '200.10',
+  });
+  expect(totals().getByText(/Receitas R\$\s*0,00/)).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-11' } });
+  const deleteButton = await screen.findByRole('button', { name: 'Excluir Salário de teste' });
+  expect(totals().getByText(/Movimentação líquida R\$\s*200,10/)).toBeInTheDocument();
+  await user.click(deleteButton);
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'Excluir receita' })).getByRole('button', { name: 'Confirmar' }),
+  );
+  await screen.findByText('Nenhum lançamento neste mês.');
+  expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-income/9');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(totals().getByText(/Movimentação líquida R\$\s*0,00/)).toBeInTheDocument();
+}, 10000);

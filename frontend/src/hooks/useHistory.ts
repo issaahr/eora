@@ -4,7 +4,8 @@ import { historyService } from '../services/historyService';
 import type {
   Account,
   HistoryQuery,
-  ManualExpenseRequest,
+  ManualTransactionKind,
+  ManualTransactionRequest,
   ManualTransferRequest,
   MonthlyHistory,
 } from '../types/history';
@@ -85,45 +86,29 @@ export function useHistory() {
     setQuery((current) => ({ ...current, ...update }));
   }
 
-  function showNewEntry(expense: ManualExpenseRequest, destinationAccountId?: number) {
+  function showNewEntry(entry: ManualTransactionRequest | ManualTransferRequest) {
+    const destinationAccountId = 'destinationAccountId' in entry ? entry.destinationAccountId : null;
     setHistoryStatus('loading');
     setQuery((current) => ({
-      month: expense.transactionDate.slice(0, 7),
+      month: entry.transactionDate.slice(0, 7),
       page: 1,
       accountId:
-        current.accountId === expense.accountId || current.accountId === destinationAccountId
-          ? current.accountId
-          : null,
+        current.accountId === entry.accountId || current.accountId === destinationAccountId ? current.accountId : null,
     }));
   }
 
-  async function createExpense(expense: ManualExpenseRequest) {
-    await historyService.createExpense(expense);
-    showNewEntry(expense);
+  async function createEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest) {
+    await historyService.createEntry(kind, entry);
+    showNewEntry(entry);
   }
 
-  async function updateExpense(id: number, expense: ManualExpenseRequest) {
-    await historyService.updateExpense(id, expense);
+  async function updateEntry(kind: ManualTransactionKind, id: number, entry: ManualTransactionRequest) {
+    await historyService.updateEntry(kind, id, entry);
     refreshHistory();
   }
 
-  async function deleteExpense(id: number) {
-    await historyService.deleteExpense(id);
-    refreshHistory();
-  }
-
-  async function createTransfer(transfer: ManualTransferRequest) {
-    await historyService.createTransfer(transfer);
-    showNewEntry(transfer, transfer.destinationAccountId);
-  }
-
-  async function updateTransfer(id: number, transfer: ManualTransferRequest) {
-    await historyService.updateTransfer(id, transfer);
-    refreshHistory();
-  }
-
-  async function deleteTransfer(id: number) {
-    await historyService.deleteTransfer(id);
+  async function deleteEntry(kind: ManualTransactionKind, id: number) {
+    await historyService.deleteEntry(kind, id);
     refreshHistory();
   }
 
@@ -138,12 +123,9 @@ export function useHistory() {
     result,
     historyStatus,
     createAccount,
-    createExpense,
-    updateExpense,
-    deleteExpense,
-    createTransfer,
-    updateTransfer,
-    deleteTransfer,
+    createEntry,
+    updateEntry,
+    deleteEntry,
     retryAccounts: () => setAccountsRevision((revision) => revision + 1),
     retryHistory: refreshHistory,
   };

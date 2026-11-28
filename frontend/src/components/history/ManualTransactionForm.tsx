@@ -5,17 +5,24 @@ import { Controller, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { manualTransactionSchema } from '../../schemas/manualEntrySchema';
-import type { Account, AccountTransaction, ManualExpenseRequest, ManualTransferRequest } from '../../types/history';
+import type {
+  Account,
+  AccountTransaction,
+  ManualTransactionKind,
+  ManualTransactionRequest,
+  ManualTransferRequest,
+} from '../../types/history';
+import { manualTransactionLabels } from '../../types/history';
 
 interface ManualTransactionFormProps {
-  kind: 'expense' | 'transfer';
+  kind: ManualTransactionKind;
   accounts: Account[];
   defaultAccountId: number | null;
   defaultDate: string;
   transaction: AccountTransaction | null;
   disabled: boolean;
   children: ReactNode;
-  onSave(expense: ManualExpenseRequest | ManualTransferRequest): Promise<void>;
+  onSave(entry: ManualTransactionRequest | ManualTransferRequest): Promise<void>;
   onCancel(): void;
 }
 
@@ -31,13 +38,8 @@ export function ManualTransactionForm({
   onCancel,
 }: ManualTransactionFormProps) {
   const isTransfer = kind === 'transfer';
-  const title = transaction
-    ? isTransfer
-      ? 'Editar transferência'
-      : 'Editar despesa'
-    : isTransfer
-      ? 'Nova transferência'
-      : 'Nova despesa';
+  const label = manualTransactionLabels[kind];
+  const title = transaction ? 'Editar ' + label : 'Nova ' + label;
   const [submitError, setSubmitError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const { control, getFieldState, getValues, register, handleSubmit, reset, setValue, formState } = useForm<
@@ -83,8 +85,8 @@ export function ManualTransactionForm({
   });
 
   return (
-    <Stack component="form" aria-labelledby="expense-heading" spacing={2} onSubmit={submit} noValidate>
-      <Typography variant="h6" component="h2" id="expense-heading" tabIndex={-1} ref={heading}>
+    <Stack component="form" aria-labelledby="transaction-heading" spacing={2} onSubmit={submit} noValidate>
+      <Typography variant="h6" component="h2" id="transaction-heading" tabIndex={-1} ref={heading}>
         {title}
       </Typography>
       {children}
@@ -167,7 +169,7 @@ export function ManualTransactionForm({
           </Button>
         )}
         <Button type="submit" variant="contained" disabled={disabled || isSubmitting}>
-          {transaction ? 'Salvar alterações' : isTransfer ? 'Lançar transferência' : 'Lançar despesa'}
+          {transaction ? 'Salvar alterações' : 'Lançar ' + label}
         </Button>
       </Stack>
     </Stack>

@@ -104,6 +104,25 @@ Pela API, `PUT /api/Transaction/manual-expense/{id}` recebe os mesmos campos usa
 
 Para preservar os centavos no JavaScript, envie `amount` como texto decimal com ponto e leia `amountDecimal` nas respostas de criação, edição e histórico. A API também aceita `amount` numérico na entrada e mantém esse campo numérico na resposta para compatibilidade.
 
+### Receita manual
+
+No Livro-caixa, selecione **Receita** e informe conta, descrição, valor e data. O lançamento entra em **Receitas** e na movimentação líquida do mês. Use **Editar** para alterar os dados e **Excluir** para remover a receita.
+
+1. Em uma conta de teste, envie esta requisição e anote o ID retornado em HTTP 201.
+
+   ```http
+   POST /api/Transaction/manual-income
+   Content-Type: application/json
+
+   {"accountId":1,"description":"Receita de teste","amount":"125.40","transactionDate":"2026-10-31"}
+   ```
+
+2. Consulte `GET /api/Transaction/history/paged?month=2026-10-01&accountId=1`. Em uma conta sem outros lançamentos, `incomeDecimal` e `netMovementDecimal` retornam `"125.40"`.
+3. Envie o mesmo corpo a `PUT /api/Transaction/manual-income/{id}` com a data `2026-11-01`. A API retorna 200 e o valor passa de outubro para novembro.
+4. Envie `DELETE /api/Transaction/manual-income/{id}`. A API retorna 204 e retira a receita do total de novembro.
+
+A edição e a exclusão retornam 404 quando o ID não identifica uma receita manual.
+
 ### Transferências e paginação
 
 1. Cadastre duas contas fictícias e anote seus IDs. No Livro-caixa, selecione **Transferência**, preencha as duas contas e informe a data e o valor.

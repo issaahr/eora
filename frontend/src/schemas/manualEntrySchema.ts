@@ -9,7 +9,7 @@ const accountId = z
   .regex(/^[1-9]\d*$/, 'Selecione uma conta.')
   .transform(Number);
 
-const manualExpenseSchema = z.object({
+const entrySchema = z.object({
   accountId,
   description: z.string().trim().min(1, 'Informe a descrição.').max(250, 'Use até 250 caracteres.'),
   amount: z
@@ -25,7 +25,7 @@ const manualExpenseSchema = z.object({
   transactionDate: z.iso.date({ error: 'Informe a data da movimentação.' }),
 });
 
-const manualTransferSchema = manualExpenseSchema
+const manualTransferSchema = entrySchema
   .extend({
     kind: z.literal('transfer'),
     destinationAccountId: accountId,
@@ -36,6 +36,7 @@ const manualTransferSchema = manualExpenseSchema
   });
 
 export const manualTransactionSchema = z.discriminatedUnion('kind', [
-  manualExpenseSchema.extend({ kind: z.literal('expense') }),
+  entrySchema.extend({ kind: z.literal('expense') }),
+  entrySchema.extend({ kind: z.literal('income') }),
   manualTransferSchema,
 ]);

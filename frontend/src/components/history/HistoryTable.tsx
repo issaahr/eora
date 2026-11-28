@@ -44,6 +44,11 @@ export function HistoryTable({ transactions, actionsDisabled, onEdit, onDelete }
               <TableCell>{transaction.transactionDate.split('-').reverse().join('/')}</TableCell>
               <TableCell>
                 {transaction.description}
+                {transaction.type === TransactionType.Income && (
+                  <Typography component="div" variant="caption" color="text.secondary">
+                    Receita
+                  </Typography>
+                )}
                 {transaction.type === TransactionType.Transfer && (
                   <Typography component="div" variant="caption" color="text.secondary">
                     Transferência
@@ -57,7 +62,7 @@ export function HistoryTable({ transactions, actionsDisabled, onEdit, onDelete }
               </TableCell>
               <TableCell align="right">{formatDecimalCurrency(transaction.amountDecimal)}</TableCell>
               <TableCell align="right">
-                {(transaction.isManualExpense || transaction.isManualTransfer) && (
+                {(transaction.isManualExpense || transaction.isManualIncome || transaction.isManualTransfer) && (
                   <>
                     <Button
                       size="small"

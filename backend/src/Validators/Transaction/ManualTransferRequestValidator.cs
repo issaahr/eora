@@ -7,7 +7,7 @@ public sealed class ManualTransferRequestValidator : AbstractValidator<ManualTra
 {
     public ManualTransferRequestValidator()
     {
-        Include(new ManualExpenseRequestValidator());
+        Include(new ManualTransactionRequestValidator());
 
         RuleFor(request => request.DestinationAccountId)
             .GreaterThan(0)

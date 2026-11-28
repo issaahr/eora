@@ -1,5 +1,6 @@
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
+using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Services;
@@ -89,7 +90,7 @@ public sealed class TransactionServiceTests
 
 
     [Fact]
-    public async Task CreateAsync_ShouldThrowException_WhenMinorCreatesIncome()
+    public async Task CreateAsync_ShouldAllowIncome_RegardlessOfAge()
     {
         // Arrange
         await using AppDbContext context = TestDbContextFactory.Create();
@@ -116,10 +117,10 @@ public sealed class TransactionServiceTests
         };
 
 
-        // Act + Assert
-        await Assert.ThrowsAsync<BusinessException>(
-            () => service.CreateAsync(request)
-        );
+        TransactionResponse result = await service.CreateAsync(request);
+
+        Assert.Equal(TransactionType.Income, result.Type);
+        Assert.Equal(person.Id, result.PersonId);
     }
 
 

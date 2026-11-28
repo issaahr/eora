@@ -6,4 +6,4 @@ public sealed record ManualTransferRequest(
     string Description,
     decimal Amount,
     DateOnly TransactionDate
-) : ManualExpenseRequest(AccountId, Description, Amount, TransactionDate);
+) : ManualTransactionRequest(AccountId, Description, Amount, TransactionDate);

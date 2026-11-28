@@ -17,8 +17,21 @@ import { HistoryTable } from '../components/history/HistoryTable';
 import { ManualAccountForm } from '../components/history/ManualAccountForm';
 import { ManualTransactionForm } from '../components/history/ManualTransactionForm';
 import { useHistory } from '../hooks/useHistory';
-import type { AccountTransaction, ManualExpenseRequest, ManualTransferRequest } from '../types/history';
+import type {
+  AccountTransaction,
+  ManualTransactionKind,
+  ManualTransactionRequest,
+  ManualTransferRequest,
+} from '../types/history';
+import { manualTransactionLabels } from '../types/history';
+import { TransactionType } from '../types/transaction';
 import { formatDecimalCurrency } from '../utils/currency';
+
+const KIND_BY_TYPE: Record<TransactionType, ManualTransactionKind> = {
+  [TransactionType.Expense]: 'expense',
+  [TransactionType.Income]: 'income',
+  [TransactionType.Transfer]: 'transfer',
+};
 
 export function HistoryPage() {
   const history = useHistory();
@@ -26,16 +39,16 @@ export function HistoryPage() {
     accountId: null,
     date: history.today,
   });
-  const [editingExpense, setEditingExpense] = useState<AccountTransaction | null>(null);
-  const [kind, setKind] = useState<'expense' | 'transfer'>('expense');
+  const [editingEntry, setEditingEntry] = useState<AccountTransaction | null>(null);
+  const [kind, setKind] = useState<ManualTransactionKind>('expense');
   const [isSaving, setIsSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AccountTransaction | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
   const accountsReady = history.accountsStatus === 'ready';
-  const formKind = editingExpense ? (editingExpense.isManualTransfer ? 'transfer' : 'expense') : kind;
+  const formKind = editingEntry ? KIND_BY_TYPE[editingEntry.type] : kind;
   const isTransfer = formKind === 'transfer';
-  const entryToDelete = pendingDelete?.isManualTransfer ? 'transferência' : 'despesa';
+  const entryToDelete = pendingDelete ? manualTransactionLabels[KIND_BY_TYPE[pendingDelete.type]] : '';
   const { result } = history;
 
   async function createAccount(name: string) {
@@ -43,23 +56,17 @@ export function HistoryPage() {
     setDraft((current) => ({ ...current, accountId: account.id }));
   }
 
-  async function saveEntry(expense: ManualExpenseRequest | ManualTransferRequest) {
+  async function saveEntry(entry: ManualTransactionRequest | ManualTransferRequest) {
     setIsSaving(true);
     try {
-      if (editingExpense) {
-        if ('destinationAccountId' in expense) {
-          await history.updateTransfer(editingExpense.id, expense);
-        } else {
-          await history.updateExpense(editingExpense.id, expense);
-        }
-        setEditingExpense(null);
-      } else if ('destinationAccountId' in expense) {
-        await history.createTransfer(expense);
+      if (editingEntry) {
+        await history.updateEntry(formKind, editingEntry.id, entry);
+        setEditingEntry(null);
       } else {
-        await history.createExpense(expense);
+        await history.createEntry(formKind, entry);
       }
 
-      setDraft({ accountId: expense.accountId, date: expense.transactionDate });
+      setDraft({ accountId: entry.accountId, date: entry.transactionDate });
     } finally {
       setIsSaving(false);
     }
@@ -71,11 +78,7 @@ export function HistoryPage() {
     setDeleteError(false);
     setIsDeleting(true);
     try {
-      if (pendingDelete.isManualTransfer) {
-        await history.deleteTransfer(pendingDelete.id);
-      } else {
-        await history.deleteExpense(pendingDelete.id);
-      }
+      await history.deleteEntry(KIND_BY_TYPE[pendingDelete.type], pendingDelete.id);
       setPendingDelete(null);
     } catch {
       setDeleteError(true);
@@ -97,24 +100,25 @@ export function HistoryPage() {
         value={formKind}
         exclusive
         size="small"
-        disabled={editingExpense !== null || isSaving}
-        onChange={(_, value: 'expense' | 'transfer' | null) => {
+        disabled={editingEntry !== null || isSaving}
+        onChange={(_, value: ManualTransactionKind | null) => {
           if (value) setKind(value);
         }}
       >
         <ToggleButton value="expense">Despesa</ToggleButton>
+        <ToggleButton value="income">Receita</ToggleButton>
         <ToggleButton value="transfer">Transferência</ToggleButton>
       </ToggleButtonGroup>
       <ManualTransactionForm
-        key={editingExpense?.id ?? formKind}
+        key={editingEntry?.id ?? formKind}
         kind={formKind}
         accounts={history.accounts}
         defaultAccountId={draft.accountId}
         defaultDate={draft.date}
-        transaction={editingExpense}
+        transaction={editingEntry}
         disabled={!accountsReady || history.accounts.length < (isTransfer ? 2 : 1)}
         onSave={saveEntry}
-        onCancel={() => setEditingExpense(null)}
+        onCancel={() => setEditingEntry(null)}
       >
         {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
         {history.accountsStatus === 'error' && (
@@ -123,7 +127,7 @@ export function HistoryPage() {
           </Alert>
         )}
         {accountsReady && !isTransfer && history.accounts.length === 0 && (
-          <Alert severity="info">Crie uma conta manual para lançar a primeira despesa.</Alert>
+          <Alert severity="info">Crie uma conta manual para registrar um lançamento.</Alert>
         )}
         {accountsReady && isTransfer && history.accounts.length < 2 && (
           <Alert severity="info">Cadastre duas contas para lançar uma transferência.</Alert>
@@ -172,8 +176,8 @@ export function HistoryPage() {
             </Stack>
             <HistoryTable
               transactions={result.items}
-              actionsDisabled={editingExpense !== null || isSaving}
-              onEdit={setEditingExpense}
+              actionsDisabled={editingEntry !== null || isSaving}
+              onEdit={setEditingEntry}
               onDelete={(transaction) => {
                 setDeleteError(false);
                 setPendingDelete(transaction);

@@ -5,7 +5,6 @@ using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +19,7 @@ public sealed class TransactionService(AppDbContext context)
 {
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> CreateManualExpenseAsync(
-        ManualExpenseRequest request,
+        ManualTransactionRequest request,
         CancellationToken cancellationToken)
     {
         return await CreateManualTransactionAsync(request, TransactionType.Expense, null, cancellationToken);
@@ -29,7 +28,7 @@ public sealed class TransactionService(AppDbContext context)
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> UpdateManualExpenseAsync(
         int id,
-        ManualExpenseRequest request,
+        ManualTransactionRequest request,
         CancellationToken cancellationToken)
     {
         return await UpdateManualTransactionAsync(id, request, TransactionType.Expense, null, cancellationToken);
@@ -39,6 +38,29 @@ public sealed class TransactionService(AppDbContext context)
     public async Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken)
     {
         await DeleteManualTransactionAsync(id, TransactionType.Expense, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountTransactionResponse> CreateManualIncomeAsync(
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await CreateManualTransactionAsync(request, TransactionType.Income, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountTransactionResponse> UpdateManualIncomeAsync(
+        int id,
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await UpdateManualTransactionAsync(id, request, TransactionType.Income, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteManualIncomeAsync(int id, CancellationToken cancellationToken)
+    {
+        await DeleteManualTransactionAsync(id, TransactionType.Income, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -135,7 +157,8 @@ public sealed class TransactionService(AppDbContext context)
                 transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Expense,
                 transaction.DestinationAccountId,
                 transaction.DestinationAccount != null ? transaction.DestinationAccount.Name : null,
-                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Transfer
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Transfer,
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Income
             ));
     }
 
@@ -152,18 +175,6 @@ public sealed class TransactionService(AppDbContext context)
             ?? throw new NotFoundException(
                 "Pessoa não encontrada."
             );
-
-
-        if (
-            PersonRules.IsMinor(person.BirthDate)
-            && request.Type == TransactionType.Income
-        )
-        {
-            throw new BusinessException(
-                "Menores de idade podem cadastrar apenas despesas."
-            );
-        }
-
 
         Transaction transaction = new()
         {
@@ -239,7 +250,7 @@ public sealed class TransactionService(AppDbContext context)
 
 
     private async Task<AccountTransactionResponse> CreateManualTransactionAsync(
-        ManualExpenseRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
+        ManualTransactionRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
     {
         Transaction transaction = new() { Description = request.Description.Trim(), Type = type, Origin = TransactionOrigin.Manual };
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
@@ -249,7 +260,7 @@ public sealed class TransactionService(AppDbContext context)
     }
 
     private async Task<AccountTransactionResponse> UpdateManualTransactionAsync(
-        int id, ManualExpenseRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
+        int id, ManualTransactionRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
     {
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
@@ -265,7 +276,7 @@ public sealed class TransactionService(AppDbContext context)
     }
 
     private async Task SetManualTransactionDetailsAsync(
-        Transaction transaction, ManualExpenseRequest request, Account? destination, CancellationToken cancellationToken)
+        Transaction transaction, ManualTransactionRequest request, Account? destination, CancellationToken cancellationToken)
     {
         transaction.Account = await GetAccountAsync(request.AccountId, cancellationToken);
         transaction.DestinationAccount = destination;
@@ -324,7 +335,8 @@ public sealed class TransactionService(AppDbContext context)
             transaction.Type == TransactionType.Expense,
             transaction.DestinationAccount?.Id,
             transaction.DestinationAccount?.Name,
-            transaction.Type == TransactionType.Transfer
+            transaction.Type == TransactionType.Transfer,
+            transaction.Type == TransactionType.Income
         );
     }
 

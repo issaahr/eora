@@ -14,13 +14,17 @@ import {
 
 import { eoraTokens } from '../../theme/eoraTokens';
 import type { AccountTransaction } from '../../types/history';
+import { uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
 import { formatDecimalCurrency } from '../../utils/currency';
 
 interface HistoryEntriesProps {
   desktop: boolean;
   transactions: AccountTransaction[];
+  hasClassificationFilters: boolean;
   actionsDisabled: boolean;
+  categoryActionsDisabled: boolean;
+  onClassify(transaction: AccountTransaction): void;
   onEdit(transaction: AccountTransaction): void;
   onDelete(transaction: AccountTransaction): void;
 }
@@ -28,6 +32,52 @@ interface HistoryEntriesProps {
 type EntryActionsProps = Pick<HistoryEntriesProps, 'actionsDisabled' | 'onEdit' | 'onDelete'> & {
   transaction: AccountTransaction;
 };
+
+type EntryCategoryProps = Pick<HistoryEntriesProps, 'categoryActionsDisabled' | 'onClassify'> & {
+  transaction: AccountTransaction;
+};
+
+function EntryCategory({ transaction, categoryActionsDisabled, onClassify }: EntryCategoryProps) {
+  const label = transaction.categoryName ?? uncategorizedLabel;
+  const { categoryHatches, categorySwatchSize } = eoraTokens.ledger;
+
+  return (
+    <Button
+      size="small"
+      color="inherit"
+      aria-label={label + ' · Classificar ' + transaction.description}
+      aria-haspopup="dialog"
+      disabled={categoryActionsDisabled}
+      onClick={() => onClassify(transaction)}
+      sx={{
+        justifyContent: 'flex-start',
+        minWidth: 0,
+        maxWidth: '100%',
+        gap: 2,
+        typography: 'body2',
+        textAlign: 'left',
+        textTransform: 'none',
+      }}
+    >
+      {transaction.categoryId !== null && (
+        <Box
+          component="span"
+          aria-hidden="true"
+          sx={{
+            width: categorySwatchSize,
+            height: categorySwatchSize,
+            flexShrink: 0,
+            border: 1,
+            backgroundImage: categoryHatches[transaction.categoryId % categoryHatches.length],
+          }}
+        />
+      )}
+      <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
+        {label}
+      </Box>
+    </Button>
+  );
+}
 
 function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryActionsProps) {
   if (!transaction.isManualExpense && !transaction.isManualIncome && !transaction.isManualTransfer) return null;
@@ -90,11 +140,18 @@ function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
   );
 }
 
-export function HistoryEntries({ desktop, transactions, ...actions }: HistoryEntriesProps) {
+export function HistoryEntries({
+  desktop,
+  transactions,
+  hasClassificationFilters,
+  categoryActionsDisabled,
+  onClassify,
+  ...actions
+}: HistoryEntriesProps) {
   if (transactions.length === 0) {
     return (
       <Typography role="status" color="text.secondary">
-        Nenhum lançamento neste mês.
+        {hasClassificationFilters ? 'Nenhum lançamento com estes filtros.' : 'Nenhum lançamento neste mês.'}
       </Typography>
     );
   }
@@ -130,9 +187,19 @@ export function HistoryEntries({ desktop, transactions, ...actions }: HistoryEnt
             <Box sx={{ maxWidth: eoraTokens.ledger.mobileAmountWidth, textAlign: 'right' }}>
               <EntryAmount transaction={transaction} />
             </Box>
-            <Box sx={{ gridColumn: '2 / -1', '&:empty': { display: 'none' } }}>
+            <Stack
+              direction="row"
+              useFlexGap
+              spacing={1}
+              sx={{ gridColumn: '2 / -1', flexWrap: 'wrap', justifyContent: 'space-between' }}
+            >
+              <EntryCategory
+                transaction={transaction}
+                categoryActionsDisabled={categoryActionsDisabled}
+                onClassify={onClassify}
+              />
               <EntryActions transaction={transaction} {...actions} />
-            </Box>
+            </Stack>
           </Box>
         ))}
       </Paper>
@@ -159,6 +226,7 @@ export function HistoryEntries({ desktop, transactions, ...actions }: HistoryEnt
             <TableCell scope="col">Data</TableCell>
             <TableCell scope="col">Descrição</TableCell>
             <TableCell scope="col">Conta</TableCell>
+            <TableCell scope="col">Categoria</TableCell>
             <TableCell scope="col" align="right">
               Entradas
             </TableCell>
@@ -185,6 +253,13 @@ export function HistoryEntries({ desktop, transactions, ...actions }: HistoryEnt
                 )}
               </TableCell>
               <TableCell>{accountLabel(transaction)}</TableCell>
+              <TableCell>
+                <EntryCategory
+                  transaction={transaction}
+                  categoryActionsDisabled={categoryActionsDisabled}
+                  onClassify={onClassify}
+                />
+              </TableCell>
               <TableCell align="right">
                 {transaction.type === TransactionType.Income && <EntryAmount transaction={transaction} />}
               </TableCell>

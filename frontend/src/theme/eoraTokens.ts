@@ -46,6 +46,13 @@ export const eoraTokens = {
     inset: 4,
   },
   ledger: {
+    categorySwatchSize: '1em',
+    categoryHatches: [
+      'repeating-linear-gradient(45deg, transparent 0 3px, currentColor 3px 4px)',
+      'repeating-linear-gradient(-45deg, transparent 0 3px, currentColor 3px 4px)',
+      'repeating-linear-gradient(0deg, transparent 0 3px, currentColor 3px 4px)',
+      'repeating-linear-gradient(90deg, transparent 0 3px, currentColor 3px 4px)',
+    ],
     headerRule: '3px double',
     mobileAmountWidth: '42vw',
     sidebarWidth: '28%',

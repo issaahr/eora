@@ -39,4 +39,9 @@ export const eoraTokens = {
   mobileNavigationHeight: '52px',
   breakpoints: { xs: 0, sm: 720, md: 900, lg: 1200, xl: 1536 },
   markSize: 36,
+  ledger: {
+    headerRule: '3px double',
+    mobileAmountWidth: '42vw',
+    sidebarWidth: '28%',
+  },
 } as const;

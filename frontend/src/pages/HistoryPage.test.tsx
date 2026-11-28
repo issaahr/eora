@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -12,6 +12,13 @@ import { HistoryPage } from './HistoryPage';
 vi.mock('../services/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
+
+afterEach(() => vi.unstubAllGlobals());
+
+function monthlyTotal(label: string) {
+  const totals = within(screen.getByRole('region', { name: 'Totais do mês' }));
+  return within(totals.getByText(label).closest('div')!).getByRole('definition');
+}
 
 function historyPage(items: AccountTransaction[] = []): MonthlyHistory {
   return {
@@ -127,7 +134,19 @@ it('seleciona a conta recém-criada e envia os centavos digitados como texto dec
   );
 });
 
-it('requisita a próxima página com o filtro de conta e exibe a transferência sem somá-la às despesas', async () => {
+it.each([
+  { viewport: 'desktop', desktop: true, itemRole: 'row' },
+  { viewport: 'mobile', desktop: false, itemRole: 'listitem' },
+])('preserva filtro, paginação e totais mensais em $viewport', async ({ desktop, itemRole }) => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((media: string) => ({
+      matches: desktop,
+      media,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
   const user = userEvent.setup();
   const transfer: AccountTransaction = {
     id: 18,
@@ -154,17 +173,36 @@ it('requisita a próxima página com o filtro de conta e exibe a transferência 
       };
     const page = config?.params?.page ?? 1;
     const item = page === 1 ? { ...transfer, id: 19, description: 'Transferência mais recente' } : transfer;
-    return { data: { ...historyPage([item]), page, pageSize: 1, totalCount: 2, netMovementDecimal: '50.01' } };
+    return {
+      data: {
+        ...historyPage([item]),
+        page,
+        pageSize: 1,
+        totalCount: 2,
+        incomeDecimal: '500.10',
+        netMovementDecimal: '550.11',
+      },
+    };
   });
   render(<HistoryPage />);
   fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-03' } });
   await user.click(await screen.findByRole('combobox', { name: 'Filtrar por conta' }));
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
-  await user.click(await screen.findByRole('button', { name: 'Página 2' }));
+  await screen.findByText('Página 1 de 2');
+  expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
+  await user.click(screen.getByRole('button', { name: 'Próxima página' }));
 
-  const row = await screen.findByRole('row', { name: /Mover para reserva/ });
-  expect(row).toHaveTextContent('Carteira → Reserva');
-  expect(screen.getByText(/Despesas R\$\s*0,00/)).toBeInTheDocument();
+  const entries = await screen.findByRole(desktop ? 'table' : 'list', { name: 'Lançamentos do mês' });
+  const entry = within(entries)
+    .getAllByRole(itemRole)
+    .find((item) => item.textContent?.includes('Mover para reserva'));
+  expect(entry).toHaveTextContent('Carteira → Reserva');
+  expect(entry).toHaveTextContent('Transferência');
+  expect(entry).toHaveTextContent('50,01');
+  expect(screen.getByRole('button', { name: 'Editar Mover para reserva' })).toBeEnabled();
+  expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
+  expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
+  expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*550,11/);
   expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/paged',
     expect.objectContaining({ params: { month: '2024-03-01', accountId: 2, page: 2 } }),
@@ -267,7 +305,6 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   fireEvent.change(form.getByLabelText('Data da movimentação'), { target: { value: '2024-10-31' } });
   await user.click(form.getByRole('button', { name: 'Lançar receita' }));
 
-  const totals = () => within(screen.getByRole('region', { name: 'Totais do mês' }));
   const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
   expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-income', {
     accountId: 1,
@@ -275,8 +312,8 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
     transactionDate: '2024-10-31',
     amount: '125.40',
   });
-  expect(totals().getByText(/Receitas R\$\s*125,40/)).toBeInTheDocument();
-  expect(totals().getByText(/Despesas R\$\s*0,00/)).toBeInTheDocument();
+  expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*125,40/);
+  expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
 
   await user.click(editButton);
   const edit = within(screen.getByRole('form', { name: 'Editar receita' }));
@@ -292,11 +329,11 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
     transactionDate: '2024-11-01',
     amount: '200.10',
   });
-  expect(totals().getByText(/Receitas R\$\s*0,00/)).toBeInTheDocument();
+  expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*0,00/);
 
   fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-11' } });
   const deleteButton = await screen.findByRole('button', { name: 'Excluir Salário de teste' });
-  expect(totals().getByText(/Movimentação líquida R\$\s*200,10/)).toBeInTheDocument();
+  expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*200,10/);
   await user.click(deleteButton);
   await user.click(
     within(screen.getByRole('dialog', { name: 'Excluir receita' })).getByRole('button', { name: 'Confirmar' }),
@@ -304,5 +341,5 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   await screen.findByText('Nenhum lançamento neste mês.');
   expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-income/9');
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(totals().getByText(/Movimentação líquida R\$\s*0,00/)).toBeInTheDocument();
+  expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*0,00/);
 }, 10000);

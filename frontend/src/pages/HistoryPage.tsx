@@ -1,22 +1,28 @@
 import {
   Alert,
+  Box,
   Button,
   CircularProgress,
   MenuItem,
   Pagination,
+  Paper,
   Stack,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
-import { HistoryTable } from '../components/history/HistoryTable';
+import { HistoryEntries } from '../components/history/HistoryEntries';
+import { HistoryTotals } from '../components/history/HistoryTotals';
 import { ManualAccountForm } from '../components/history/ManualAccountForm';
 import { ManualTransactionForm } from '../components/history/ManualTransactionForm';
 import { useHistory } from '../hooks/useHistory';
+import { eoraTokens } from '../theme/eoraTokens';
 import type {
   AccountTransaction,
   ManualTransactionKind,
@@ -25,7 +31,6 @@ import type {
 } from '../types/history';
 import { manualTransactionLabels } from '../types/history';
 import { TransactionType } from '../types/transaction';
-import { formatDecimalCurrency } from '../utils/currency';
 
 const KIND_BY_TYPE: Record<TransactionType, ManualTransactionKind> = {
   [TransactionType.Expense]: 'expense',
@@ -34,6 +39,8 @@ const KIND_BY_TYPE: Record<TransactionType, ManualTransactionKind> = {
 };
 
 export function HistoryPage() {
+  const theme = useTheme();
+  const desktop = useMediaQuery(theme.breakpoints.up('sm'), { defaultMatches: true, noSsr: true });
   const history = useHistory();
   const [draft, setDraft] = useState<{ accountId: number | null; date: string }>({
     accountId: null,
@@ -50,6 +57,8 @@ export function HistoryPage() {
   const isTransfer = formKind === 'transfer';
   const entryToDelete = pendingDelete ? manualTransactionLabels[KIND_BY_TYPE[pendingDelete.type]] : '';
   const { result } = history;
+  const historyReady = history.historyStatus === 'ready' && result !== null;
+  const pageCount = result ? Math.ceil(result.totalCount / result.pageSize) : 0;
 
   async function createAccount(name: string) {
     const account = await history.createAccount(name);
@@ -138,65 +147,104 @@ export function HistoryPage() {
         <Typography variant="h6" component="h2" id="history-title">
           Histórico do mês
         </Typography>
-        <TextField
-          label="Mês"
-          type="month"
-          slotProps={{ inputLabel: { shrink: true } }}
-          value={history.query.month}
-          onChange={(event) => {
-            if (/^\d{4}-\d{2}$/.test(event.target.value)) history.setMonth(event.target.value);
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 3,
+            alignItems: 'start',
+            gridTemplateColumns: {
+              xs: 'minmax(0, 1fr)',
+              md: `minmax(0, 1fr) minmax(0, ${eoraTokens.ledger.sidebarWidth})`,
+            },
+            gridTemplateAreas: {
+              xs: '"filters" "entries" "totals"',
+              md: '"entries filters" "entries totals" "entries ."',
+            },
+            gridTemplateRows: { md: 'auto auto 1fr' },
           }}
-        />
-        <TextField
-          select
-          label="Filtrar por conta"
-          value={history.query.accountId ?? ''}
-          disabled={!accountsReady}
-          onChange={(event) => history.setAccount(event.target.value ? Number(event.target.value) : null)}
         >
-          <MenuItem value="">Todas as contas</MenuItem>
-          {history.accounts.map((account) => (
-            <MenuItem key={account.id} value={account.id}>
-              {account.name}
-            </MenuItem>
-          ))}
-        </TextField>
-        {history.historyStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando histórico" />}
-        {history.historyStatus === 'error' && (
-          <Alert severity="error" action={<Button onClick={history.retryHistory}>Tentar novamente</Button>}>
-            Não foi possível carregar o histórico.
-          </Alert>
-        )}
-        {history.historyStatus === 'ready' && result && (
-          <>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} aria-label="Totais do mês" component="section">
-              <Typography>Receitas {formatDecimalCurrency(result.incomeDecimal)}</Typography>
-              <Typography>Despesas {formatDecimalCurrency(result.expenseDecimal)}</Typography>
-              <Typography>Movimentação líquida {formatDecimalCurrency(result.netMovementDecimal)}</Typography>
-            </Stack>
-            <HistoryTable
-              transactions={result.items}
-              actionsDisabled={editingEntry !== null || isSaving}
-              onEdit={setEditingEntry}
-              onDelete={(transaction) => {
-                setDeleteError(false);
-                setPendingDelete(transaction);
+          <Paper
+            component={Stack}
+            variant="outlined"
+            direction={{ xs: 'column', sm: 'row', md: 'column' }}
+            spacing={3}
+            sx={{ gridArea: 'filters', p: 3, borderColor: 'text.primary' }}
+          >
+            <TextField
+              label="Mês"
+              type="month"
+              slotProps={{ inputLabel: { shrink: true } }}
+              value={history.query.month}
+              onChange={(event) => {
+                if (/^\d{4}-\d{2}$/.test(event.target.value)) history.setMonth(event.target.value);
               }}
+              fullWidth
             />
-            {result.totalCount > result.pageSize && (
-              <Pagination
-                aria-label="Páginas do histórico"
-                page={result.page}
-                count={Math.ceil(result.totalCount / result.pageSize)}
-                onChange={(_, page) => history.setPage(page)}
-                getItemAriaLabel={(type, page) => {
-                  if (type === 'previous') return 'Página anterior';
-                  if (type === 'next') return 'Próxima página';
-                  return `Página ${page}`;
+            <TextField
+              select
+              label="Filtrar por conta"
+              value={history.query.accountId ?? ''}
+              disabled={!accountsReady}
+              onChange={(event) => history.setAccount(event.target.value ? Number(event.target.value) : null)}
+              fullWidth
+            >
+              <MenuItem value="">Todas as contas</MenuItem>
+              {history.accounts.map((account) => (
+                <MenuItem key={account.id} value={account.id}>
+                  {account.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Paper>
+          <Box sx={{ gridArea: 'entries', minWidth: 0 }} aria-busy={history.historyStatus === 'loading'}>
+            {history.historyStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando histórico" />}
+            {history.historyStatus === 'error' && (
+              <Alert severity="error" action={<Button onClick={history.retryHistory}>Tentar novamente</Button>}>
+                Não foi possível carregar o histórico.
+              </Alert>
+            )}
+            {historyReady && (
+              <HistoryEntries
+                desktop={desktop}
+                transactions={result.items}
+                actionsDisabled={editingEntry !== null || isSaving}
+                onEdit={setEditingEntry}
+                onDelete={(transaction) => {
+                  setDeleteError(false);
+                  setPendingDelete(transaction);
                 }}
               />
             )}
-          </>
+          </Box>
+          {historyReady && (
+            <Box sx={{ gridArea: 'totals' }}>
+              <HistoryTotals
+                incomeDecimal={result.incomeDecimal}
+                expenseDecimal={result.expenseDecimal}
+                netMovementDecimal={result.netMovementDecimal}
+              />
+            </Box>
+          )}
+        </Box>
+        {historyReady && pageCount > 1 && (
+          <Stack spacing={2} sx={{ alignItems: 'center' }}>
+            <Typography variant="body2" color="text.secondary">
+              Página {result.page} de {pageCount}
+            </Typography>
+            <Pagination
+              aria-label="Páginas do histórico"
+              page={result.page}
+              count={pageCount}
+              siblingCount={desktop ? 1 : 0}
+              onChange={(_, page) => history.setPage(page)}
+              getItemAriaLabel={(type, page) => {
+                if (type === 'previous') return 'Página anterior';
+                if (type === 'next') return 'Próxima página';
+                return type === 'page' ? 'Página ' + page : '';
+              }}
+              sx={{ '& .MuiPagination-ul': { justifyContent: 'center' } }}
+            />
+          </Stack>
         )}
       </Stack>
       <ConfirmDialog

@@ -50,6 +50,8 @@ A identidade usa EB Garamond no texto, Pirata One nos títulos e na marca e Cour
 
 A navegação aparece na barra superior a partir de 720 px e fica fixa na parte inferior em telas menores. O layout usa os mesmos links nos dois tamanhos, indica a página ativa com `aria-current` e reserva espaço para a barra e a área segura do dispositivo. Acrescente os links em [AppLayout.tsx](src/layout/AppLayout.tsx) à medida que os fluxos ficarem disponíveis.
 
+O Livro-caixa mostra uma tabela a partir de 720 px e uma lista abaixo desse ponto. As duas apresentações usam a mesma consulta por mês, conta e página. O quadro de totais representa o mês e a conta selecionados em todas as páginas. A movimentação líquida por conta considera as transferências que entram ou saem da conta.
+
 ## Executando sem Docker
 
 Instale as dependências:

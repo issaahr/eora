@@ -1,0 +1,35 @@
+using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.DTOs.Account.Request;
+using HouseholdExpenseManager.Api.DTOs.Account.Response;
+using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace HouseholdExpenseManager.Api.Services;
+
+/// <inheritdoc />
+public sealed class AccountService(AppDbContext context) : IAccountService
+{
+    /// <inheritdoc />
+    public async Task<AccountResponse> CreateAsync(
+        CreateAccountRequest request,
+        CancellationToken cancellationToken)
+    {
+        Account account = new() { Name = request.Name.Trim() };
+        context.Accounts.Add(account);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new AccountResponse(account.Id, account.Name);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AccountResponse>> GetAllAsync(CancellationToken cancellationToken)
+    {
+        return await context.Accounts
+            .AsNoTracking()
+            .OrderBy(account => account.Name)
+            .ThenBy(account => account.Id)
+            .Select(account => new AccountResponse(account.Id, account.Name))
+            .ToListAsync(cancellationToken);
+    }
+}

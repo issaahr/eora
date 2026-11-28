@@ -45,6 +45,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
 
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
+    <!-- Atualiza a dependência transitiva das ferramentas de design do EF Core. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

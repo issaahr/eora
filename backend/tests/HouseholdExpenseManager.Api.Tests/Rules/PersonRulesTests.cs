@@ -49,44 +49,4 @@ public class PersonRulesTests
             age
         );
     }
-
-
-    [Fact]
-    public void IsMinor_Should_Return_True_When_Under_18()
-    {
-        // Arrange
-        DateOnly birthDate =
-            DateOnly.FromDateTime(
-                DateTime.Today.AddYears(-17)
-            );
-
-
-        // Act
-        bool result =
-            PersonRules.IsMinor(birthDate);
-
-
-        // Assert
-        Assert.True(result);
-    }
-
-
-    [Fact]
-    public void IsMinor_Should_Return_False_When_Adult()
-    {
-        // Arrange
-        DateOnly birthDate =
-            DateOnly.FromDateTime(
-                DateTime.Today.AddYears(-18)
-            );
-
-
-        // Act
-        bool result =
-            PersonRules.IsMinor(birthDate);
-
-
-        // Assert
-        Assert.False(result);
-    }
 }

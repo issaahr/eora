@@ -5,8 +5,6 @@ namespace HouseholdExpenseManager.Api.Rules;
 /// </summary>
 public static class PersonRules
 {
-    private const int MinimumAdultAge = 18;
-
     /// <summary>
     /// Calcula a idade de uma pessoa com base na data de nascimento.
     /// Considera se o aniversário já ocorreu no ano atual.
@@ -25,17 +23,5 @@ public static class PersonRules
         }
 
         return age;
-    }
-
-    /// <summary>
-    /// Verifica se a pessoa possui idade inferior à maioridade definida pela aplicação.
-    /// </summary>
-    /// <param name="birthDate">Data de nascimento da pessoa.</param>
-    /// <returns>
-    /// Verdadeiro quando a pessoa é menor de idade; caso contrário, falso.
-    /// </returns>
-    public static bool IsMinor(DateOnly birthDate)
-    {
-        return CalculateAge(birthDate) < MinimumAdultAge;
     }
 }

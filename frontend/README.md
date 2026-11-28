@@ -10,6 +10,8 @@ Aplicação web desenvolvida em React utilizando TypeScript, Vite e Material UI.
   <img src="https://img.shields.io/badge/Vitest-4-6E9F18?logo=vitest&logoColor=white" />
 </p>
 
+A versão atual abre no Livro-caixa. Cadastre uma conta manual, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
+
 ## Estrutura
 
 ```text

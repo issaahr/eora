@@ -4,6 +4,8 @@ namespace HouseholdExpenseManager.Api.Entities;
 
 public class Transaction
 {
+    public const int DescriptionMaxLength = 250;
+
     public int Id { get; set; }
 
     public required string Description { get; set; }
@@ -12,9 +14,15 @@ public class Transaction
 
     public TransactionType Type { get; set; }
 
-    public int PersonId { get; set; }
+    public int? PersonId { get; set; }
 
-    public Person Person { get; set; } = null!;
+    public Person? Person { get; set; }
+    public int? AccountId { get; set; }
+    public Account? Account { get; set; }
+    public int? DestinationAccountId { get; set; }
+    public Account? DestinationAccount { get; set; }
+    public DateOnly? TransactionDate { get; set; }
+    public TransactionOrigin? Origin { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

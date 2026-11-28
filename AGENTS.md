@@ -1,0 +1,30 @@
+# Instruções de desenvolvimento
+
+- Leia a issue da entrega e o [escopo do MVP](docs/project-scope.md) antes de alterar regras de negócio. Consulte as [decisões técnicas](docs/technical-decisions.md) ao mudar o modelo, a persistência ou a ingestão.
+- Confira o estado do Git antes de editar e preserve alterações locais fora da entrega. Dê preferência a mudanças pequenas que possam ser verificadas pela API ou pela interface.
+- Use o mesmo modelo financeiro para lançamentos manuais e importados. Mantenha clientes HTTP, tipos de resposta e lógica de sincronização do Pluggy no conector. Use identificadores internos no domínio e guarde referências externas para rastreabilidade e reconciliação.
+- Use dados fictícios em testes, seeds e demonstrações. Mantenha credenciais e dados financeiros reais fora do Git, das issues e dos logs.
+- Use commits semânticos em inglês, com o ID da tarefa entre parênteses, como `feat(HEM-03): add manual expense editing`.
+
+## Backend
+
+- Mantenha em controllers o tratamento HTTP, em validators a validação da entrada, em services as regras financeiras e em EF Core a persistência.
+- Ao alterar um contrato, alinhe DTOs, validação da API, schema do formulário e restrições do banco. Declare no Swagger os códigos de resposta que o endpoint realmente retorna.
+- Documente métodos públicos de controllers e serviços com comentários XML. Use `<summary>`, `<param>` e `<returns>` conforme o contrato. Quando a interface do próprio projeto já documentar o contrato, use `<inheritdoc />` na implementação.
+- Ao adicionar ou alterar um fluxo público da API, documente o contrato no Swagger e mantenha um exemplo reproduzível com dados fictícios no README do backend.
+
+## Frontend
+
+- Centralize chamadas HTTP em services e coordene carregamento e ações nos hooks. Na interface, apresente estados distintos para carregamento, resultado vazio e erro.
+- Use Zod para dar feedback imediato no formulário. A API aplica a validação definitiva.
+- Mantenha os tipos de requisição e resposta em `frontend/src/types`. A página coordena o fluxo, os formulários cuidam dos próprios campos e validações, e a tabela recebe dados e ações por props.
+- Use paleta, tipografia, variantes e espaçamento do tema MUI. Mantenha o visual provisório até a V0 ser fechada e use os mockups como referência de fluxo nessa etapa.
+- Preserve centavos de ponta a ponta. No Livro-caixa, envie o valor como texto decimal, use `amountDecimal` na edição e na exibição, e mantenha `decimal` no backend.
+
+## Verificação
+
+- Rode `dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj` a partir da raiz para verificar o backend.
+- Em `frontend/`, rode `npm run lint`, `npm run test:run` e `npm run build`.
+- Ao alterar um fluxo que atravessa a interface e a API, verifique o cenário de aceite com dados fictícios. O [README](README.md) explica como subir o ambiente com Docker Compose.
+- Ao alterar migrations, restrições ou consultas que dependem do banco, verifique também no PostgreSQL de desenvolvimento. Os testes de serviço com EF Core InMemory cobrem a lógica da aplicação. A validação do comportamento relacional cabe ao PostgreSQL.
+- Na entrega, indique os checks executados e qualquer critério de aceite ainda pendente.

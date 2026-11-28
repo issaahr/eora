@@ -1,0 +1,305 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, it, vi } from 'vitest';
+
+import { App } from '../App';
+import { api } from '../services/api';
+import type { AccountTransaction, ManualTransactionRequest, MonthlyHistory } from '../types/history';
+import { TransactionType } from '../types/transaction';
+import { HistoryPage } from './HistoryPage';
+
+vi.mock('../services/api', () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}));
+
+function historyPage(items: AccountTransaction[] = []): MonthlyHistory {
+  return {
+    items,
+    page: 1,
+    pageSize: 20,
+    totalCount: items.length,
+    incomeDecimal: '0.00',
+    expenseDecimal: '0.00',
+    netMovementDecimal: '0.00',
+  };
+}
+
+it('preserva os centavos ao mover uma despesa para outro mês e atualiza o histórico após excluir', async () => {
+  const user = userEvent.setup();
+  const largeAmount = '70368744177664.01';
+  let expense: AccountTransaction | undefined = {
+    id: 7,
+    accountId: 1,
+    accountName: 'Carteira',
+    description: 'Mercado',
+    transactionDate: '2024-02-29',
+    amount: Number(largeAmount),
+    amountDecimal: largeAmount,
+    type: TransactionType.Expense,
+    isManualIncome: false,
+    isManualExpense: true,
+  };
+
+  vi.mocked(api.get).mockImplementation(async (url, config) => ({
+    data:
+      url === '/api/account'
+        ? [{ id: 1, name: 'Carteira' }]
+        : expense && config?.params.month === `${expense.transactionDate.slice(0, 7)}-01`
+          ? historyPage([expense])
+          : historyPage(),
+  }));
+  vi.mocked(api.put).mockImplementation(async (_url, payload) => {
+    if (!expense) throw new Error('Despesa de teste ausente.');
+    const { amount, ...fields } = payload as ManualTransactionRequest;
+    expense = { ...expense, ...fields, amount: Number(amount), amountDecimal: amount };
+    return { data: expense };
+  });
+  vi.mocked(api.delete).mockImplementation(async () => {
+    expense = undefined;
+    return { data: undefined };
+  });
+
+  render(<HistoryPage />);
+  const month = screen.getByLabelText('Mês');
+  const history = within(screen.getByRole('region', { name: 'Histórico do mês' }));
+  fireEvent.change(month, { target: { value: '2024-02' } });
+
+  const initialRow = await history.findByRole('row', { name: /29\/02\/2024.*Mercado/ });
+  expect(initialRow).toHaveTextContent('70.368.744.177.664,01');
+  await user.click(within(initialRow).getByRole('button', { name: 'Editar Mercado' }));
+  const edit = within(screen.getByRole('form', { name: 'Editar despesa' }));
+  expect(edit.getByLabelText('Valor (R$)')).toHaveValue('70368744177664,01');
+  fireEvent.change(edit.getByLabelText('Data da movimentação'), { target: { value: '2024-03-01' } });
+  await user.click(edit.getByRole('button', { name: 'Salvar alterações' }));
+
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith('/api/transaction/manual-expense/7', {
+      accountId: 1,
+      description: 'Mercado',
+      transactionDate: '2024-03-01',
+      amount: largeAmount,
+    }),
+  );
+  await history.findByText('Nenhum lançamento neste mês.');
+  expect(month).toHaveValue('2024-02');
+  fireEvent.change(month, { target: { value: '2024-03' } });
+  const movedRow = await history.findByRole('row', { name: /01\/03\/2024.*Mercado/ });
+  expect(movedRow).toHaveTextContent('70.368.744.177.664,01');
+
+  await user.click(within(movedRow).getByRole('button', { name: 'Excluir Mercado' }));
+  const confirmation = within(screen.getByRole('dialog'));
+  await user.click(confirmation.getByRole('button', { name: 'Cancelar' }));
+  expect(api.delete).not.toHaveBeenCalled();
+  expect(movedRow).toBeInTheDocument();
+
+  await user.click(await within(movedRow).findByRole('button', { name: 'Excluir Mercado' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmar' }));
+  await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-expense/7'));
+  await history.findByText('Nenhum lançamento neste mês.');
+  expect(month).toHaveValue('2024-03');
+});
+
+it('seleciona a conta recém-criada e envia os centavos digitados como texto decimal', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/account' ? [] : historyPage() }));
+  vi.mocked(api.post).mockImplementation(async (url) => ({
+    data: url === '/api/account' ? { id: 3, name: 'Carteira nova' } : undefined,
+  }));
+  render(<HistoryPage />);
+
+  await user.type(screen.getByLabelText('Nome da conta'), 'Carteira nova');
+  await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Conta' })).toHaveTextContent('Carteira nova'));
+
+  await user.type(screen.getByLabelText('Descrição'), 'Despesa de teste');
+  await user.type(screen.getByLabelText('Valor (R$)'), '70368744177664,01');
+  fireEvent.change(screen.getByLabelText('Data da movimentação'), { target: { value: '2024-03-01' } });
+  await user.click(screen.getByRole('button', { name: 'Lançar despesa' }));
+
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-expense', {
+      accountId: 3,
+      amount: '70368744177664.01',
+      description: 'Despesa de teste',
+      transactionDate: '2024-03-01',
+    }),
+  );
+});
+
+it('requisita a próxima página com o filtro de conta e exibe a transferência sem somá-la às despesas', async () => {
+  const user = userEvent.setup();
+  const transfer: AccountTransaction = {
+    id: 18,
+    accountId: 1,
+    accountName: 'Carteira',
+    destinationAccountId: 2,
+    destinationAccountName: 'Reserva',
+    description: 'Mover para reserva',
+    transactionDate: '2024-03-01',
+    amount: 50.01,
+    amountDecimal: '50.01',
+    type: TransactionType.Transfer,
+    isManualIncome: false,
+    isManualExpense: false,
+    isManualTransfer: true,
+  };
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/account')
+      return {
+        data: [
+          { id: 1, name: 'Carteira' },
+          { id: 2, name: 'Reserva' },
+        ],
+      };
+    const page = config?.params?.page ?? 1;
+    const item = page === 1 ? { ...transfer, id: 19, description: 'Transferência mais recente' } : transfer;
+    return { data: { ...historyPage([item]), page, pageSize: 1, totalCount: 2, netMovementDecimal: '50.01' } };
+  });
+  render(<HistoryPage />);
+  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-03' } });
+  await user.click(await screen.findByRole('combobox', { name: 'Filtrar por conta' }));
+  await user.click(screen.getByRole('option', { name: 'Reserva' }));
+  await user.click(await screen.findByRole('button', { name: 'Página 2' }));
+
+  const row = await screen.findByRole('row', { name: /Mover para reserva/ });
+  expect(row).toHaveTextContent('Carteira → Reserva');
+  expect(screen.getByText(/Despesas R\$\s*0,00/)).toBeInTheDocument();
+  expect(api.get).toHaveBeenCalledWith(
+    '/api/transaction/history/paged',
+    expect.objectContaining({ params: { month: '2024-03-01', accountId: 2, page: 2 } }),
+  );
+});
+
+it('valida contas diferentes e cadastra uma transferência com centavos exatos', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/account'
+        ? [
+            { id: 1, name: 'Carteira' },
+            { id: 2, name: 'Reserva' },
+          ]
+        : historyPage(),
+  }));
+  vi.mocked(api.post).mockClear().mockResolvedValue({ data: undefined });
+  render(<HistoryPage />);
+
+  await user.click(screen.getByRole('button', { name: 'Transferência' }));
+  const form = within(screen.getByRole('form', { name: 'Nova transferência' }));
+  await user.click(form.getByRole('combobox', { name: 'Conta de origem' }));
+  await user.click(screen.getByRole('option', { name: 'Carteira' }));
+  await user.click(form.getByRole('combobox', { name: 'Conta de destino' }));
+  await user.click(screen.getByRole('option', { name: 'Carteira' }));
+  await user.type(form.getByLabelText('Descrição'), 'Mover para reserva');
+  await user.type(form.getByLabelText('Valor (R$)'), '50,01');
+  fireEvent.change(form.getByLabelText('Data da movimentação'), { target: { value: '2024-03-01' } });
+  await user.click(form.getByRole('button', { name: 'Lançar transferência' }));
+  await form.findByText('Selecione uma conta diferente da origem.');
+  expect(api.post).not.toHaveBeenCalled();
+
+  await user.click(form.getByRole('combobox', { name: 'Conta de destino' }));
+  await user.click(screen.getByRole('option', { name: 'Reserva' }));
+  await user.click(form.getByRole('button', { name: 'Lançar transferência' }));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-transfer', {
+      accountId: 1,
+      destinationAccountId: 2,
+      description: 'Mover para reserva',
+      amount: '50.01',
+      transactionDate: '2024-03-01',
+    }),
+  );
+});
+
+it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma receita', async () => {
+  const user = userEvent.setup();
+  let income: AccountTransaction | undefined;
+  const recordIncome = (payload: ManualTransactionRequest) => {
+    const { amount, ...fields } = payload;
+    income = {
+      ...fields,
+      id: 9,
+      accountName: 'Carteira',
+      amount: Number(amount),
+      amountDecimal: amount,
+      type: TransactionType.Income,
+      isManualExpense: false,
+      isManualIncome: true,
+    };
+    return { data: income };
+  };
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
+    const item = income && config?.params.month === income.transactionDate.slice(0, 7) + '-01' ? income : undefined;
+    return {
+      data: {
+        ...historyPage(item ? [item] : []),
+        incomeDecimal: item?.amountDecimal ?? '0.00',
+        netMovementDecimal: item?.amountDecimal ?? '0.00',
+      },
+    };
+  });
+  vi.mocked(api.post).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
+  vi.mocked(api.put).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
+  vi.mocked(api.delete).mockImplementation(async () => {
+    income = undefined;
+    return { data: undefined };
+  });
+
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  await screen.findByRole('heading', { name: 'Livro-caixa' });
+  expect(screen.queryByRole('tab', { name: 'Pessoas' })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Receita' }));
+  const form = within(screen.getByRole('form', { name: 'Nova receita' }));
+  await user.click(form.getByRole('combobox', { name: 'Conta' }));
+  await user.click(await screen.findByRole('option', { name: 'Carteira' }));
+  await user.type(form.getByLabelText('Descrição'), 'Salário de teste');
+  await user.type(form.getByLabelText('Valor (R$)'), '125,40');
+  fireEvent.change(form.getByLabelText('Data da movimentação'), { target: { value: '2024-10-31' } });
+  await user.click(form.getByRole('button', { name: 'Lançar receita' }));
+
+  const totals = () => within(screen.getByRole('region', { name: 'Totais do mês' }));
+  const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
+  expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-income', {
+    accountId: 1,
+    description: 'Salário de teste',
+    transactionDate: '2024-10-31',
+    amount: '125.40',
+  });
+  expect(totals().getByText(/Receitas R\$\s*125,40/)).toBeInTheDocument();
+  expect(totals().getByText(/Despesas R\$\s*0,00/)).toBeInTheDocument();
+
+  await user.click(editButton);
+  const edit = within(screen.getByRole('form', { name: 'Editar receita' }));
+  expect(edit.getByLabelText('Valor (R$)')).toHaveValue('125,40');
+  await user.clear(edit.getByLabelText('Valor (R$)'));
+  await user.type(edit.getByLabelText('Valor (R$)'), '200,10');
+  fireEvent.change(edit.getByLabelText('Data da movimentação'), { target: { value: '2024-11-01' } });
+  await user.click(edit.getByRole('button', { name: 'Salvar alterações' }));
+  await screen.findByText('Nenhum lançamento neste mês.');
+  expect(api.put).toHaveBeenCalledWith('/api/transaction/manual-income/9', {
+    accountId: 1,
+    description: 'Salário de teste',
+    transactionDate: '2024-11-01',
+    amount: '200.10',
+  });
+  expect(totals().getByText(/Receitas R\$\s*0,00/)).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-11' } });
+  const deleteButton = await screen.findByRole('button', { name: 'Excluir Salário de teste' });
+  expect(totals().getByText(/Movimentação líquida R\$\s*200,10/)).toBeInTheDocument();
+  await user.click(deleteButton);
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'Excluir receita' })).getByRole('button', { name: 'Confirmar' }),
+  );
+  await screen.findByText('Nenhum lançamento neste mês.');
+  expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-income/9');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(totals().getByText(/Movimentação líquida R\$\s*0,00/)).toBeInTheDocument();
+}, 10000);

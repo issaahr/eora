@@ -15,7 +15,7 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
 
         builder.Property(t => t.Description)
             .IsRequired()
-            .HasMaxLength(250);
+            .HasMaxLength(Transaction.DescriptionMaxLength);
 
         // Define precisão para valores monetários:
         // até 18 dígitos no total e 2 casas decimais. Para evitar truncamento ou arredondamento inesperado ao salvar no banco.
@@ -30,8 +30,36 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .HasMaxLength(50)
             .IsRequired();
 
-        builder.Property(t => t.PersonId)
-            .IsRequired();
+        builder.HasOne(t => t.Account)
+            .WithMany()
+            .HasForeignKey(t => t.AccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(t => t.DestinationAccount)
+            .WithMany()
+            .HasForeignKey(t => t.DestinationAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(t => t.Origin)
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
+        builder.HasIndex(t => new { t.TransactionDate, t.Id });
+
+        // Os registros do desafio ficam separados do histórico por conta.
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_Transactions_OwnerAndDate",
+            "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL) " +
+            "OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL)"
+        ));
+
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_Transactions_TransferDestination",
+            "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL " +
+            "AND \"AccountId\" <> \"DestinationAccountId\") " +
+            "OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)"
+        ));
 
         builder.Property(t => t.CreatedAt)
             .IsRequired();

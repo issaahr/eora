@@ -18,3 +18,4 @@
 *.suo
 Thumbs.db
 .DS_Store
+/mockups/

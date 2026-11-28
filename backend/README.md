@@ -83,6 +83,57 @@ dotnet test
 
 ## Documentação
 
-Swagger:
-
 Com a aplicação rodando, o Swagger fica disponível em `/swagger`.
+
+### Conta manual e histórico mensal
+
+Pelo Livro-caixa, crie uma conta manual, registre uma despesa com a data da movimentação e confira o mês. Para exercitar o mesmo fluxo pelo Swagger, use dados fictícios.
+
+| Operação | Requisição | Resultado esperado |
+| --- | --- | --- |
+| Criar uma conta manual | `POST /api/Account` com `{"name":"Carteira de teste"}` | `201` com o ID da conta |
+| Lançar uma despesa | `POST /api/Transaction/manual-expense` com `{"accountId":1,"description":"Mercado de teste","amount":"89.50","transactionDate":"2026-10-31"}`. Use o ID retornado no passo anterior. | `201` com a despesa criada |
+| Conferir o mês | `GET /api/Transaction/history?month=2026-10-01` | `200` com a despesa de 31 de outubro |
+| Conferir o mês seguinte | `GET /api/Transaction/history?month=2026-11-01` | `200` com lista vazia em um banco de teste sem outros lançamentos |
+
+O filtro `month` exige o primeiro dia do mês. O histórico usa a data informada no lançamento e inclui transações vinculadas a contas.
+
+No Livro-caixa, use **Editar** para alterar a conta, a descrição, o valor ou a data. Se a nova data pertencer a outro mês, o histórico atualiza o mês selecionado e a despesa passa a aparecer no mês de destino. Use **Excluir** e confirme para retirar a despesa do histórico.
+
+Pela API, `PUT /api/Transaction/manual-expense/{id}` recebe os mesmos campos usados na criação e retorna `200` com a despesa atualizada. `DELETE /api/Transaction/manual-expense/{id}` retorna `204` ao excluir. Os dois endpoints retornam `404` se o ID não identificar uma despesa manual.
+
+Para preservar os centavos no JavaScript, envie `amount` como texto decimal com ponto e leia `amountDecimal` nas respostas de criação, edição e histórico. A API também aceita `amount` numérico na entrada e mantém esse campo numérico na resposta para compatibilidade.
+
+### Receita manual
+
+No Livro-caixa, selecione **Receita** e informe conta, descrição, valor e data. O lançamento entra em **Receitas** e na movimentação líquida do mês. Use **Editar** para alterar os dados e **Excluir** para remover a receita.
+
+1. Em uma conta de teste, envie esta requisição e anote o ID retornado em HTTP 201.
+
+   ```http
+   POST /api/Transaction/manual-income
+   Content-Type: application/json
+
+   {"accountId":1,"description":"Receita de teste","amount":"125.40","transactionDate":"2026-10-31"}
+   ```
+
+2. Consulte `GET /api/Transaction/history/paged?month=2026-10-01&accountId=1`. Em uma conta sem outros lançamentos, `incomeDecimal` e `netMovementDecimal` retornam `"125.40"`.
+3. Envie o mesmo corpo a `PUT /api/Transaction/manual-income/{id}` com a data `2026-11-01`. A API retorna 200 e o valor passa de outubro para novembro.
+4. Envie `DELETE /api/Transaction/manual-income/{id}`. A API retorna 204 e retira a receita do total de novembro.
+
+A edição e a exclusão retornam 404 quando o ID não identifica uma receita manual.
+
+### Transferências e paginação
+
+1. Cadastre duas contas fictícias e anote seus IDs. No Livro-caixa, selecione **Transferência**, preencha as duas contas e informe a data e o valor.
+2. Pela API, envie `POST /api/Transaction/manual-transfer`. Exemplo com as contas 1 e 2 e data de 31 de outubro.
+
+   ```json
+   {"accountId":1,"destinationAccountId":2,"description":"Mover para reserva","amount":"50.01","transactionDate":"2026-10-31"}
+   ```
+
+3. Consulte `GET /api/Transaction/history/paged?month=2026-10-01&page=1&pageSize=20&accountId=2`. A transferência deve aparecer com os dois nomes de conta. Troque `accountId` para consultar a origem ou omita o filtro para ver o histórico consolidado.
+
+O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em ordem decrescente. A resposta traz `items`, `page`, `pageSize`, `totalCount` e os totais de todo o conjunto filtrado. A página 1 é o padrão e o tamanho padrão é 20, com máximo de 100. Se a página solicitada ficar além da última disponível, a API retorna a última página válida.
+
+A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.

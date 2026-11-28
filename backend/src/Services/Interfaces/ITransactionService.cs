@@ -1,5 +1,6 @@
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
+using HouseholdExpenseManager.Api.Exceptions;
 
 namespace HouseholdExpenseManager.Api.Services.Interfaces;
 
@@ -8,6 +9,119 @@ namespace HouseholdExpenseManager.Api.Services.Interfaces;
 /// </summary>
 public interface ITransactionService
 {
+    /// <summary>
+    /// Registra uma despesa manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A despesa registrada com os dados da conta.</returns>
+    /// <exception cref="NotFoundException">A conta informada não existe.</exception>
+    Task<AccountTransactionResponse> CreateManualExpenseAsync(
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atualiza os dados de uma despesa manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A despesa atualizada.</returns>
+    /// <exception cref="NotFoundException">A despesa manual ou a conta informada não existe.</exception>
+    Task<AccountTransactionResponse> UpdateManualExpenseAsync(
+        int id,
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Exclui uma despesa manual do histórico.
+    /// </summary>
+    /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <exception cref="NotFoundException">A despesa manual não existe.</exception>
+    Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Registra uma receita manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A receita registrada com os dados da conta.</returns>
+    /// <exception cref="NotFoundException">A conta informada não existe.</exception>
+    Task<AccountTransactionResponse> CreateManualIncomeAsync(
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atualiza os dados de uma receita manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A receita atualizada.</returns>
+    /// <exception cref="NotFoundException">A receita manual ou a conta informada não existe.</exception>
+    Task<AccountTransactionResponse> UpdateManualIncomeAsync(
+        int id,
+        ManualTransactionRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Exclui uma receita manual do histórico.
+    /// </summary>
+    /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <exception cref="NotFoundException">A receita manual não existe.</exception>
+    Task DeleteManualIncomeAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Registra uma transferência manual entre duas contas distintas.
+    /// </summary>
+    /// <param name="request">Origem, destino, descrição, valor e data.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A transferência registrada.</returns>
+    Task<AccountTransactionResponse> CreateManualTransferAsync(
+        ManualTransferRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atualiza uma transferência manual e suas contas.
+    /// </summary>
+    /// <param name="id">Identificador da transferência.</param>
+    /// <param name="request">Novos dados da origem, destino, descrição, valor e data.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A transferência atualizada.</returns>
+    Task<AccountTransactionResponse> UpdateManualTransferAsync(
+        int id,
+        ManualTransferRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Exclui a transferência manual do histórico das duas contas.
+    /// </summary>
+    /// <param name="id">Identificador da transferência.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Consulta uma página do histórico mensal com totais do conjunto filtrado.
+    /// </summary>
+    /// <param name="query">Mês, página, tamanho e conta opcional.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Página ordenada por data e identificador, com totais do mês.</returns>
+    Task<MonthlyHistoryResponse> GetPagedHistoryAsync(
+        HistoryQuery query,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Consulta os lançamentos por conta no mês da movimentação.
+    /// </summary>
+    /// <param name="month">Data que identifica o mês a consultar.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Lançamentos do mês em ordem decrescente de data ou uma lista vazia.</returns>
+    Task<IReadOnlyList<AccountTransactionResponse>> GetHistoryAsync(
+        DateOnly month,
+        CancellationToken cancellationToken);
+
     /// <summary>
     /// Cria uma nova transação.
     /// </summary>

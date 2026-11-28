@@ -1,6 +1,6 @@
 # Household Expense Manager
 
-Aplicação full stack para gerenciamento de gastos residenciais, desenvolvida como desafio técnico.
+Gerenciador privado de finanças pessoais, em desenvolvimento a partir da base de um desafio técnico.
 
 ## Stack
 
@@ -15,9 +15,9 @@ Aplicação full stack para gerenciamento de gastos residenciais, desenvolvida c
 
 ## Sobre
 
-Sistema de controle de gastos residenciais desenvolvido com frontend em React e backend em ASP.NET Core.
+O MVP reúne várias contas de uma pessoa em um histórico financeiro. O escopo inclui sincronização bancária pelo Meu Pluggy, importação de planilha e lançamento manual, com classificação de gastos, limites mensais por categoria e metas de economia.
 
-A aplicação permite o gerenciamento de pessoas, transações financeiras e consultas de informações consolidadas.
+As entregas e os critérios de aceite são acompanhados no [GitHub Project](https://github.com/users/issaahr/projects/4).
 
 ## Estrutura
 
@@ -63,7 +63,8 @@ Consulte os guias específicos:
 ## Documentação
 
 - [Decisões técnicas](./docs/technical-decisions.md)
-- [Escopo do projeto](./docs/project-scope.md)
+- [Escopo do MVP](./docs/project-scope.md)
+- [Instruções de desenvolvimento](./AGENTS.md)
 
 ## Licença
 

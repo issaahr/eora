@@ -40,6 +40,32 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Categories_NormalizedName");
+
+                    b.ToTable("Categories");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>
                 {
                     b.Property<int>("Id")

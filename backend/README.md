@@ -137,3 +137,15 @@ A edição e a exclusão retornam 404 quando o ID não identifica uma receita ma
 O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em ordem decrescente. A resposta traz `items`, `page`, `pageSize`, `totalCount` e os totais de todo o conjunto filtrado. A página 1 é o padrão e o tamanho padrão é 20, com máximo de 100. Se a página solicitada ficar além da última disponível, a API retorna a última página válida.
 
 A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.
+
+### Catálogo de categorias
+
+O catálogo começa vazio. Use `POST /api/Category` pelo Swagger com um nome fictício.
+
+```json
+{"name":"  Alimentação de teste  "}
+```
+
+A resposta `201` traz o identificador interno e o nome sem os espaços nas pontas. Envie `{"name":"alimentação de teste"}` para conferir o conflito `409`. A comparação ignora maiúsculas e minúsculas, espaços nas pontas e formas Unicode canonicamente equivalentes. Nomes vazios, só com espaços ou com mais de 150 caracteres retornam `400`.
+
+Use `GET /api/Category` para conferir a lista ordenada pelo nome normalizado. A resposta é `200`, com uma lista vazia se ainda não houver categorias.

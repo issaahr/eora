@@ -1,2 +1,1 @@
-frontend/**/*.ts text eol=lf
-frontend/**/*.tsx text eol=lf
+* text=auto eol=lf

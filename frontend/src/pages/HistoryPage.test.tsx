@@ -252,8 +252,11 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
       <App />
     </MemoryRouter>,
   );
-  await screen.findByRole('heading', { name: 'Livro-caixa' });
-  expect(screen.queryByRole('tab', { name: 'Pessoas' })).not.toBeInTheDocument();
+  const main = screen.getByRole('main');
+  await within(main).findByRole('heading', { name: 'Livro-caixa' });
+  const navigation = within(screen.getByRole('navigation', { name: 'Navegação principal' }));
+  expect(navigation.getByRole('link', { name: 'Livro-caixa' })).toHaveAttribute('aria-current', 'page');
+  expect(navigation.queryByRole('link', { name: 'Pessoas' })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Receita' }));
   const form = within(screen.getByRole('form', { name: 'Nova receita' }));

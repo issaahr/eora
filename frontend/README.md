@@ -42,6 +42,14 @@ O projeto segue uma organização baseada em componentes e separação de respon
 - Layout contém estruturas compartilhadas de composição da interface.
 - Utils contém funções auxiliares reutilizáveis.
 
+## Identidade visual Eora
+
+Os tokens de cor, tipografia, espaçamento e dimensões compartilhadas estão em [eoraTokens.ts](src/theme/eoraTokens.ts). O [tema MUI](src/theme.ts) aplica esses valores à paleta, à tipografia e aos componentes. Use papéis da paleta como `text.secondary` e `background.paper`, o espaçamento do tema e a variante `amount` para valores monetários.
+
+A identidade usa EB Garamond no texto, Pirata One nos títulos e na marca e Courier Prime nos valores. As fontes são carregadas no HTML com alternativas locais definidas nos tokens. A marca do cabeçalho herda as cores do tema. O favicon é o SVG estático da V0.
+
+A navegação aparece na barra superior a partir de 720 px e fica fixa na parte inferior em telas menores. O layout usa os mesmos links nos dois tamanhos, indica a página ativa com `aria-current` e reserva espaço para a barra e a área segura do dispositivo. Acrescente os links em [AppLayout.tsx](src/layout/AppLayout.tsx) à medida que os fluxos ficarem disponíveis.
+
 ## Executando sem Docker
 
 Instale as dependências:

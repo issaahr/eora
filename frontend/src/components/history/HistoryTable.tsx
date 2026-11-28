@@ -60,7 +60,11 @@ export function HistoryTable({ transactions, actionsDisabled, onEdit, onDelete }
                   ? `${transaction.accountName} → ${transaction.destinationAccountName}`
                   : transaction.accountName}
               </TableCell>
-              <TableCell align="right">{formatDecimalCurrency(transaction.amountDecimal)}</TableCell>
+              <TableCell align="right">
+                <Typography component="span" variant="amount">
+                  {formatDecimalCurrency(transaction.amountDecimal)}
+                </Typography>
+              </TableCell>
               <TableCell align="right">
                 {(transaction.isManualExpense || transaction.isManualIncome || transaction.isManualTransfer) && (
                   <>

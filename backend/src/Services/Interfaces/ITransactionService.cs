@@ -1,5 +1,6 @@
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
+using HouseholdExpenseManager.Api.Exceptions;
 
 namespace HouseholdExpenseManager.Api.Services.Interfaces;
 
@@ -8,6 +9,27 @@ namespace HouseholdExpenseManager.Api.Services.Interfaces;
 /// </summary>
 public interface ITransactionService
 {
+    /// <summary>
+    /// Registra uma despesa manual vinculada a uma conta.
+    /// </summary>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A despesa registrada com os dados da conta.</returns>
+    /// <exception cref="NotFoundException">A conta informada não existe.</exception>
+    Task<AccountTransactionResponse> CreateManualExpenseAsync(
+        CreateManualExpenseRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Consulta os lançamentos por conta no mês da movimentação.
+    /// </summary>
+    /// <param name="month">Data que identifica o mês a consultar.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Lançamentos do mês em ordem decrescente de data ou uma lista vazia.</returns>
+    Task<IReadOnlyList<AccountTransactionResponse>> GetHistoryAsync(
+        DateOnly month,
+        CancellationToken cancellationToken);
+
     /// <summary>
     /// Cria uma nova transação.
     /// </summary>

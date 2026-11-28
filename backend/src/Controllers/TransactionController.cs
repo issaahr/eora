@@ -3,6 +3,7 @@ using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace HouseholdExpenseManager.Api.Controllers;
 
@@ -15,6 +16,48 @@ public sealed class TransactionController(
     ITransactionService service
 ) : ControllerBase
 {
+    /// <summary>
+    /// Lança uma despesa manual em uma conta existente.
+    /// </summary>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>A despesa criada com o identificador e o nome da conta.</returns>
+    [HttpPost("manual-expense")]
+    [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AccountTransactionResponse>> CreateManualExpense(
+        CreateManualExpenseRequest request,
+        CancellationToken cancellationToken)
+    {
+        AccountTransactionResponse response = await service.CreateManualExpenseAsync(request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, response);
+    }
+
+    /// <summary>
+    /// Lista os lançamentos por conta no mês da movimentação.
+    /// </summary>
+    /// <param name="month" example="2026-10-01">Primeiro dia do mês, no formato AAAA-MM-01.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Lançamentos mais recentes primeiro. Retorna uma lista vazia quando o mês não tem lançamentos.</returns>
+    [HttpGet("history")]
+    [ProducesResponseType<IReadOnlyList<AccountTransactionResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<IReadOnlyList<AccountTransactionResponse>>> GetHistory(
+        [FromQuery, BindRequired] DateOnly month,
+        CancellationToken cancellationToken)
+    {
+        if (month.Day != 1)
+        {
+            ModelState.AddModelError(nameof(month), "Informe o primeiro dia do mês.");
+            return ValidationProblem(ModelState);
+        }
+
+        return Ok(await service.GetHistoryAsync(month, cancellationToken));
+    }
+
     /// <summary>
     /// Cria uma nova transação.
     /// </summary>

@@ -42,6 +42,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Serviços da aplicação
 builder.Services.AddScoped<IPersonService, PersonService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
 
 // CORS liberado para o frontend durante desenvolvimento.
 // Como a aplicação não possui autenticação, uma política restritiva não é necessária neste momento.

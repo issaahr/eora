@@ -17,6 +17,58 @@ namespace HouseholdExpenseManager.Api.Services;
 public sealed class TransactionService(AppDbContext context)
     : ITransactionService
 {
+    /// <inheritdoc />
+    public async Task<AccountTransactionResponse> CreateManualExpenseAsync(
+        CreateManualExpenseRequest request,
+        CancellationToken cancellationToken)
+    {
+        Account account = await context.Accounts
+            .FirstOrDefaultAsync(account => account.Id == request.AccountId, cancellationToken)
+            ?? throw new NotFoundException("Conta não encontrada.");
+
+        Transaction transaction = new()
+        {
+            Account = account,
+            TransactionDate = request.TransactionDate,
+            Description = request.Description.Trim(),
+            Amount = request.Amount,
+            Type = TransactionType.Expense
+        };
+
+        context.Transactions.Add(transaction);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new AccountTransactionResponse(
+            transaction.Id, account.Id, account.Name, transaction.Description,
+            transaction.Amount, transaction.Type, request.TransactionDate
+        );
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AccountTransactionResponse>> GetHistoryAsync(
+        DateOnly month,
+        CancellationToken cancellationToken)
+    {
+        DateOnly start = new(month.Year, month.Month, 1);
+        DateOnly end = new(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
+
+        return await context.Transactions
+            .AsNoTracking()
+            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end)
+            .OrderByDescending(transaction => transaction.TransactionDate)
+            .ThenByDescending(transaction => transaction.Id)
+            .Select(transaction => new AccountTransactionResponse(
+                transaction.Id,
+                transaction.Account!.Id,
+                transaction.Account.Name,
+                transaction.Description,
+                transaction.Amount,
+                transaction.Type,
+                transaction.TransactionDate!.Value
+            ))
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Cria uma nova transação associada a uma pessoa.
     /// </summary>
@@ -70,6 +122,7 @@ public sealed class TransactionService(AppDbContext context)
     {
         List<Transaction> transactions = await context.Transactions
             .AsNoTracking()
+            .Where(transaction => transaction.PersonId != null)
             .Include(transaction => transaction.Person)
             .OrderByDescending(transaction => transaction.CreatedAt)
             .ToListAsync();
@@ -127,7 +180,7 @@ public sealed class TransactionService(AppDbContext context)
             Description = transaction.Description,
             Amount = transaction.Amount,
             Type = transaction.Type,
-            PersonId = transaction.PersonId,
+            PersonId = transaction.Person!.Id,
             PersonName = transaction.Person.Name,
             CreatedAt = transaction.CreatedAt
         };

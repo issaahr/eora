@@ -83,6 +83,17 @@ dotnet test
 
 ## Documentação
 
-Swagger:
-
 Com a aplicação rodando, o Swagger fica disponível em `/swagger`.
+
+### Conta manual e histórico mensal
+
+Pelo Livro-caixa, crie uma conta manual, registre uma despesa com a data da movimentação e confira o mês. Para exercitar o mesmo fluxo pelo Swagger, use dados fictícios.
+
+| Operação | Requisição | Resultado esperado |
+| --- | --- | --- |
+| Criar uma conta manual | `POST /api/Account` com `{"name":"Carteira de teste"}` | `201` com o ID da conta |
+| Lançar uma despesa | `POST /api/Transaction/manual-expense` com `{"accountId":1,"description":"Mercado de teste","amount":89.50,"transactionDate":"2026-10-31"}`. Use o ID retornado no passo anterior. | `201` com a despesa criada |
+| Conferir o mês | `GET /api/Transaction/history?month=2026-10-01` | `200` com a despesa de 31 de outubro |
+| Conferir o mês seguinte | `GET /api/Transaction/history?month=2026-11-01` | `200` com lista vazia em um banco de teste sem outros lançamentos |
+
+O filtro `month` exige o primeiro dia do mês. O histórico usa a data informada no lançamento e inclui transações vinculadas a contas.

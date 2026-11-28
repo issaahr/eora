@@ -1,65 +1,28 @@
-# Project Scope
+# Escopo do MVP
 
-Este documento descreve algumas decisões adotadas para manter a implementação compatível com o escopo proposto pelo desafio técnico.
+O Household Expense Manager é um gerenciador privado de finanças pessoais para uma pessoa com várias contas bancárias, manuais e de cartão. Cada transação pertence a uma conta. O novo histórico começa vazio, pois os registros do desafio técnico são dados de teste. Atribuição de gastos por pessoa, cadastro de membros e sincronização de outros titulares ficam para uma etapa posterior. [Decisões da HEM-01](https://github.com/issaahr/household-expense-manager/issues/1)
 
-## Objetivo
+## Histórico e classificação
 
-A implementação busca atender integralmente aos requisitos funcionais descritos no desafio, priorizando simplicidade, legibilidade e organização do código.
+- Sincronização automática pelo Meu Pluggy, importação de planilha e lançamento manual alimentam o mesmo histórico e usam as mesmas categorias internas.
+- O importador de planilha apresenta uma prévia e identifica erros por linha. O histórico permite revisar sugestões de categoria e corrigir classificações. Novas importações preservam as correções manuais.
+- Quando uma entrada pode duplicar uma transação existente, ela fica em revisão até a reconciliação. Reprocessar a mesma origem preserva o registro e seus vínculos.
+- O ambiente com dados reais exige proteção de credenciais e controle de acesso. A demonstração usa dados fictícios.
 
----
+## Fechamento mensal e cartão
 
-## Autenticação
+- O painel usa BRL e mês-calendário no fuso `America/Fortaleza`. Fora do cartão, vale a data da movimentação. Despesas sem categoria entram no total e passam a consumir o limite da categoria quando classificadas.
+- Cada compra à vista ou parcela no cartão entra como despesa no mês de vencimento da fatura que a contém. Esse mês também determina o consumo do limite da categoria. A data original da compra aparece no histórico quando disponível.
+- Parcelas futuras já identificadas aparecem nos meses correspondentes. Uma cobrança cujo mês de referência é incerto fica marcada como provisória até confirmação.
+- Transferências entre contas próprias ficam fora dos totais de receitas e despesas. O pagamento da fatura é tratado como transferência quando identificado e com cobertura dos lançamentos do cartão. Se chegar só o pagamento, a cobertura fica sinalizada como incompleta e o movimento segue para revisão.
 
-Não foi implementado sistema de autenticação ou autorização por não fazer parte do escopo solicitado.
+## Limites, metas e navegação
 
-Toda a aplicação considera um único contexto de utilização.
+- Os limites são mensais por categoria. O consumo reinicia a cada mês e o resumo mostra quanto resta ou excedeu.
+- Metas de economia têm valor-alvo, prazo e aportes explícitos. É possível vincular um aporte a uma transferência própria.
+- A navegação abre no Resumo e oferece Histórico, Importar e Metas. O Histórico dá acesso ao novo lançamento. O fluxo de importação dá acesso à revisão de pendências.
 
----
+## Critérios de aceite
 
-## Ownership dos recursos
-
-Como consequência da ausência de autenticação, pessoas e transações não possuem proprietário.
-
-Todos os recursos pertencem ao mesmo contexto da aplicação.
-
----
-
-## Operações disponíveis
-
-Nesse momento, foram implementadas apenas as operações solicitadas no desafio.
-
----
-
-## Persistência
-
-Os dados permanecem persistidos após o encerramento da aplicação através do PostgreSQL.
-
----
-
-## Documentação
-
-A documentação dos endpoints é disponibilizada automaticamente através do Swagger.
-
-Além disso, o projeto utiliza comentários XML nos principais componentes públicos para complementar a documentação gerada.
-
----
-
-## Testes
-
-Foram implementados testes unitários no backend e frontend para validar regras de negócio, validações e comportamento dos principais componentes da aplicação.
-
-O foco dos testes foi garantir o comportamento esperado das regras descritas no desafio.
-
----
-
-## Recursos adicionais
-
-Foram adicionados alguns recursos que não alteram o comportamento solicitado, mas tornam a aplicação mais próxima de um ambiente real de desenvolvimento, como:
-
-- validação utilizando FluentValidation;
-- validação de formulários no frontend utilizando React Hook Form e Zod;
-- componentes de interface utilizando Material UI;
-- middleware global para tratamento de exceções;
-- documentação via Swagger/OpenAPI;
-- Docker Compose para execução completa da aplicação;
-- aplicação automática das migrations em ambiente de desenvolvimento.
+- Conferir um mês com transações das três origens. Resolver uma possível duplicata, recategorizar uma despesa e conferir o efeito no limite. Registrar um aporte e conferir o progresso da meta. Os totais do painel devem bater com o histórico.
+- Conferir uma compra à vista cobrada no mês seguinte, uma compra em três parcelas de R$ 300 e o pagamento da fatura. Cada cobrança afeta a despesa e o limite somente no mês da sua fatura. O pagamento não duplica a despesa. A validação com um cartão real faz parte da [HEM-11](https://github.com/issaahr/household-expense-manager/issues/11).

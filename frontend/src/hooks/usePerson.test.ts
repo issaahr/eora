@@ -84,7 +84,14 @@ describe('usePerson', () => {
   });
 
   it('cria uma transação e recarrega a lista', async () => {
-    vi.mocked(transactionService.create).mockResolvedValue();
+    vi.mocked(transactionService.create).mockResolvedValue({
+      id: 1,
+      personId: 1,
+      personName: 'Maria',
+      description: 'Conta',
+      amount: 100,
+      type: 0,
+    });
 
     const { result } = renderHook(() => usePerson());
 

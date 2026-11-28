@@ -1,12 +1,10 @@
-# Technical Decisions
+# Decisões técnicas
 
-## Architecture
+O repositório mantém a base do desafio técnico. O [escopo do MVP](project-scope.md) descreve o comportamento que orienta a evolução do código.
 
-### Layered Architecture
+## Arquitetura em camadas
 
-Foi adotada uma arquitetura em camadas, separando responsabilidades entre Controllers, Services, Validators, Data, DTOs e Entities.
-
-Essa abordagem mantém o projeto organizado e de fácil manutenção sem introduzir a complexidade de arquiteturas mais robustas, como Clean Architecture ou CQRS, que seriam desproporcionais para o escopo deste desafio.
+Controllers recebem requisições HTTP. DTOs e Validators definem e validam os contratos de entrada. Services coordenam as operações e aplicam as regras de negócio. Entities e Data representam o modelo e seu mapeamento no banco.
 
 ---
 
@@ -20,7 +18,7 @@ As validações dos formulários são realizadas utilizando React Hook Form inte
 
 ---
 
-## Persistence
+## Persistência
 
 ### PostgreSQL
 
@@ -32,41 +30,23 @@ A escolha foi motivada pela integração com o Entity Framework Core e pelo ampl
 
 O mapeamento objeto-relacional foi realizado utilizando Fluent API (`IEntityTypeConfiguration<T>`), mantendo as entidades livres de detalhes de persistência.
 
-### Cascade Delete
-
-A remoção de uma pessoa remove automaticamente todas as suas transações através do relacionamento configurado no banco de dados.
-
-Essa abordagem mantém a integridade referencial e implementa diretamente uma das regras do desafio.
-
 ---
 
-## Validation
+## Validação
 
 As validações foram divididas em dois níveis.
 
 ### FluentValidation
 
-Responsável pela validação estrutural dos dados de entrada.
-
-Exemplos:
-
-- campos obrigatórios;
-- tamanhos mínimos e máximos;
-- valores positivos;
-- enums válidos.
+Valida a estrutura dos dados de entrada, incluindo campos obrigatórios, limites de tamanho, valores positivos e enums válidos.
 
 ### Services
 
-Responsáveis pelas regras de negócio que dependem do domínio ou do banco de dados.
-
-Exemplos:
-
-- verificar se a pessoa existe;
-- impedir cadastro de receitas para menores de idade.
+Aplicam regras que dependem do domínio ou do banco de dados. No MVP, a transação deve estar vinculada a uma conta válida do espaço financeiro.
 
 ---
 
-## Business Rules
+## Regras de negócio
 
 ### Rules
 
@@ -74,19 +54,21 @@ Regras reutilizáveis que não dependem de infraestrutura foram isoladas na past
 
 ---
 
-## Error Handling
+## Tratamento de erros
 
 Foi implementado um middleware global de tratamento de exceções para centralizar as respostas de erro da API e evitar repetição de código nos controllers.
 
 ---
 
-## Domain Modeling
+## Modelo financeiro do MVP
 
-### Identificadores
+### Identidade e origem
 
-As entidades utilizam identificadores inteiros auto incrementais.
+Contas e transações têm identidade interna. As referências externas ficam associadas à origem para rastreabilidade e reconciliação. Uma troca de provedor permite vincular os movimentos à mesma conta interna e preservar transações conciliadas, correções e aportes. [Contrato de ingestão](https://github.com/issaahr/household-expense-manager/issues/12) · [Reconciliação](https://github.com/issaahr/household-expense-manager/issues/14)
 
-Para o escopo deste projeto, UUID não oferece benefícios que justifiquem sua adoção.
+### Datas
+
+A data da movimentação tem significado financeiro e `CreatedAt` registra a criação do lançamento. No cartão, o histórico pode apresentar a data original da compra e os agregados mensais usam o mês de vencimento da fatura. Cada parcela segue a sua própria fatura. As regras de fechamento estão no [escopo do MVP](project-scope.md).
 
 ### Valores monetários
 
@@ -94,9 +76,9 @@ Valores financeiros utilizam `decimal` no backend, evitando problemas de precis�
 
 No frontend, os campos de entrada monetária utilizam texto durante a digitação para permitir o formato brasileiro (0,00). Após validação e conversão, os valores são enviados para a API como números.
 
-### Tipo de transação
+### Entrada e sincronização
 
-Foi utilizado um enum para representar os tipos de transação, eliminando o uso de strings ou valores mágicos na regra de negócio.
+O lançamento manual e a ingestão compartilham as regras financeiras. O conector bancário e o importador de planilhas traduzem entradas externas para um contrato comum. Autenticação, paginação, eventos e tipos de resposta específicos do Pluggy ficam no conector. [Sincronização com o Pluggy](https://github.com/issaahr/household-expense-manager/issues/13)
 
 ---
 

@@ -15,6 +15,13 @@ vi.mock('../services/api', () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
+async function openNewEntry(user: ReturnType<typeof userEvent.setup>) {
+  const trigger = screen.getByRole('button', { name: 'Novo lançamento' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  return within(await screen.findByRole('dialog', { name: 'Novo lançamento' }));
+}
+
 function monthlyTotal(label: string) {
   const totals = within(screen.getByRole('region', { name: 'Totais do mês' }));
   return within(totals.getByText(label).closest('div')!).getByRole('definition');
@@ -95,15 +102,19 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
   expect(movedRow).toHaveTextContent('70.368.744.177.664,01');
 
   await user.click(within(movedRow).getByRole('button', { name: 'Excluir Mercado' }));
-  const confirmation = within(screen.getByRole('dialog'));
-  await user.click(confirmation.getByRole('button', { name: 'Cancelar' }));
+  const confirmation = within(screen.getByRole('dialog', { name: 'Excluir despesa' }));
+  const cancel = confirmation.getByRole('button', { name: 'Cancelar' });
+  expect(cancel).toHaveFocus();
+  await user.click(cancel);
+  await waitFor(() => expect(within(movedRow).getByRole('button', { name: 'Excluir Mercado' })).toHaveFocus());
   expect(api.delete).not.toHaveBeenCalled();
   expect(movedRow).toBeInTheDocument();
 
   await user.click(await within(movedRow).findByRole('button', { name: 'Excluir Mercado' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmar' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }));
   await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-expense/7'));
   await history.findByText('Nenhum lançamento neste mês.');
+  expect(history.getByRole('heading', { name: 'Histórico do mês' })).toHaveFocus();
   expect(month).toHaveValue('2024-03');
 });
 
@@ -115,14 +126,25 @@ it('seleciona a conta recém-criada e envia os centavos digitados como texto dec
   }));
   render(<HistoryPage />);
 
-  await user.type(screen.getByLabelText('Nome da conta'), 'Carteira nova');
-  await user.click(screen.getByRole('button', { name: 'Criar conta' }));
-  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Conta' })).toHaveTextContent('Carteira nova'));
+  const emptyForm = await openNewEntry(user);
+  expect(emptyForm.getByText('Crie uma conta manual para registrar um lançamento.')).toBeInTheDocument();
+  expect(emptyForm.getByRole('button', { name: 'Lançar despesa' })).toBeDisabled();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Novo lançamento' })).toHaveFocus());
 
-  await user.type(screen.getByLabelText('Descrição'), 'Despesa de teste');
-  await user.type(screen.getByLabelText('Valor (R$)'), '70368744177664,01');
-  fireEvent.change(screen.getByLabelText('Data da movimentação'), { target: { value: '2024-03-01' } });
-  await user.click(screen.getByRole('button', { name: 'Lançar despesa' }));
+  await user.click(screen.getByRole('button', { name: 'Nova conta' }));
+  const account = within(await screen.findByRole('dialog', { name: 'Nova conta manual' }));
+  expect(account.getByLabelText('Nome da conta')).toHaveFocus();
+  await user.type(account.getByLabelText('Nome da conta'), 'Carteira nova');
+  await user.click(account.getByRole('button', { name: 'Criar conta' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Nova conta' })).toHaveFocus());
+
+  const form = await openNewEntry(user);
+  expect(form.getByRole('combobox', { name: 'Conta' })).toHaveTextContent('Carteira nova');
+  await user.type(form.getByLabelText('Descrição'), 'Despesa de teste');
+  await user.type(form.getByLabelText('Valor (R$)'), '70368744177664,01');
+  fireEvent.change(form.getByLabelText('Data da movimentação'), { target: { value: '2024-03-01' } });
+  await user.click(form.getByRole('button', { name: 'Lançar despesa' }));
 
   await waitFor(() =>
     expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-expense', {
@@ -223,8 +245,8 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
   vi.mocked(api.post).mockClear().mockResolvedValue({ data: undefined });
   render(<HistoryPage />);
 
-  await user.click(screen.getByRole('button', { name: 'Transferência' }));
-  const form = within(screen.getByRole('form', { name: 'Nova transferência' }));
+  const form = await openNewEntry(user);
+  await user.click(form.getByRole('button', { name: 'Transferência' }));
   await user.click(form.getByRole('combobox', { name: 'Conta de origem' }));
   await user.click(screen.getByRole('option', { name: 'Carteira' }));
   await user.click(form.getByRole('combobox', { name: 'Conta de destino' }));
@@ -235,6 +257,9 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
   await user.click(form.getByRole('button', { name: 'Lançar transferência' }));
   await form.findByText('Selecione uma conta diferente da origem.');
   expect(api.post).not.toHaveBeenCalled();
+  await user.click(form.getByRole('button', { name: 'Despesa' }));
+  expect(form.getByLabelText('Valor (R$)')).toHaveValue('50,01');
+  await user.click(form.getByRole('button', { name: 'Transferência' }));
 
   await user.click(form.getByRole('combobox', { name: 'Conta de destino' }));
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
@@ -248,7 +273,7 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
       transactionDate: '2024-03-01',
     }),
   );
-});
+}, 15000);
 
 it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma receita', async () => {
   const user = userEvent.setup();
@@ -278,7 +303,9 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
       },
     };
   });
-  vi.mocked(api.post).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
+  vi.mocked(api.post)
+    .mockRejectedValueOnce(new Error('Falha de teste'))
+    .mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
   vi.mocked(api.put).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
   vi.mocked(api.delete).mockImplementation(async () => {
     income = undefined;
@@ -296,13 +323,16 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   expect(navigation.getByRole('link', { name: 'Livro-caixa' })).toHaveAttribute('aria-current', 'page');
   expect(navigation.queryByRole('link', { name: 'Pessoas' })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole('button', { name: 'Receita' }));
-  const form = within(screen.getByRole('form', { name: 'Nova receita' }));
+  const form = await openNewEntry(user);
+  await user.click(form.getByRole('button', { name: 'Receita' }));
   await user.click(form.getByRole('combobox', { name: 'Conta' }));
   await user.click(await screen.findByRole('option', { name: 'Carteira' }));
   await user.type(form.getByLabelText('Descrição'), 'Salário de teste');
   await user.type(form.getByLabelText('Valor (R$)'), '125,40');
   fireEvent.change(form.getByLabelText('Data da movimentação'), { target: { value: '2024-10-31' } });
+  await user.click(form.getByRole('button', { name: 'Lançar receita' }));
+  await form.findByText('Não foi possível salvar o lançamento. Tente novamente.');
+  expect(form.getByLabelText('Valor (R$)')).toHaveValue('125,40');
   await user.click(form.getByRole('button', { name: 'Lançar receita' }));
 
   const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
@@ -336,10 +366,10 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*200,10/);
   await user.click(deleteButton);
   await user.click(
-    within(screen.getByRole('dialog', { name: 'Excluir receita' })).getByRole('button', { name: 'Confirmar' }),
+    within(screen.getByRole('dialog', { name: 'Excluir receita' })).getByRole('button', { name: 'Excluir' }),
   );
   await screen.findByText('Nenhum lançamento neste mês.');
   expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-income/9');
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*0,00/);
-}, 10000);
+}, 20000);

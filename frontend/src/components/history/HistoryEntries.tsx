@@ -37,6 +37,7 @@ function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryA
       <Button
         size="small"
         aria-label={'Editar ' + transaction.description}
+        aria-haspopup="dialog"
         disabled={actionsDisabled}
         onClick={() => onEdit(transaction)}
       >
@@ -46,6 +47,7 @@ function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryA
         size="small"
         color="error"
         aria-label={'Excluir ' + transaction.description}
+        aria-haspopup="dialog"
         disabled={actionsDisabled}
         onClick={() => onDelete(transaction)}
       >

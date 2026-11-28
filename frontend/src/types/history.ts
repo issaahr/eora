@@ -1,4 +1,4 @@
-import type { TransactionType } from './transaction';
+import { TransactionType } from './transaction';
 
 export interface Account {
   id: number;
@@ -6,6 +6,12 @@ export interface Account {
 }
 
 export type ManualTransactionKind = 'expense' | 'income' | 'transfer';
+
+export const manualKindByType: Record<TransactionType, ManualTransactionKind> = {
+  [TransactionType.Expense]: 'expense',
+  [TransactionType.Income]: 'income',
+  [TransactionType.Transfer]: 'transfer',
+};
 
 export const manualTransactionLabels: Record<ManualTransactionKind, string> = {
   expense: 'despesa',

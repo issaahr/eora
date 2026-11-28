@@ -10,7 +10,7 @@ Aplicação web desenvolvida em React utilizando TypeScript, Vite e Material UI.
   <img src="https://img.shields.io/badge/Vitest-4-6E9F18?logo=vitest&logoColor=white" />
 </p>
 
-A versão atual abre no Livro-caixa. Cadastre uma conta manual, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
+A versão atual abre no Livro-caixa. Use **Nova conta** para cadastrar uma conta manual. Em **Novo lançamento**, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. **Editar** abre o lançamento para alteração e **Excluir** pede confirmação. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
 
 ## Estrutura
 
@@ -51,6 +51,8 @@ A identidade usa EB Garamond no texto, Pirata One nos títulos e na marca e Cour
 A navegação aparece na barra superior a partir de 720 px e fica fixa na parte inferior em telas menores. O layout usa os mesmos links nos dois tamanhos, indica a página ativa com `aria-current` e reserva espaço para a barra e a área segura do dispositivo. Acrescente os links em [AppLayout.tsx](src/layout/AppLayout.tsx) à medida que os fluxos ficarem disponíveis.
 
 O Livro-caixa mostra uma tabela a partir de 720 px e uma lista abaixo desse ponto. As duas apresentações usam a mesma consulta por mês, conta e página. O quadro de totais representa o mês e a conta selecionados em todas as páginas. A movimentação líquida por conta considera as transferências que entram ou saem da conta.
+
+Os formulários do Livro-caixa usam [FormDialog](src/components/common/FormDialog.tsx) para compartilhar título, conteúdo rolável e ações. O tema MUI define a moldura, o espaçamento e o botão destrutivo. Em caso de erro ao salvar, o diálogo mantém os campos preenchidos para uma nova tentativa.
 
 ## Executando sem Docker
 

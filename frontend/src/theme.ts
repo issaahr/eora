@@ -1,4 +1,4 @@
-import { createTheme } from '@mui/material/styles';
+import { createTheme, lighten } from '@mui/material/styles';
 import type { CSSProperties } from 'react';
 
 import { eoraTokens } from './theme/eoraTokens';
@@ -113,12 +113,55 @@ export const theme = createTheme({
             '&:hover': { backgroundColor: color.accentHover },
             '&:active': { backgroundColor: color.accentPressed },
           },
+          '&.MuiButton-contained.MuiButton-colorError:not(.Mui-disabled)': {
+            backgroundColor: color.danger,
+            color: color.ink,
+            '&:hover': { backgroundColor: lighten(color.danger, 0.12) },
+          },
         },
       },
     },
     MuiPaper: {
       styleOverrides: {
         root: { backgroundImage: 'none' },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: ({ theme }) => {
+          const margin = theme.spacing(eoraTokens.dialog.mobileMargin);
+          const mobileSize = `calc(100% - ${margin} - ${margin})`;
+          const rule = `${eoraTokens.dialog.frameWidth} solid ${color.ink}`;
+
+          return {
+            border: rule,
+            outline: rule,
+            outlineOffset: theme.spacing(1),
+            boxShadow: 'none',
+            [theme.breakpoints.down('sm')]: {
+              margin,
+              maxHeight: mobileSize,
+              '&.MuiDialog-paperFullWidth': { width: mobileSize },
+            },
+          };
+        },
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: { root: ({ theme }) => ({ padding: theme.spacing(eoraTokens.dialog.inset) }) },
+    },
+    MuiDialogContent: {
+      styleOverrides: {
+        root: ({ theme }) => ({ '&.MuiDialogContent-dividers': { padding: theme.spacing(eoraTokens.dialog.inset) } }),
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          flexWrap: 'wrap',
+          rowGap: theme.spacing(2),
+          padding: theme.spacing(eoraTokens.dialog.inset),
+        }),
       },
     },
     MuiToggleButton: {

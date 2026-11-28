@@ -8,19 +8,17 @@ import {
   Paper,
   Stack,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
   useMediaQuery,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { HistoryEntries } from '../components/history/HistoryEntries';
 import { HistoryTotals } from '../components/history/HistoryTotals';
-import { ManualAccountForm } from '../components/history/ManualAccountForm';
-import { ManualTransactionForm } from '../components/history/ManualTransactionForm';
+import { ManualAccountDialog } from '../components/history/ManualAccountDialog';
+import { ManualTransactionDialog } from '../components/history/ManualTransactionDialog';
 import { useHistory } from '../hooks/useHistory';
 import { eoraTokens } from '../theme/eoraTokens';
 import type {
@@ -29,14 +27,13 @@ import type {
   ManualTransactionRequest,
   ManualTransferRequest,
 } from '../types/history';
-import { manualTransactionLabels } from '../types/history';
-import { TransactionType } from '../types/transaction';
+import { manualKindByType, manualTransactionLabels } from '../types/history';
 
-const KIND_BY_TYPE: Record<TransactionType, ManualTransactionKind> = {
-  [TransactionType.Expense]: 'expense',
-  [TransactionType.Income]: 'income',
-  [TransactionType.Transfer]: 'transfer',
-};
+type LedgerDialog =
+  | { type: 'create-entry' }
+  | { type: 'create-account' }
+  | { type: 'edit-entry'; entry: AccountTransaction }
+  | { type: 'delete-entry'; entry: AccountTransaction };
 
 export function HistoryPage() {
   const theme = useTheme();
@@ -46,39 +43,52 @@ export function HistoryPage() {
     accountId: null,
     date: history.today,
   });
-  const [editingEntry, setEditingEntry] = useState<AccountTransaction | null>(null);
-  const [kind, setKind] = useState<ManualTransactionKind>('expense');
-  const [isSaving, setIsSaving] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<AccountTransaction | null>(null);
+  const [dialog, setDialog] = useState<LedgerDialog | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const focusHistoryOnClose = useRef(false);
   const accountsReady = history.accountsStatus === 'ready';
-  const formKind = editingEntry ? KIND_BY_TYPE[editingEntry.type] : kind;
-  const isTransfer = formKind === 'transfer';
-  const entryToDelete = pendingDelete ? manualTransactionLabels[KIND_BY_TYPE[pendingDelete.type]] : '';
+  const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
+  const pendingDelete = dialog?.type === 'delete-entry' ? dialog.entry : null;
+  const entryToDelete = pendingDelete ? manualTransactionLabels[manualKindByType[pendingDelete.type]] : '';
   const { result } = history;
   const historyReady = history.historyStatus === 'ready' && result !== null;
   const pageCount = result ? Math.ceil(result.totalCount / result.pageSize) : 0;
 
+  useEffect(() => {
+    if (dialog === null && focusHistoryOnClose.current) {
+      focusHistoryOnClose.current = false;
+      historyHeading.current?.focus();
+    }
+  }, [dialog]);
+
+  function closeDialog() {
+    setDialog(null);
+  }
+
+  function closeAfterHistoryChange() {
+    // A edição ou exclusão pode remover do histórico o botão que abriu o diálogo.
+    focusHistoryOnClose.current = true;
+    closeDialog();
+  }
+
   async function createAccount(name: string) {
     const account = await history.createAccount(name);
     setDraft((current) => ({ ...current, accountId: account.id }));
+    closeDialog();
   }
 
-  async function saveEntry(entry: ManualTransactionRequest | ManualTransferRequest) {
-    setIsSaving(true);
-    try {
-      if (editingEntry) {
-        await history.updateEntry(formKind, editingEntry.id, entry);
-        setEditingEntry(null);
-      } else {
-        await history.createEntry(formKind, entry);
-      }
-
-      setDraft({ accountId: entry.accountId, date: entry.transactionDate });
-    } finally {
-      setIsSaving(false);
+  async function saveEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest) {
+    if (editingEntry) {
+      await history.updateEntry(kind, editingEntry.id, entry);
+      closeAfterHistoryChange();
+    } else {
+      await history.createEntry(kind, entry);
+      closeDialog();
     }
+
+    setDraft({ accountId: entry.accountId, date: entry.transactionDate });
   }
 
   async function confirmDelete() {
@@ -87,8 +97,8 @@ export function HistoryPage() {
     setDeleteError(false);
     setIsDeleting(true);
     try {
-      await history.deleteEntry(KIND_BY_TYPE[pendingDelete.type], pendingDelete.id);
-      setPendingDelete(null);
+      await history.deleteEntry(manualKindByType[pendingDelete.type], pendingDelete.id);
+      closeAfterHistoryChange();
     } catch {
       setDeleteError(true);
     } finally {
@@ -98,53 +108,35 @@ export function HistoryPage() {
 
   return (
     <Stack spacing={3}>
-      <Typography variant="h4" component="h1">
-        Livro-caixa
-      </Typography>
-
-      <ManualAccountForm disabled={!accountsReady} onCreate={createAccount} />
-
-      <ToggleButtonGroup
-        aria-label="Tipo de lançamento"
-        value={formKind}
-        exclusive
-        size="small"
-        disabled={editingEntry !== null || isSaving}
-        onChange={(_, value: ManualTransactionKind | null) => {
-          if (value) setKind(value);
-        }}
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={2}
+        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
       >
-        <ToggleButton value="expense">Despesa</ToggleButton>
-        <ToggleButton value="income">Receita</ToggleButton>
-        <ToggleButton value="transfer">Transferência</ToggleButton>
-      </ToggleButtonGroup>
-      <ManualTransactionForm
-        key={editingEntry?.id ?? formKind}
-        kind={formKind}
-        accounts={history.accounts}
-        defaultAccountId={draft.accountId}
-        defaultDate={draft.date}
-        transaction={editingEntry}
-        disabled={!accountsReady || history.accounts.length < (isTransfer ? 2 : 1)}
-        onSave={saveEntry}
-        onCancel={() => setEditingEntry(null)}
-      >
-        {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
-        {history.accountsStatus === 'error' && (
-          <Alert severity="error" action={<Button onClick={history.retryAccounts}>Tentar novamente</Button>}>
-            Não foi possível carregar as contas.
-          </Alert>
-        )}
-        {accountsReady && !isTransfer && history.accounts.length === 0 && (
-          <Alert severity="info">Crie uma conta manual para registrar um lançamento.</Alert>
-        )}
-        {accountsReady && isTransfer && history.accounts.length < 2 && (
-          <Alert severity="info">Cadastre duas contas para lançar uma transferência.</Alert>
-        )}
-      </ManualTransactionForm>
+        <Typography variant="h4" component="h1">
+          Livro-caixa
+        </Typography>
+        <Box>
+          <Button
+            variant="outlined"
+            aria-haspopup="dialog"
+            disabled={!accountsReady}
+            onClick={() => setDialog({ type: 'create-account' })}
+          >
+            Nova conta
+          </Button>
+        </Box>
+      </Stack>
+
+      {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
+      {history.accountsStatus === 'error' && (
+        <Alert severity="error" action={<Button onClick={history.retryAccounts}>Tentar novamente</Button>}>
+          Não foi possível carregar as contas.
+        </Alert>
+      )}
 
       <Stack spacing={2} component="section" aria-labelledby="history-title">
-        <Typography variant="h6" component="h2" id="history-title">
+        <Typography variant="h6" component="h2" id="history-title" tabIndex={-1} ref={historyHeading}>
           Histórico do mês
         </Typography>
         <Box
@@ -207,11 +199,11 @@ export function HistoryPage() {
               <HistoryEntries
                 desktop={desktop}
                 transactions={result.items}
-                actionsDisabled={editingEntry !== null || isSaving}
-                onEdit={setEditingEntry}
+                actionsDisabled={!accountsReady}
+                onEdit={(entry) => setDialog({ type: 'edit-entry', entry })}
                 onDelete={(transaction) => {
                   setDeleteError(false);
-                  setPendingDelete(transaction);
+                  setDialog({ type: 'delete-entry', entry: transaction });
                 }}
               />
             )}
@@ -226,39 +218,67 @@ export function HistoryPage() {
             </Box>
           )}
         </Box>
-        {historyReady && pageCount > 1 && (
-          <Stack spacing={2} sx={{ alignItems: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
-              Página {result.page} de {pageCount}
-            </Typography>
-            <Pagination
-              aria-label="Páginas do histórico"
-              page={result.page}
-              count={pageCount}
-              siblingCount={desktop ? 1 : 0}
-              onChange={(_, page) => history.setPage(page)}
-              getItemAriaLabel={(type, page) => {
-                if (type === 'previous') return 'Página anterior';
-                if (type === 'next') return 'Próxima página';
-                return type === 'page' ? 'Página ' + page : '';
-              }}
-              sx={{ '& .MuiPagination-ul': { justifyContent: 'center' } }}
-            />
-          </Stack>
-        )}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={3}
+          useFlexGap
+          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+        >
+          {historyReady && pageCount > 1 && (
+            <Stack spacing={2} sx={{ alignItems: 'center' }}>
+              <Typography variant="body2" color="text.secondary">
+                Página {result.page} de {pageCount}
+              </Typography>
+              <Pagination
+                aria-label="Páginas do histórico"
+                page={result.page}
+                count={pageCount}
+                siblingCount={desktop ? 1 : 0}
+                onChange={(_, page) => history.setPage(page)}
+                getItemAriaLabel={(type, page) => {
+                  if (type === 'previous') return 'Página anterior';
+                  if (type === 'next') return 'Próxima página';
+                  return type === 'page' ? 'Página ' + page : '';
+                }}
+                sx={{ '& .MuiPagination-ul': { justifyContent: 'center' } }}
+              />
+            </Stack>
+          )}
+          <Button
+            variant="contained"
+            aria-haspopup="dialog"
+            disabled={!accountsReady}
+            onClick={() => setDialog({ type: 'create-entry' })}
+            startIcon={<span aria-hidden="true">+</span>}
+            sx={{ ml: { sm: 'auto' } }}
+          >
+            Novo lançamento
+          </Button>
+        </Stack>
       </Stack>
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title={`Excluir ${entryToDelete}`}
-        message={
-          deleteError
-            ? `Não foi possível excluir a ${entryToDelete}. Tente novamente.`
-            : `Excluir a ${entryToDelete} “${pendingDelete?.description ?? ''}” do histórico?`
-        }
-        isConfirming={isDeleting}
-        onConfirm={() => void confirmDelete()}
-        onCancel={() => setPendingDelete(null)}
-      />
+      {dialog?.type === 'create-account' && <ManualAccountDialog onCreate={createAccount} onClose={closeDialog} />}
+      {(dialog?.type === 'create-entry' || dialog?.type === 'edit-entry') && (
+        <ManualTransactionDialog
+          accounts={history.accounts}
+          defaultAccountId={draft.accountId ?? history.query.accountId}
+          defaultDate={draft.date}
+          transaction={editingEntry}
+          onSave={saveEntry}
+          onClose={closeDialog}
+        />
+      )}
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={'Excluir ' + entryToDelete}
+          message={'Excluir a ' + entryToDelete + ' “' + pendingDelete.description + '” do histórico?'}
+          error={deleteError ? 'Não foi possível excluir a ' + entryToDelete + '. Tente novamente.' : undefined}
+          confirmLabel="Excluir"
+          isConfirming={isDeleting}
+          onConfirm={() => void confirmDelete()}
+          onCancel={closeDialog}
+        />
+      )}
     </Stack>
   );
 }

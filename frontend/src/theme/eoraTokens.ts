@@ -11,6 +11,7 @@ export const eoraTokens = {
     accentPressed: '#9376dc',
     success: '#8fd9a8',
     error: '#ff5a5a',
+    danger: '#8e2414',
     warning: '#e6c25a',
     info: '#7fb0e0',
   },
@@ -39,6 +40,11 @@ export const eoraTokens = {
   mobileNavigationHeight: '52px',
   breakpoints: { xs: 0, sm: 720, md: 900, lg: 1200, xl: 1536 },
   markSize: 36,
+  dialog: {
+    frameWidth: '2px',
+    mobileMargin: 4,
+    inset: 4,
+  },
   ledger: {
     headerRule: '3px double',
     mobileAmountWidth: '42vw',

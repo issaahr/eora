@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 
-import type { ManualExpense } from '../schemas/manualEntrySchema';
 import { historyService } from '../services/historyService';
+import type { Account, AccountTransaction, ManualExpenseRequest } from '../types/history';
+
+export type LoadStatus = 'loading' | 'ready' | 'error';
 
 function todayInFortaleza() {
   const parts = new Intl.DateTimeFormat('pt-BR', {
@@ -20,10 +22,10 @@ function todayInFortaleza() {
 export function useHistory() {
   const [today] = useState(todayInFortaleza);
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [accounts, setAccounts] = useState<Awaited<ReturnType<typeof historyService.getAccounts>>>([]);
-  const [transactions, setTransactions] = useState<Awaited<ReturnType<typeof historyService.getHistory>>>([]);
-  const [accountsStatus, setAccountsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [transactions, setTransactions] = useState<AccountTransaction[]>([]);
+  const [accountsStatus, setAccountsStatus] = useState<LoadStatus>('loading');
+  const [historyStatus, setHistoryStatus] = useState<LoadStatus>('loading');
   const [accountsRevision, setAccountsRevision] = useState(0);
   const [historyRevision, setHistoryRevision] = useState(0);
 
@@ -72,13 +74,13 @@ export function useHistory() {
     setHistoryRevision((revision) => revision + 1);
   }
 
-  async function createExpense(expense: ManualExpense) {
+  async function createExpense(expense: ManualExpenseRequest) {
     await historyService.createExpense(expense);
     setMonth(expense.transactionDate.slice(0, 7));
     refreshHistory();
   }
 
-  async function updateExpense(id: number, expense: ManualExpense) {
+  async function updateExpense(id: number, expense: ManualExpenseRequest) {
     await historyService.updateExpense(id, expense);
     refreshHistory();
   }

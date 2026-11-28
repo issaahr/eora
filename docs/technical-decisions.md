@@ -74,7 +74,7 @@ A data da movimentação tem significado financeiro e `CreatedAt` registra a cri
 
 Valores financeiros utilizam `decimal` no backend, evitando problemas de precisão comuns ao tipo `double`.
 
-No frontend, os campos de entrada monetária utilizam texto durante a digitação para permitir o formato brasileiro (0,00). Após validação e conversão, os valores são enviados para a API como números.
+No Livro-caixa, o formulário converte a vírgula do formato brasileiro em ponto e envia o valor como texto decimal. A API usa `decimal` para validar e persistir o valor. A edição e a formatação da tabela usam `amountDecimal` da resposta para preservar os centavos.
 
 ### Entrada e sincronização
 

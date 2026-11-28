@@ -14,12 +14,11 @@ export const manualExpenseSchema = z.object({
     .string()
     .trim()
     .regex(/^\d+([,.]\d{1,2})?$/, 'Informe o valor com até duas casas decimais.')
-    .transform((value) => Number(value.replace(',', '.')))
-    .refine(
-      (value) => value > 0 && Number.isSafeInteger(Math.round(value * 100)),
-      'Informe um valor válido e positivo.',
-    ),
+    .transform((value) => {
+      const [whole, fraction = ''] = value.replace(',', '.').split('.');
+      return `${whole.replace(/^0+(?=\d)/, '')}.${fraction.padEnd(2, '0')}`;
+    })
+    .refine((value) => value !== '0.00', 'Informe um valor positivo.')
+    .refine((value) => value.length <= 19, 'Use até 16 algarismos antes dos centavos.'),
   transactionDate: z.iso.date({ error: 'Informe a data da movimentação.' }),
 });
-
-export type ManualExpense = z.output<typeof manualExpenseSchema>;

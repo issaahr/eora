@@ -19,7 +19,7 @@ public sealed class TransactionController(
     /// <summary>
     /// Lança uma despesa manual em uma conta existente.
     /// </summary>
-    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="request">Conta, descrição, valor em BRL e data da movimentação. O valor aceita número ou texto decimal com ponto.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-expense")]
@@ -39,7 +39,7 @@ public sealed class TransactionController(
     /// Atualiza uma despesa manual e sua data de movimentação.
     /// </summary>
     /// <param name="id">Identificador interno da despesa.</param>
-    /// <param name="request">Novos dados da conta, descrição, valor e data da movimentação.</param>
+    /// <param name="request">Novos dados da conta, descrição, valor e data. O valor aceita número ou texto decimal com ponto.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa atualizada, no mês da nova data.</returns>
     [HttpPut("manual-expense/{id:int}")]

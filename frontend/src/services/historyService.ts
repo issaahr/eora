@@ -1,16 +1,5 @@
-import type { ManualExpense } from '../schemas/manualEntrySchema';
+import type { Account, AccountTransaction, ManualExpenseRequest } from '../types/history';
 import { api } from './api';
-
-interface Account {
-  id: number;
-  name: string;
-}
-
-export interface AccountTransaction extends ManualExpense {
-  id: number;
-  accountName: string;
-  isManualExpense: boolean;
-}
 
 export const historyService = {
   async getAccounts(signal: AbortSignal): Promise<Account[]> {
@@ -31,11 +20,11 @@ export const historyService = {
     return data;
   },
 
-  async createExpense(expense: ManualExpense): Promise<void> {
+  async createExpense(expense: ManualExpenseRequest): Promise<void> {
     await api.post('/api/transaction/manual-expense', expense);
   },
 
-  async updateExpense(id: number, expense: ManualExpense): Promise<void> {
+  async updateExpense(id: number, expense: ManualExpenseRequest): Promise<void> {
     await api.put(`/api/transaction/manual-expense/${id}`, expense);
   },
 

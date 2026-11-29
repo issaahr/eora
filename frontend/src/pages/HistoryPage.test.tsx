@@ -14,7 +14,9 @@ vi.mock('../services/api', () => ({
 }));
 
 vi.mock('../services/sessionService', () => ({
-  sessionService: { get: async () => ({ username: 'titular fictício' }) },
+  sessionService: {
+    get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
+  },
 }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -493,8 +495,7 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
       <App />
     </MemoryRouter>,
   );
-  const main = screen.getByRole('main');
-  await within(main).findByRole('heading', { name: 'Livro-caixa' });
+  await screen.findByRole('heading', { name: 'Livro-caixa' });
   const navigation = within(screen.getByRole('navigation', { name: 'Navegação principal' }));
   expect(navigation.getByRole('link', { name: 'Livro-caixa' })).toHaveAttribute('aria-current', 'page');
   expect(navigation.queryByRole('link', { name: 'Pessoas' })).not.toBeInTheDocument();

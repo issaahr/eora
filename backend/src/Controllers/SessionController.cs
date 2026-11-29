@@ -56,7 +56,7 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
             new AuthenticationProperties { ExpiresUtc = expiresAt });
-        return Ok(new SessionResponse(owner.Username));
+        return Ok(new SessionResponse(owner.Username, expiresAt));
     }
 
     /// <summary>Consulta a identidade da sessão atual.</summary>
@@ -65,7 +65,13 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
     [Authorize]
     [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public ActionResult<SessionResponse> Get() => Ok(new SessionResponse(User.Identity!.Name!));
+    public ActionResult<SessionResponse> Get()
+    {
+        DateTimeOffset? expiresAt = sessions.GetExpiration(User.FindFirstValue(OwnerSessions.SessionIdClaim));
+        return expiresAt is { } expiration
+            ? Ok(new SessionResponse(owner.Username, expiration))
+            : Unauthorized();
+    }
 
     /// <summary>Encerra a sessão atual e revoga seu identificador.</summary>
     /// <returns>Resposta sem conteúdo após remover o cookie.</returns>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -11,7 +11,9 @@ import { todayInFortaleza } from '../utils/calendar';
 
 vi.mock('../services/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../services/sessionService', () => ({
-  sessionService: { get: async () => ({ username: 'titular fictício' }) },
+  sessionService: {
+    get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
+  },
 }));
 
 const market = { categoryId: 2, categoryName: 'Mercado', expenseDecimal: '30.35' };
@@ -50,11 +52,13 @@ beforeEach(() => vi.resetAllMocks());
 
 it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async () => {
   vi.mocked(api.get).mockResolvedValue({ data: summary });
-  render(
-    <MemoryRouter>
-      <App />
-    </MemoryRouter>,
-  );
+  await act(async () => {
+    render(
+      <MemoryRouter>
+        <App />
+      </MemoryRouter>,
+    );
+  });
 
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/70\.368\.744\.177\.664,01/);
   expect(screen.getByRole('link', { name: 'Resumo' })).toHaveAttribute('aria-current', 'page');
@@ -75,8 +79,12 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
 
 it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', async () => {
   const user = userEvent.setup();
+  let rejectLoad!: (error: Error) => void;
+  const failedLoad = new Promise<never>((_resolve, reject) => {
+    rejectLoad = reject;
+  });
   vi.mocked(api.get)
-    .mockRejectedValueOnce(new Error('Falha na consulta'))
+    .mockReturnValueOnce(failedLoad)
     .mockResolvedValueOnce({ data: summary })
     .mockResolvedValueOnce({
       data: {
@@ -96,7 +104,10 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
     </MemoryRouter>,
   );
 
-  expect(screen.getByRole('status')).toHaveTextContent('Carregando resumo do mês');
+  expect(await screen.findByText('Carregando resumo do mês…')).toBeVisible();
+  await act(async () => {
+    rejectLoad(new Error('Falha na consulta'));
+  });
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
   await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toBeVisible();
@@ -126,7 +137,7 @@ it('oferece os dois meses anteriores na virada do ano', async () => {
     </MemoryRouter>,
   );
 
-  expect(screen.getByRole('button', { name: 'novembro de 2026' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'novembro de 2026' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'dezembro de 2026' }));
   expect(screen.getByRole('heading', { level: 1, name: /Balanço de dezembro/ })).toBeVisible();
   expect(api.get).toHaveBeenLastCalledWith(

@@ -17,9 +17,10 @@ public sealed class OwnerSessions(IMemoryCache cache, TimeProvider clock)
         return (id, expiresAt);
     }
 
-    public bool IsActive(string? id) => id is not null
-        && cache.TryGetValue((SessionIdClaim, id), out DateTimeOffset expiresAt)
-        && expiresAt > clock.GetUtcNow();
+    public DateTimeOffset? GetExpiration(string? id) =>
+        id is not null && cache.TryGetValue((SessionIdClaim, id), out DateTimeOffset expiresAt) && expiresAt > clock.GetUtcNow()
+            ? expiresAt
+            : null;
 
     public void End(string? id)
     {

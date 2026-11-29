@@ -31,6 +31,21 @@ export function useOwnerSession() {
     return () => window.removeEventListener(sessionExpiredEvent, expire);
   }, []);
 
+  useEffect(() => {
+    if (result.status !== 'ready') return;
+    const expiresAt = Date.parse(result.owner.expiresAt);
+    const expire = () => setResult({ status: 'anonymous' });
+    const timeout = window.setTimeout(expire, Math.max(0, expiresAt - Date.now()));
+    const checkExpiration = () => {
+      if (Date.now() >= expiresAt) expire();
+    };
+    window.addEventListener('focus', checkExpiration);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener('focus', checkExpiration);
+    };
+  }, [result]);
+
   return {
     result,
     retry() {

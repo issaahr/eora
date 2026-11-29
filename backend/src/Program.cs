@@ -8,7 +8,6 @@ using HouseholdExpenseManager.Api.Services.Interfaces;
 using HouseholdExpenseManager.Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 if (args is ["--hash-owner-password"])
@@ -39,7 +38,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Events.OnValidatePrincipal = context =>
     {
         OwnerSessions sessions = context.HttpContext.RequestServices.GetRequiredService<OwnerSessions>();
-        if (!sessions.IsActive(context.Principal?.FindFirstValue(OwnerSessions.SessionIdClaim)))
+        if (sessions.GetExpiration(context.Principal?.FindFirstValue(OwnerSessions.SessionIdClaim)) is null)
         {
             context.RejectPrincipal();
         }
@@ -93,7 +92,7 @@ builder.Services.AddAntiforgery(options =>
 });
 
 // MVC
-builder.Services.AddControllers(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+builder.Services.AddControllers(options => options.Filters.Add<ValidateCsrfFilter>());
 
 // Validação automática dos DTOs
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();

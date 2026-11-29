@@ -1,5 +1,6 @@
 export interface OwnerSession {
   username: string;
+  expiresAt: string;
 }
 
 export interface LoginRequest {

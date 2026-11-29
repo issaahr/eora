@@ -61,6 +61,24 @@ docker compose up postgres -d
 dotnet run
 ```
 
+## Configuração de rede
+
+Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o PostgreSQL em rede privada. Injete `ConnectionStrings__DefaultConnection` no servidor pelo gerenciador de segredos do ambiente e configure `AllowedHosts` com os hosts da API. Configure os IPs de proxies confiáveis em `Security__TrustedProxies__0`, `Security__TrustedProxies__1` e assim por diante. O proxy deve substituir `X-Forwarded-For` e `X-Forwarded-Proto` ao encaminhar a requisição. A API considera apenas o proxy imediato configurado. Fora de desenvolvimento a API redireciona HTTP para HTTPS.
+
+Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
+
+## Limites da API
+
+As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.
+
+O corpo da requisição tem limite padrão de 64 KiB. Configure o valor em bytes com `Security__RequestLimits__MaxBodyBytes`. Um corpo acima do limite retorna `413`.
+
+## Logs e respostas de erro
+
+Os erros internos da API retornam `500` com informação genérica e `traceId`. Use esse identificador para correlacionar o erro com o tipo da exceção registrado no servidor. Os logs da API omitem SQL, parâmetros de banco e URLs de requisição. No Compose local, a retenção é de até três arquivos de 10 MB por serviço.
+
+No proxy do ambiente de uso, configure logs com status e duração. Exclua URLs brutas, parâmetros, cabeçalhos, corpos e credenciais. Defina a retenção no coletor desse ambiente.
+
 ## Migrations
 
 Criar migration:
@@ -83,7 +101,7 @@ dotnet test
 
 ## Documentação
 
-Com a aplicação rodando, o Swagger fica disponível em `/swagger`.
+Com a aplicação rodando em desenvolvimento, o Swagger fica disponível em `/swagger`.
 
 ### Conta manual e histórico mensal
 

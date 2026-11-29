@@ -7,6 +7,17 @@ using HouseholdExpenseManager.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
+builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+
+ApiRequestLimits requestLimits = ApiRequestLimits.ReadOptions(builder.Configuration);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = requestLimits.MaxBodyBytes);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = ApiRequestLimits.RejectRateLimitAsync;
+    options.AddPolicy(ApiRequestLimits.Policy, requestLimits.Partition);
+});
 
 string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
@@ -36,8 +47,14 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // Persistência
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseNpgsql(connectionString)
+    .EnableSensitiveDataLogging(false));
+
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks", LogLevel.None);
+builder.Logging.AddFilter("Npgsql", LogLevel.None);
 
 // Serviços da aplicação
 builder.Services.AddScoped<IPersonService, PersonService>();
@@ -45,25 +62,40 @@ builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 
-// CORS liberado para o frontend durante desenvolvimento.
-// Como a aplicação não possui autenticação, uma política restritiva não é necessária neste momento.
-// Em um ambiente fora de desenvolvimento, restringir para domínios conhecidos.
-builder.Services.AddCors(options =>
+string[] allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
+foreach (string origin in allowedOrigins)
 {
-    options.AddPolicy("Frontend", policy =>
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
+        || (uri.Scheme != "https" && !(builder.Environment.IsDevelopment() && uri.Scheme == "http"))
+        || uri.UserInfo.Length != 0
+        || !string.Equals(origin, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
     {
-        policy
-            .AllowAnyOrigin()
-            .AllowAnyHeader()
-            .AllowAnyMethod();
-    });
-});
+        throw new InvalidOperationException("Security:AllowedOrigins deve conter origens HTTPS completas sem barra final. HTTP é permitido em desenvolvimento.");
+    }
+}
+
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(allowedOrigins)
+    .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version")
+    .WithExposedHeaders("Retry-After")));
 
 // Monitoramento
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+
+if (trustedForwarding is not null)
+{
+    app.UseForwardedHeaders(trustedForwarding);
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -79,13 +111,24 @@ if (app.Environment.IsDevelopment())
 // Tratamento global de exceções
 app.UseMiddleware<ExceptionMiddleware>();
 
-app.UseSwagger();
-app.UseSwaggerUI();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
+app.UseRouting();
 app.UseCors("Frontend");
+app.UseRateLimiter();
+app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBodyBytes
+    ? ApiRequestLimits.RejectOversizedBodyAsync(context)
+    : next(context));
 
-app.MapControllers();
+app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health");
 
 await app.RunAsync();
+
+/// <summary>Entrada da API usada pelo host de testes HTTP.</summary>
+public partial class Program;

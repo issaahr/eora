@@ -1,10 +1,25 @@
+x-local-logging: &local-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
+    logging: *local-logging
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length_on_error=0
     env_file:
-      - .env
+      - ./env/backend/postgres/.env
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${EORA_POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -15,24 +30,30 @@ services:
       start_period: 10s
 
   backend:
+    logging: *local-logging
     build:
       context: ./backend
     env_file:
-      - .env
+      - ./env/backend/.env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Security__AllowedOrigins__0: ${EORA_FRONTEND_ORIGIN:-http://localhost:${EORA_FRONTEND_PORT:-5173}}
+      Security__AllowedOrigins__1: http://127.0.0.1:${EORA_FRONTEND_PORT:-5173}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${EORA_API_PORT:-8080}:8080"
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
 
   frontend:
+    logging: *local-logging
     build:
       context: ./frontend
     env_file:
-      - .env
+      - ./env/frontend/.env
     ports:
-      - "5173:5173"
+      - "127.0.0.1:${EORA_FRONTEND_PORT:-5173}:5173"
     depends_on:
       - backend
 

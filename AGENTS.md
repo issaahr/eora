@@ -6,6 +6,13 @@
 - Use dados fictícios em testes, seeds e demonstrações. Mantenha credenciais e dados financeiros reais fora do Git, das issues e dos logs.
 - Use commits semânticos em inglês, com o ID da tarefa entre parênteses, como `feat(HEM-03): add manual expense editing`.
 
+## Credenciais e configuração
+
+- Mantenha senhas, tokens, chaves e strings de conexão com credenciais fora dos arquivos versionados, inclusive das configurações locais, fixtures e exemplos. Em arquivos `.env.example`, liste os nomes das variáveis sensíveis com valores vazios. Gere os valores fictícios dos testes no ambiente de execução.
+- No Docker Compose, use um `env_file` próprio para cada serviço, apontando para arquivos locais ignorados em `env/`. O frontend recebe apenas configuração pública. Os arquivos da API e do PostgreSQL são separados, e cada um recebe apenas os dados necessários. Use o gerenciador de segredos no ambiente de uso.
+- Ao alterar Compose ou arquivos de ambiente, confira com `git check-ignore -v` se os arquivos locais de credenciais continuam ignorados e com `git ls-files` se estão fora do índice. Revise o diff preparado para o commit antes do push e use `docker compose config --quiet` para validar a configuração sem imprimir os valores resolvidos.
+- Se o scanner sinalizar um segredo, confira o arquivo e o commit apontados antes de alterar a configuração. Corrija a origem do alerta e verifique o resultado do scanner no commit atualizado.
+
 ## Backend
 
 - Mantenha em controllers o tratamento HTTP, em validators a validação da entrada, em services as regras financeiras e em EF Core a persistência.

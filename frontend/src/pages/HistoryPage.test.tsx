@@ -423,7 +423,7 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
   );
 }, 15000);
 
-it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma receita', async () => {
+it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', async () => {
   const user = userEvent.setup();
   let income: AccountTransaction | undefined;
   const recordIncome = (payload: ManualTransactionRequest) => {
@@ -464,7 +464,7 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   });
 
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/history']}>
       <App />
     </MemoryRouter>,
   );

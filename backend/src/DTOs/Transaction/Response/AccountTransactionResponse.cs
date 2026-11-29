@@ -18,7 +18,8 @@ public sealed record AccountTransactionResponse(
     bool IsManualIncome = false,
     int? CategoryId = null,
     string? CategoryName = null,
-    bool CategoryManuallySet = false
+    bool CategoryManuallySet = false,
+    uint Version = 0
 )
 {
     /// <summary>

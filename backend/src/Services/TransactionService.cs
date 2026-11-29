@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
@@ -29,15 +30,15 @@ public sealed class TransactionService(AppDbContext context)
     public async Task<AccountTransactionResponse> UpdateManualExpenseAsync(
         int id,
         ManualTransactionRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, uint? version = null)
     {
-        return await UpdateManualTransactionAsync(id, request, TransactionType.Expense, null, cancellationToken);
+        return await UpdateManualTransactionAsync(id, request, TransactionType.Expense, null, cancellationToken, version);
     }
 
     /// <inheritdoc />
-    public async Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken)
+    public async Task DeleteManualExpenseAsync(int id, CancellationToken cancellationToken, uint? version = null)
     {
-        await DeleteManualTransactionAsync(id, TransactionType.Expense, cancellationToken);
+        await DeleteManualTransactionAsync(id, TransactionType.Expense, cancellationToken, version);
     }
 
     /// <inheritdoc />
@@ -52,15 +53,15 @@ public sealed class TransactionService(AppDbContext context)
     public async Task<AccountTransactionResponse> UpdateManualIncomeAsync(
         int id,
         ManualTransactionRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, uint? version = null)
     {
-        return await UpdateManualTransactionAsync(id, request, TransactionType.Income, null, cancellationToken);
+        return await UpdateManualTransactionAsync(id, request, TransactionType.Income, null, cancellationToken, version);
     }
 
     /// <inheritdoc />
-    public async Task DeleteManualIncomeAsync(int id, CancellationToken cancellationToken)
+    public async Task DeleteManualIncomeAsync(int id, CancellationToken cancellationToken, uint? version = null)
     {
-        await DeleteManualTransactionAsync(id, TransactionType.Income, cancellationToken);
+        await DeleteManualTransactionAsync(id, TransactionType.Income, cancellationToken, version);
     }
 
     /// <inheritdoc />
@@ -73,28 +74,30 @@ public sealed class TransactionService(AppDbContext context)
 
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> UpdateManualTransferAsync(
-        int id, ManualTransferRequest request, CancellationToken cancellationToken)
+        int id, ManualTransferRequest request, CancellationToken cancellationToken, uint? version = null)
     {
         Account destination = await GetTransferDestinationAsync(request, cancellationToken);
-        return await UpdateManualTransactionAsync(id, request, TransactionType.Transfer, destination, cancellationToken);
+        return await UpdateManualTransactionAsync(id, request, TransactionType.Transfer, destination, cancellationToken, version);
     }
 
     /// <inheritdoc />
-    public async Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken)
+    public async Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken, uint? version = null)
     {
-        await DeleteManualTransactionAsync(id, TransactionType.Transfer, cancellationToken);
+        await DeleteManualTransactionAsync(id, TransactionType.Transfer, cancellationToken, version);
     }
 
     /// <inheritdoc />
     public async Task<TransactionCategoryResponse> SetCategoryAsync(
         int id,
         SetTransactionCategoryRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        uint? version = null)
     {
         const string transactionNotFound = "Lançamento do Livro-caixa não encontrado.";
         Transaction transaction = await context.Transactions.FirstOrDefaultAsync(
             entry => entry.Id == id && entry.AccountId != null, cancellationToken)
             ?? throw new NotFoundException(transactionNotFound);
+        EnsureVersion(transaction, version);
 
         Category? category = null;
         if (request.CategoryId is int categoryId)
@@ -107,9 +110,9 @@ public sealed class TransactionService(AppDbContext context)
         transaction.CategoryId = category?.Id;
         transaction.Category = category;
         transaction.CategoryManuallySet = true;
-        await SaveExistingTransactionAsync(cancellationToken, transactionNotFound);
+        await SaveExistingTransactionAsync(cancellationToken);
 
-        return new TransactionCategoryResponse(id, category?.Id, category?.Name, transaction.CategoryManuallySet);
+        return new TransactionCategoryResponse(id, category?.Id, category?.Name, transaction.CategoryManuallySet, transaction.Version);
     }
 
     /// <inheritdoc />
@@ -217,6 +220,9 @@ public sealed class TransactionService(AppDbContext context)
     /// <inheritdoc />
     public async Task<MonthlyHistoryResponse> GetPagedHistoryAsync(HistoryQuery query, CancellationToken cancellationToken)
     {
+        await using var snapshot = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
+            : null;
         IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId);
         if (query.Type is TransactionType type)
         {
@@ -252,6 +258,10 @@ public sealed class TransactionService(AppDbContext context)
         List<AccountTransactionResponse> items = await ProjectHistory(
             OrderHistory(history).Skip((page - 1) * query.PageSize).Take(query.PageSize))
             .ToListAsync(cancellationToken);
+        if (snapshot is not null)
+        {
+            await snapshot.CommitAsync(cancellationToken);
+        }
 
         decimal income = totals?.Income ?? 0m;
         decimal expense = totals?.Expense ?? 0m;
@@ -310,7 +320,8 @@ public sealed class TransactionService(AppDbContext context)
                 transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Income,
                 transaction.CategoryId,
                 transaction.Category != null ? transaction.Category.Name : null,
-                transaction.CategoryManuallySet
+                transaction.CategoryManuallySet,
+                transaction.Version
             ));
     }
 
@@ -412,17 +423,19 @@ public sealed class TransactionService(AppDbContext context)
     }
 
     private async Task<AccountTransactionResponse> UpdateManualTransactionAsync(
-        int id, ManualTransactionRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
+        int id, ManualTransactionRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken, uint? version)
     {
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
+        EnsureVersion(transaction, version);
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
         await SaveExistingTransactionAsync(cancellationToken);
         return MapAccountTransaction(transaction);
     }
 
-    private async Task DeleteManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken)
+    private async Task DeleteManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken, uint? version)
     {
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
+        EnsureVersion(transaction, version);
         context.Transactions.Remove(transaction);
         await SaveExistingTransactionAsync(cancellationToken);
     }
@@ -462,8 +475,15 @@ public sealed class TransactionService(AppDbContext context)
             ?? throw new NotFoundException("Lançamento manual não encontrado.");
     }
 
-    private async Task SaveExistingTransactionAsync(
-        CancellationToken cancellationToken, string notFoundMessage = "Lançamento manual não encontrado.")
+    private static void EnsureVersion(Transaction transaction, uint? expectedVersion)
+    {
+        if (expectedVersion is uint version && transaction.Version != version)
+        {
+            throw new ConflictException("O lançamento foi alterado. Consulte a versão atual antes de tentar novamente.");
+        }
+    }
+
+    private async Task SaveExistingTransactionAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -471,7 +491,7 @@ public sealed class TransactionService(AppDbContext context)
         }
         catch (DbUpdateConcurrencyException)
         {
-            throw new NotFoundException(notFoundMessage);
+            throw new ConflictException("O lançamento foi alterado ou removido durante a operação.");
         }
     }
 
@@ -492,7 +512,8 @@ public sealed class TransactionService(AppDbContext context)
             transaction.Type == TransactionType.Income,
             transaction.CategoryId,
             transaction.Category?.Name,
-            transaction.CategoryManuallySet
+            transaction.CategoryManuallySet,
+            transaction.Version
         );
     }
 

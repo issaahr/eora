@@ -1,5 +1,6 @@
 import { Alert, Box, Button, CircularProgress, Pagination, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import { isAxiosError } from 'axios';
 import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -45,6 +46,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const [dialog, setDialog] = useState<LedgerDialog | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  const [editConflict, setEditConflict] = useState(false);
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const focusHistoryOnClose = useRef(false);
   const pagination = useRef<HTMLElement>(null);
@@ -103,6 +105,21 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     closeDialog();
   }
 
+  async function changeEntry(action: Promise<void>) {
+    setEditConflict(false);
+    try {
+      await action;
+    } catch (error) {
+      if (!isAxiosError(error) || error.response?.status !== 409) throw error;
+      setEditConflict(true);
+      history.retryHistory();
+      closeAfterHistoryChange();
+      return false;
+    }
+    closeAfterHistoryChange();
+    return true;
+  }
+
   async function createAccount(name: string) {
     const account = await history.createAccount(name);
     setDraft((current) => ({ ...current, accountId: account.id }));
@@ -111,8 +128,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
 
   async function saveEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest) {
     if (editingEntry) {
-      await history.updateEntry(kind, editingEntry.id, entry);
-      closeAfterHistoryChange();
+      if (!(await changeEntry(history.updateEntry(kind, editingEntry, entry)))) return;
     } else {
       await history.createEntry(kind, entry);
       closeDialog();
@@ -127,8 +143,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     setDeleteError(false);
     setIsDeleting(true);
     try {
-      await history.deleteEntry(manualKindByType[pendingDelete.type], pendingDelete.id);
-      closeAfterHistoryChange();
+      await changeEntry(history.deleteEntry(manualKindByType[pendingDelete.type], pendingDelete));
     } catch {
       setDeleteError(true);
     } finally {
@@ -138,6 +153,11 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
 
   return (
     <Stack spacing={3}>
+      {editConflict && (
+        <Alert severity="warning" onClose={() => setEditConflict(false)}>
+          O lançamento foi alterado. Confira os dados atualizados antes de tentar novamente.
+        </Alert>
+      )}
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
@@ -328,8 +348,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           categories={history.categories}
           onClose={closeDialog}
           onSave={async (categoryId) => {
-            await history.setTransactionCategory(dialog.entry.id, categoryId);
-            closeAfterHistoryChange();
+            await changeEntry(history.setTransactionCategory(dialog.entry, categoryId));
           }}
         />
       )}

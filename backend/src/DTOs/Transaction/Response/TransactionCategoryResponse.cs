@@ -4,5 +4,6 @@ public sealed record TransactionCategoryResponse(
     int TransactionId,
     int? CategoryId,
     string? CategoryName,
-    bool CategoryManuallySet
+    bool CategoryManuallySet,
+    uint Version
 );

@@ -8,6 +8,10 @@ import type {
 } from '../types/history';
 import { api } from './api';
 
+function versionHeader(version: number) {
+  return { headers: { 'X-Transaction-Version': version } };
+}
+
 export const historyService = {
   async getAccounts(signal: AbortSignal): Promise<Account[]> {
     const { data } = await api.get<Account[]>('/api/account', { signal });
@@ -29,8 +33,8 @@ export const historyService = {
     return data;
   },
 
-  async setCategory(transactionId: number, categoryId: number | null): Promise<void> {
-    await api.put(`/api/transaction/${transactionId}/category`, { categoryId });
+  async setCategory(transactionId: number, categoryId: number | null, version: number): Promise<void> {
+    await api.put(`/api/transaction/${transactionId}/category`, { categoryId }, versionHeader(version));
   },
 
   async getHistory(query: HistoryQuery, signal: AbortSignal): Promise<MonthlyHistory> {
@@ -53,11 +57,16 @@ export const historyService = {
     await api.post(`/api/transaction/manual-${kind}`, entry);
   },
 
-  async updateEntry(kind: ManualTransactionKind, id: number, entry: ManualTransactionRequest): Promise<void> {
-    await api.put(`/api/transaction/manual-${kind}/${id}`, entry);
+  async updateEntry(
+    kind: ManualTransactionKind,
+    id: number,
+    entry: ManualTransactionRequest,
+    version: number,
+  ): Promise<void> {
+    await api.put(`/api/transaction/manual-${kind}/${id}`, entry, versionHeader(version));
   },
 
-  async deleteEntry(kind: ManualTransactionKind, id: number): Promise<void> {
-    await api.delete(`/api/transaction/manual-${kind}/${id}`);
+  async deleteEntry(kind: ManualTransactionKind, id: number, version: number): Promise<void> {
+    await api.delete(`/api/transaction/manual-${kind}/${id}`, versionHeader(version));
   },
 };

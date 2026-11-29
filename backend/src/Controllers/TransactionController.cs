@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Services.Interfaces;
@@ -40,33 +41,41 @@ public sealed class TransactionController(
     /// </summary>
     /// <param name="id">Identificador interno da despesa.</param>
     /// <param name="request">Novos dados da conta, descrição, valor e data. O valor aceita número ou texto decimal com ponto.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa atualizada, no mês da nova data.</returns>
     [HttpPut("manual-expense/{id:int}")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualExpense(
         int id,
         ManualTransactionRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
         CancellationToken cancellationToken)
     {
-        return Ok(await service.UpdateManualExpenseAsync(id, request, cancellationToken));
+        return Ok(await service.UpdateManualExpenseAsync(id, request, cancellationToken, version!.Value));
     }
 
     /// <summary>
     /// Exclui uma despesa manual do histórico.
     /// </summary>
     /// <param name="id">Identificador interno da despesa.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resposta sem conteúdo após a exclusão.</returns>
     [HttpDelete("manual-expense/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> DeleteManualExpense(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteManualExpense(int id, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        CancellationToken cancellationToken)
     {
-        await service.DeleteManualExpenseAsync(id, cancellationToken);
+        await service.DeleteManualExpenseAsync(id, cancellationToken, version!.Value);
         return NoContent();
     }
 
@@ -94,33 +103,41 @@ public sealed class TransactionController(
     /// </summary>
     /// <param name="id">Identificador interno da receita.</param>
     /// <param name="request">Novos dados da conta, descrição, valor e data. O valor aceita número ou texto decimal com ponto.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A receita atualizada, no mês da nova data.</returns>
     [HttpPut("manual-income/{id:int}")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualIncome(
         int id,
         ManualTransactionRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
         CancellationToken cancellationToken)
     {
-        return Ok(await service.UpdateManualIncomeAsync(id, request, cancellationToken));
+        return Ok(await service.UpdateManualIncomeAsync(id, request, cancellationToken, version!.Value));
     }
 
     /// <summary>
     /// Exclui uma receita manual do histórico.
     /// </summary>
     /// <param name="id">Identificador interno da receita.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resposta sem conteúdo após a exclusão.</returns>
     [HttpDelete("manual-income/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> DeleteManualIncome(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteManualIncome(int id, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        CancellationToken cancellationToken)
     {
-        await service.DeleteManualIncomeAsync(id, cancellationToken);
+        await service.DeleteManualIncomeAsync(id, cancellationToken, version!.Value);
         return NoContent();
     }
 
@@ -147,31 +164,39 @@ public sealed class TransactionController(
     /// </summary>
     /// <param name="id">Identificador da transferência.</param>
     /// <param name="request">Novos dados da origem, destino, descrição, valor e data.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A transferência atualizada.</returns>
     [HttpPut("manual-transfer/{id:int}")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualTransfer(
-        int id, ManualTransferRequest request, CancellationToken cancellationToken)
+        int id, ManualTransferRequest request, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        CancellationToken cancellationToken)
     {
-        return Ok(await service.UpdateManualTransferAsync(id, request, cancellationToken));
+        return Ok(await service.UpdateManualTransferAsync(id, request, cancellationToken, version!.Value));
     }
 
     /// <summary>
     /// Remove uma transferência manual do histórico de ambas as contas.
     /// </summary>
     /// <param name="id">Identificador da transferência.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resposta sem conteúdo após a exclusão.</returns>
     [HttpDelete("manual-transfer/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> DeleteManualTransfer(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteManualTransfer(int id, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        CancellationToken cancellationToken)
     {
-        await service.DeleteManualTransferAsync(id, cancellationToken);
+        await service.DeleteManualTransferAsync(id, cancellationToken, version!.Value);
         return NoContent();
     }
 
@@ -180,19 +205,22 @@ public sealed class TransactionController(
     /// </summary>
     /// <param name="id">Identificador interno do lançamento.</param>
     /// <param name="request">Identificador interno da categoria ou nulo para limpar o vínculo.</param>
+    /// <param name="version">Versão do lançamento retornada pela última leitura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>O identificador do lançamento, a categoria efetiva e a indicação de decisão manual.</returns>
     [HttpPut("{id:int}/category")]
     [ProducesResponseType<TransactionCategoryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<TransactionCategoryResponse>> SetCategory(
         int id,
         SetTransactionCategoryRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
         CancellationToken cancellationToken)
     {
-        return Ok(await service.SetCategoryAsync(id, request, cancellationToken));
+        return Ok(await service.SetCategoryAsync(id, request, cancellationToken, version!.Value));
     }
 
     /// <summary>

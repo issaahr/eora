@@ -182,6 +182,8 @@ Use `GET /api/Category` para conferir a lista ordenada pelo nome normalizado. A 
 
 ### Classificar um lançamento
 
+Para editar, excluir ou classificar um lançamento, leia o campo `version` do histórico e envie o valor como cabeçalho `X-Transaction-Version`. Por exemplo, se o registro fictício retornou `"version":742`, use `X-Transaction-Version: 742`. Sem essa informação a API retorna `400`. Se outra gravação mudou o lançamento, a API retorna `409`. Consulte o histórico novamente antes de revisar ou repetir a operação.
+
 Crie uma categoria e um lançamento de teste vinculado a uma conta. Use o ID do lançamento em `PUT /api/Transaction/{id}/category` e o ID retornado pelo catálogo no corpo da requisição.
 
 ```json

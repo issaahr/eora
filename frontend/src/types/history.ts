@@ -63,6 +63,7 @@ export interface MonthlyHistory {
 
 export interface AccountTransaction {
   id: number;
+  version: number;
   accountId: number;
   accountName: string;
   description: string;

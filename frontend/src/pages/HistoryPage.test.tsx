@@ -39,7 +39,12 @@ function historyPage(items: AccountTransaction[] = []): MonthlyHistory {
   };
 }
 
-const noCategory = { categoryId: null, categoryName: null, categoryManuallySet: false };
+const noCategory = {
+  version: 17,
+  categoryId: null,
+  categoryName: null,
+  categoryManuallySet: false,
+};
 
 function setDesktop(desktop: boolean) {
   vi.stubGlobal(
@@ -103,12 +108,16 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
   await user.click(edit.getByRole('button', { name: 'Salvar alterações' }));
 
   await waitFor(() =>
-    expect(api.put).toHaveBeenCalledWith('/api/transaction/manual-expense/7', {
-      accountId: 1,
-      description: 'Mercado',
-      transactionDate: '2024-03-01',
-      amount: largeAmount,
-    }),
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/transaction/manual-expense/7',
+      {
+        accountId: 1,
+        description: 'Mercado',
+        transactionDate: '2024-03-01',
+        amount: largeAmount,
+      },
+      { headers: { 'X-Transaction-Version': 17 } },
+    ),
   );
   await history.findByText('Nenhum lançamento neste mês.');
   expect(month).toHaveValue('2024-02');
@@ -127,7 +136,11 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
 
   await user.click(await within(movedRow).findByRole('button', { name: 'Excluir Mercado' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }));
-  await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-expense/7'));
+  await waitFor(() =>
+    expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-expense/7', {
+      headers: { 'X-Transaction-Version': 17 },
+    }),
+  );
   await history.findByText('Nenhum lançamento neste mês.');
   expect(history.getByRole('heading', { name: 'Histórico do mês' })).toHaveFocus();
   expect(month).toHaveValue('2024-03');
@@ -504,12 +517,16 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   fireEvent.change(edit.getByLabelText('Data da movimentação'), { target: { value: '2024-11-01' } });
   await user.click(edit.getByRole('button', { name: 'Salvar alterações' }));
   await screen.findByText('Nenhum lançamento neste mês.');
-  expect(api.put).toHaveBeenCalledWith('/api/transaction/manual-income/9', {
-    accountId: 1,
-    description: 'Salário de teste',
-    transactionDate: '2024-11-01',
-    amount: '200.10',
-  });
+  expect(api.put).toHaveBeenCalledWith(
+    '/api/transaction/manual-income/9',
+    {
+      accountId: 1,
+      description: 'Salário de teste',
+      transactionDate: '2024-11-01',
+      amount: '200.10',
+    },
+    { headers: { 'X-Transaction-Version': 17 } },
+  );
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*0,00/);
 
   fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-11' } });
@@ -520,7 +537,9 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
     within(screen.getByRole('dialog', { name: 'Excluir receita' })).getByRole('button', { name: 'Excluir' }),
   );
   await screen.findByText('Nenhum lançamento neste mês.');
-  expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-income/9');
+  expect(api.delete).toHaveBeenCalledWith('/api/transaction/manual-income/9', {
+    headers: { 'X-Transaction-Version': 17 },
+  });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*0,00/);
 }, 20000);
@@ -617,14 +636,22 @@ it.each([
     await select('Filtrar por tipo', 'Despesa');
     await select('Filtrar por categoria', 'Sem categoria');
     await classify('Sem categoria', 'Categoria · Mercado');
-    expect(api.put).toHaveBeenCalledWith('/api/transaction/27/category', { categoryId: 3 });
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/transaction/27/category',
+      { categoryId: 3 },
+      { headers: { 'X-Transaction-Version': 17 } },
+    );
     await screen.findByText('Nenhum lançamento com estes filtros.');
     expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
     expect(screen.getByRole('heading', { name: 'Histórico do mês' })).toHaveFocus();
 
     await select('Filtrar por categoria', 'Categoria · Mercado');
     await classify('Categoria · Mercado', 'Categoria · Compras');
-    expect(api.put).toHaveBeenCalledWith('/api/transaction/27/category', { categoryId: 2 });
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/transaction/27/category',
+      { categoryId: 2 },
+      { headers: { 'X-Transaction-Version': 17 } },
+    );
     await screen.findByText('Nenhum lançamento com estes filtros.');
     expect(api.get).toHaveBeenLastCalledWith(
       '/api/transaction/history/paged',
@@ -633,7 +660,11 @@ it.each([
 
     await select('Filtrar por categoria', 'Categoria · Compras');
     await classify('Categoria · Compras', 'Sem categoria');
-    expect(api.put).toHaveBeenLastCalledWith('/api/transaction/27/category', { categoryId: null });
+    expect(api.put).toHaveBeenLastCalledWith(
+      '/api/transaction/27/category',
+      { categoryId: null },
+      { headers: { 'X-Transaction-Version': 17 } },
+    );
     await screen.findByText('Nenhum lançamento com estes filtros.');
     await select('Filtrar por categoria', 'Sem categoria');
     await screen.findByRole('button', { name: 'Sem categoria · Classificar Mercado importado' });

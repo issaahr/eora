@@ -116,6 +116,16 @@ public interface ITransactionService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Consolida as receitas, despesas e gastos por categoria do Livro-caixa no mês.
+    /// </summary>
+    /// <param name="month">Primeiro dia do mês de referência.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Totais consolidados de todas as contas e despesas por categoria interna.</returns>
+    Task<MonthlyInsightsResponse> GetMonthlyInsightsAsync(
+        DateOnly month,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Consulta uma página do histórico mensal com totais do conjunto filtrado.
     /// </summary>
     /// <param name="query">Mês, paginação e filtros opcionais de conta, tipo e categoria.</param>

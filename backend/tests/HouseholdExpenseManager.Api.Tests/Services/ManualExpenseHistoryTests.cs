@@ -120,7 +120,7 @@ public sealed class ManualExpenseHistoryTests
     public async Task ManualExpenseChanges_ShouldRejectEntriesWithoutManualOrigin()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account account = new() { Name = "Carteira" };
+        Account account = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
         DateOnly date = new(2026, 2, 1);
         Transaction transaction = new()
         {

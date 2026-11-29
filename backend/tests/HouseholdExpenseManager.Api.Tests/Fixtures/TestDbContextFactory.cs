@@ -9,6 +9,8 @@ namespace HouseholdExpenseManager.Api.Tests.Fixtures;
 /// </summary>
 public static class TestDbContextFactory
 {
+    public static readonly Guid WorkspaceId = Guid.NewGuid();
+
     /// <summary>
     /// Cria um contexto usando banco em memória isolado.
     /// </summary>
@@ -19,6 +21,6 @@ public static class TestDbContextFactory
                 .UseInMemoryDatabase(Guid.NewGuid().ToString())
                 .Options;
 
-        return new AppDbContext(options, new WorkspaceScope(() => Guid.Empty));
+        return new AppDbContext(options, new WorkspaceScope(() => WorkspaceId));
     }
 }

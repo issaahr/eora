@@ -1,6 +1,5 @@
 using System.Security.Claims;
-using HouseholdExpenseManager.Api.Data;
-using Microsoft.EntityFrameworkCore;
+using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.DTOs.Session.Request;
 using HouseholdExpenseManager.Api.DTOs.Session.Response;
 using HouseholdExpenseManager.Api.Security;
@@ -16,7 +15,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [Route("api/session")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-public sealed class SessionController(OwnerCredentials owner, OwnerSessions sessions, IAntiforgery antiforgery, AppDbContext database) : ControllerBase
+public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery) : ControllerBase
 {
     /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
     /// <returns>Token para enviar no cabeçalho X-CSRF-Token.</returns>
@@ -29,8 +28,8 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
         return Ok(new CsrfResponse(tokens.RequestToken!));
     }
 
-    /// <summary>Autentica o titular e inicia uma sessão privada.</summary>
-    /// <param name="request">Credenciais do titular configurado no servidor.</param>
+    /// <summary>Autentica o usuário e inicia uma sessão privada.</summary>
+    /// <param name="request">Credenciais de um usuário provisionado.</param>
     /// <returns>Identidade autenticada e cookie de sessão.</returns>
     [HttpPost("login")]
     [AllowAnonymous]
@@ -40,45 +39,40 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     public async Task<ActionResult<SessionResponse>> Login(LoginRequest request)
     {
-        if (!owner.Matches(request.Username, request.Password))
+        CancellationToken cancellationToken = HttpContext.RequestAborted;
+        EoraUser? user = await sessions.AuthenticateAsync(request.Username, request.Password, cancellationToken);
+        if (user is null)
         {
             return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Usuário ou senha inválidos.");
         }
 
-        sessions.End(User.FindFirstValue(OwnerSessions.SessionIdClaim));
-        Guid? workspace = await database.PersonalWorkspaces
-            .Where(space => database.Users.Any(user => user.Id == space.UserId && user.NormalizedUsername == UserProvisioningCommand.NormalizeUsername(owner.Username)))
-            .Select(space => (Guid?)space.Id)
-            .SingleOrDefaultAsync(HttpContext.RequestAborted);
-        if (workspace is null) return Unauthorized();
-
-        (string id, DateTimeOffset expiresAt) = sessions.Create();
+        (string token, DateTimeOffset expiresAt) = await sessions.StartAsync(user.Id, User, cancellationToken);
         ClaimsIdentity identity = new(
             [
-                new(ClaimTypes.NameIdentifier, OwnerCredentials.Subject),
-                new(ClaimTypes.Name, owner.Username),
-                new(WorkspaceScope.Claim, workspace.Value.ToString("D")),
-                new(OwnerSessions.SessionIdClaim, id)
+                new(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new(ClaimTypes.Name, user.Username),
+                new(WorkspaceScope.Claim, user.Workspace.Id.ToString("D")),
+                new(BrowserSessions.SessionIdClaim, token)
             ],
             CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
-            new AuthenticationProperties { ExpiresUtc = expiresAt });
-        return Ok(new SessionResponse(owner.Username, expiresAt));
+            new AuthenticationProperties { ExpiresUtc = expiresAt, IsPersistent = true });
+        return Ok(new SessionResponse(user.Username, expiresAt));
     }
 
     /// <summary>Consulta a identidade da sessão atual.</summary>
-    /// <returns>Titular autenticado.</returns>
+    /// <returns>Usuário autenticado.</returns>
     [HttpGet]
     [Authorize]
     [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public ActionResult<SessionResponse> Get()
+    public async Task<ActionResult<SessionResponse>> Get()
     {
-        DateTimeOffset? expiresAt = sessions.GetExpiration(User.FindFirstValue(OwnerSessions.SessionIdClaim));
-        return expiresAt is { } expiration
-            ? Ok(new SessionResponse(owner.Username, expiration))
+        AuthenticateResult ticket = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return ticket.Properties?.ExpiresUtc is { } expiration && User.Identity?.Name is { } username
+            ? Ok(new SessionResponse(username, expiration))
             : Unauthorized();
     }
 
@@ -91,7 +85,7 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Logout()
     {
-        sessions.End(User.FindFirstValue(OwnerSessions.SessionIdClaim));
+        await sessions.EndAsync(User, HttpContext.RequestAborted);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return NoContent();
     }

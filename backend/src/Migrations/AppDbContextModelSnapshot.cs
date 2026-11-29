@@ -43,6 +43,25 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.BrowserSession", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("BrowserSessions");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -252,6 +271,17 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.BrowserSession", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.EoraUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Category", b =>

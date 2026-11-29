@@ -2,22 +2,45 @@ using System.Net;
 using System.Net.Http.Json;
 using HouseholdExpenseManager.Api.DTOs.Session.Response;
 using HouseholdExpenseManager.Api.Security;
+using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.Entities;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Xunit;
 
 namespace HouseholdExpenseManager.Api.Tests.Fixtures;
 
-internal static class OwnerTestSession
+internal static class TestSession
 {
-    public const string Username = "titular-teste";
+    public const string Username = "usuario-teste";
 
     private static readonly string password = Guid.NewGuid().ToString("N");
-    private static readonly string passwordHash = OwnerCredentials.HashPassword(password);
+
 
     public static void Configure(IWebHostBuilder builder)
     {
-        builder.UseSetting("Owner:Username", Username);
-        builder.UseSetting("Owner:PasswordHash", passwordHash);
+        string name = Guid.NewGuid().ToString();
+        InMemoryDatabaseRoot root = new();
+        using AppDbContext database = new(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(name, root).Options, new WorkspaceScope(() => null));
+        string normalized = Username.ToUpperInvariant();
+        database.Users.Add(new EoraUser
+        {
+            Username = Username, NormalizedUsername = normalized,
+            PasswordHash = new PasswordHasher<string>().HashPassword(normalized, password)
+        });
+        database.SaveChanges();
+
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
+            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(name, root));
+        });
     }
 
     public static async Task<string> GetCsrfAsync(HttpClient client)

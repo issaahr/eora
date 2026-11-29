@@ -8,23 +8,21 @@ using HouseholdExpenseManager.Api.Services.Interfaces;
 using HouseholdExpenseManager.Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-
-if (args is ["--hash-owner-password"])
-{
-    OwnerPasswordCommand.PrintHash();
-    return;
-}
 
 bool provisionUser = args is ["--create-user", _];
 WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser ? [] : args);
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
-if (!provisionUser) builder.Services.AddSingleton(new OwnerCredentials(builder.Configuration));
-builder.Services.AddSingleton<OwnerSessions>();
+builder.Services.AddScoped<BrowserSessions>();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddMemoryCache();
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Eora");
+if (builder.Configuration["Security:DataProtectionKeyPath"] is { Length: > 0 } keyPath)
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
+}
 CookieSecurePolicy secureCookies = builder.Environment.IsDevelopment()
     ? CookieSecurePolicy.SameAsRequest
     : CookieSecurePolicy.Always;
@@ -36,15 +34,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.SecurePolicy = secureCookies;
     options.SlidingExpiration = false;
-    options.Events.OnValidatePrincipal = context =>
+    options.Events.OnValidatePrincipal = async context =>
     {
-        OwnerSessions sessions = context.HttpContext.RequestServices.GetRequiredService<OwnerSessions>();
-        if (sessions.GetExpiration(context.Principal?.FindFirstValue(OwnerSessions.SessionIdClaim)) is null)
+        BrowserSessions sessions = context.HttpContext.RequestServices.GetRequiredService<BrowserSessions>();
+        if (!await sessions.IsActiveAsync(context.Principal, context.HttpContext.RequestAborted))
         {
             context.RejectPrincipal();
         }
-
-        return Task.CompletedTask;
     };
     options.Events.OnRedirectToLogin = context =>
     {
@@ -59,13 +55,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 builder.Services.AddAuthorization(options =>
 {
-    AuthorizationPolicy ownerAccess = new AuthorizationPolicyBuilder()
+    AuthorizationPolicy personalAccess = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
-        .RequireClaim(ClaimTypes.NameIdentifier, OwnerCredentials.Subject)
+        .RequireClaim(ClaimTypes.NameIdentifier)
         .RequireClaim(WorkspaceScope.Claim)
         .Build();
-    options.DefaultPolicy = ownerAccess;
-    options.FallbackPolicy = ownerAccess;
+    options.DefaultPolicy = personalAccess;
+    options.FallbackPolicy = personalAccess;
 });
 
 ApiRequestLimits requestLimits = ApiRequestLimits.ReadOptions(builder.Configuration);

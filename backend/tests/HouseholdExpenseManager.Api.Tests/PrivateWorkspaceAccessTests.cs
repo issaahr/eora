@@ -55,16 +55,17 @@ public sealed class PrivateWorkspaceAccessTests
     {
         await using WebApplicationFactory<Program> factory = CreateFactory();
         using HttpClient client = CreateClient(factory);
-        using HttpResponseMessage login = await OwnerTestSession.LoginAsync(client);
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
         string sessionCookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.StartsWith("eora.session="));
         Assert.Contains("httponly", sessionCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("expires=", sessionCookie, StringComparison.OrdinalIgnoreCase);
         SessionResponse? session = await client.GetFromJsonAsync<SessionResponse>("/api/session");
-        Assert.Equal(OwnerTestSession.Username, session?.Username);
-        Assert.InRange(session!.ExpiresAt, DateTimeOffset.UtcNow.AddHours(8).AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(8).AddMinutes(1));
+        Assert.Equal(TestSession.Username, session?.Username);
+        Assert.InRange(session!.ExpiresAt, DateTimeOffset.UtcNow.AddDays(30).AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(30).AddMinutes(1));
 
         using HttpRequestMessage logout = new(HttpMethod.Post, "/api/session/logout");
-        logout.Headers.Add("X-CSRF-Token", await OwnerTestSession.GetCsrfAsync(client));
+        logout.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         using HttpResponseMessage loggedOut = await client.SendAsync(logout);
         Assert.Equal(HttpStatusCode.NoContent, loggedOut.StatusCode);
 
@@ -85,8 +86,8 @@ public sealed class PrivateWorkspaceAccessTests
             services.AddSingleton<TimeProvider>(clock);
         }));
         using HttpClient client = CreateClient(factory);
-        using HttpResponseMessage login = await OwnerTestSession.LoginAsync(client);
-        clock.Advance(TimeSpan.FromHours(9));
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
+        clock.Advance(TimeSpan.FromDays(31));
         using HttpResponseMessage response = await client.GetAsync("/api/session");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -99,8 +100,8 @@ public sealed class PrivateWorkspaceAccessTests
         using HttpClient client = CreateClient(factory);
         using HttpResponseMessage missingLoginToken = await client.PostAsJsonAsync("/api/session/login", new { });
         Assert.Equal(HttpStatusCode.BadRequest, missingLoginToken.StatusCode);
-        string anonymousToken = await OwnerTestSession.GetCsrfAsync(client);
-        using HttpResponseMessage login = await OwnerTestSession.LoginAsync(client, anonymousToken);
+        string anonymousToken = await TestSession.GetCsrfAsync(client);
+        using HttpResponseMessage login = await TestSession.LoginAsync(client, anonymousToken);
 
         using HttpRequestMessage write = new(HttpMethod.Post, "/api/Account") { Content = JsonContent.Create(new { name = "Conta fictícia" }) };
         write.Headers.Add("X-CSRF-Token", anonymousToken);
@@ -108,7 +109,7 @@ public sealed class PrivateWorkspaceAccessTests
         using HttpResponseMessage missing = await client.PostAsync("/api/session/logout", null);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
-        Assert.Equal(OwnerTestSession.Username, (await client.GetFromJsonAsync<SessionResponse>("/api/session"))?.Username);
+        Assert.Equal(TestSession.Username, (await client.GetFromJsonAsync<SessionResponse>("/api/session"))?.Username);
     }
 
     [Fact]
@@ -117,23 +118,23 @@ public sealed class PrivateWorkspaceAccessTests
         await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
             builder.UseSetting("Security:RequestLimits:LoginAttemptsPerWindow", "2"));
         using HttpClient client = CreateClient(factory);
-        string token = await OwnerTestSession.GetCsrfAsync(client);
-        using HttpResponseMessage first = await OwnerTestSession.LoginAsync(client, token, valid: false);
-        using HttpResponseMessage second = await OwnerTestSession.LoginAsync(client, token, valid: false);
+        string token = await TestSession.GetCsrfAsync(client);
+        using HttpResponseMessage first = await TestSession.LoginAsync(client, token, valid: false);
+        using HttpResponseMessage second = await TestSession.LoginAsync(client, token, valid: false);
 
         using HttpRequestMessage request = new(HttpMethod.Post, "/api/session/login") { Content = JsonContent.Create(new { }) };
         request.Headers.Add("X-CSRF-Token", token);
         using HttpResponseMessage blocked = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
         Assert.True(blocked.Headers.RetryAfter?.Delta > TimeSpan.Zero);
-        Assert.NotEmpty(await OwnerTestSession.GetCsrfAsync(client));
+        Assert.NotEmpty(await TestSession.GetCsrfAsync(client));
     }
 
     private static WebApplicationFactory<Program> CreateFactory(Action<IWebHostBuilder>? configure = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
-            OwnerTestSession.Configure(builder);
+            TestSession.Configure(builder);
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=hem09_test");
             configure?.Invoke(builder);
         });

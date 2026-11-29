@@ -91,7 +91,7 @@ public sealed class ApiHardeningTests
             builder.UseSetting("Security:RequestLimits:ReadsPerWindow", "3"));
         using HttpClient client = CreateClient(factory);
         using HttpResponseMessage response = await client.GetAsync("http://localhost/api/Account");
-        using HttpResponseMessage login = await OwnerTestSession.LoginAsync(client);
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
         string sessionCookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.StartsWith("eora.session="));
         using HttpRequestMessage swaggerRequest = new(HttpMethod.Get, "/swagger/v1/swagger.json");
         swaggerRequest.Headers.Add("Cookie", sessionCookie.Split(';')[0]);
@@ -139,7 +139,7 @@ public sealed class ApiHardeningTests
             });
         });
         using HttpClient client = CreateClient(factory);
-        using HttpResponseMessage login = await OwnerTestSession.LoginAsync(client);
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
         using HttpResponseMessage response = await client.GetAsync($"/api/Account?description={FinancialMarker}");
 
         string traceId = await AssertProblemAsync(response, HttpStatusCode.InternalServerError);
@@ -163,7 +163,7 @@ public sealed class ApiHardeningTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
-            OwnerTestSession.Configure(builder);
+            TestSession.Configure(builder);
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=hem08_test");
             builder.UseSetting("Security:AllowedOrigins:0", FrontendOrigin);
             builder.UseSetting("Security:RequestLimits:MaxBodyBytes", "1024");

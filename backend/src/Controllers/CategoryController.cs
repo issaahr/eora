@@ -9,6 +9,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia o catálogo interno de categorias.
 /// </summary>
 [ApiController]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class CategoryController(ICategoryService service) : ControllerBase
 {
@@ -32,6 +33,7 @@ public sealed class CategoryController(ICategoryService service) : ControllerBas
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A categoria criada e seu identificador interno.</returns>
     [HttpPost]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<CategoryResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]

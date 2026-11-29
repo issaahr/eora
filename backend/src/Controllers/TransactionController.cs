@@ -12,6 +12,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia operações relacionadas às transações.
 /// </summary>
 [ApiController]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class TransactionController(
     ITransactionService service
@@ -25,6 +26,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-expense")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -48,6 +50,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa atualizada, no mês da nova data.</returns>
     [HttpPut("manual-expense/{id:int}")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -90,6 +93,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A receita criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-income")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -113,6 +117,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A receita atualizada, no mês da nova data.</returns>
     [HttpPut("manual-income/{id:int}")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -155,6 +160,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A transferência registrada no histórico das duas contas.</returns>
     [HttpPost("manual-transfer")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -178,6 +184,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A transferência atualizada.</returns>
     [HttpPut("manual-transfer/{id:int}")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -219,6 +226,7 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>O identificador do lançamento, a categoria efetiva e a indicação de decisão manual.</returns>
     [HttpPut("{id:int}/category")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<TransactionCategoryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -309,6 +317,7 @@ public sealed class TransactionController(
     /// <param name="request">Dados da transação.</param>
     /// <returns>A transação criada.</returns>
     [HttpPost]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(
         typeof(TransactionResponse),
         StatusCodes.Status201Created

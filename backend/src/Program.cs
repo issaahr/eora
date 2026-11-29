@@ -10,6 +10,15 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
+ApiRequestLimits requestLimits = ApiRequestLimits.ReadOptions(builder.Configuration);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = requestLimits.MaxBodyBytes);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = ApiRequestLimits.RejectRateLimitAsync;
+    options.AddPolicy(ApiRequestLimits.Policy, requestLimits.Partition);
+});
+
 string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
         "A string de conexão 'DefaultConnection' não foi configurada."
@@ -101,9 +110,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseRouting();
 app.UseCors("Frontend");
+app.UseRateLimiter();
+app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBodyBytes
+    ? ApiRequestLimits.RejectOversizedBodyAsync(context)
+    : next(context));
 
-app.MapControllers();
+app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health");
 

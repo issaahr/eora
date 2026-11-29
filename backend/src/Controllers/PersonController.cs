@@ -9,6 +9,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia operações relacionadas às pessoas.
 /// </summary>
 [ApiController]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class PersonController(IPersonService service) : ControllerBase
 {
@@ -18,6 +19,7 @@ public sealed class PersonController(IPersonService service) : ControllerBase
     /// <param name="request">Dados da pessoa.</param>
     /// <returns>A pessoa criada.</returns>
     [HttpPost]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(typeof(PersonResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]

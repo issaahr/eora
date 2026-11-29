@@ -67,6 +67,12 @@ Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o Po
 
 Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
 
+## Limites da API
+
+As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.
+
+O corpo da requisição tem limite padrão de 64 KiB. Configure o valor em bytes com `Security__RequestLimits__MaxBodyBytes`. Um corpo acima do limite retorna `413`.
+
 ## Migrations
 
 Criar migration:

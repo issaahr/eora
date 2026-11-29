@@ -9,6 +9,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia as contas manuais do espaço financeiro.
 /// </summary>
 [ApiController]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class AccountController(IAccountService service) : ControllerBase
 {
@@ -31,6 +32,7 @@ public sealed class AccountController(IAccountService service) : ControllerBase
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A conta criada e seu identificador interno.</returns>
     [HttpPost]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<AccountResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]

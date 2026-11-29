@@ -50,6 +50,10 @@ public sealed class ExceptionMiddleware(
                 exception.Message
             );
         }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            await ApiRequestLimits.RejectOversizedBodyAsync(context);
+        }
         catch (Exception exception)
         {
             logger.LogError(

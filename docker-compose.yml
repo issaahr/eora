@@ -1,10 +1,12 @@
 services:
   postgres:
     image: postgres:16-alpine
-    env_file:
-      - .env
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      - POSTGRES_USER=${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      - POSTGRES_PASSWORD
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${EORA_POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -17,10 +19,11 @@ services:
   backend:
     build:
       context: ./backend
-    env_file:
-      - .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:?Set ConnectionStrings__DefaultConnection in .env}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${EORA_API_PORT:-8080}:8080"
     restart: unless-stopped
     depends_on:
       postgres:
@@ -29,10 +32,10 @@ services:
   frontend:
     build:
       context: ./frontend
-    env_file:
-      - .env
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
     ports:
-      - "5173:5173"
+      - "127.0.0.1:${EORA_FRONTEND_PORT:-5173}:5173"
     depends_on:
       - backend
 

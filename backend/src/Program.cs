@@ -7,6 +7,8 @@ using HouseholdExpenseManager.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
+builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
 string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
@@ -64,6 +66,17 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+
+if (trustedForwarding is not null)
+{
+    app.UseForwardedHeaders(trustedForwarding);
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
 
 if (app.Environment.IsDevelopment())
 {

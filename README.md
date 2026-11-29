@@ -32,11 +32,13 @@ As entregas e os critérios de aceite são acompanhados no [GitHub Project](http
 
 ## Executando com Docker
 
-Crie o arquivo de ambiente:
+Crie o arquivo de ambiente para o desenvolvimento local com dados fictícios. O Compose publica os serviços apenas em loopback e repassa a cada serviço sua própria configuração.
 
 ```bash
 cp .env.example .env
 ```
+
+Preencha `POSTGRES_PASSWORD` com uma senha local e `ConnectionStrings__DefaultConnection` com a conexão da API. Use o host `postgres` e os mesmos banco, usuário e senha configurados para o PostgreSQL.
 
 Suba a aplicação:
 

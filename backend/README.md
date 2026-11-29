@@ -194,7 +194,7 @@ Crie uma categoria e um lançamento de teste vinculado a uma conta. Use o ID do 
 {"categoryId":1}
 ```
 
-A resposta `200` traz `transactionId`, `categoryId`, `categoryName` e `categoryManuallySet`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
+A resposta `200` traz `transactionId`, `categoryId`, `categoryName`, `categoryManuallySet` e a nova `version`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
 
 Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do lançamento. O item traz a categoria efetiva e a indicação de decisão manual. Uma transação ainda sem decisão tem `categoryManuallySet: false`. Depois de limpar a categoria manualmente, `categoryId` e `categoryName` ficam nulos e `categoryManuallySet` fica verdadeiro. A operação vale para lançamentos de qualquer origem vinculados a uma conta.
 
@@ -213,3 +213,27 @@ FROM generate_series(1, 20) AS fixture(n);
 ```
 
 Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.
+
+### Verificação de consistência e volume da HEM-07
+
+O cenário comparou a API da `main` em `35639e4` com a HEM-07 no PostgreSQL 16.15. As duas bases descartáveis receberam a mesma massa fictícia, com 24.000 lançamentos distribuídos por 12 meses, seis contas e oito categorias, mais 1.200 transações legadas de uma pessoa. Tempos medidos via HTTP local, incluindo leitura do corpo, com quatro chamadas de aquecimento e mediana de 20 chamadas por rota. Os tamanhos são do JSON sem compressão.
+
+| Consulta | Mediana antes | Mediana depois | JSON antes → depois |
+| --- | ---: | ---: | ---: |
+| `history/paged` em outubro, conta 1, categoria 1, despesa, página de 20 | 16,07 ms | 18,72 ms | 7.728 → 8.008 B |
+| `history/insights` em outubro | 15,35 ms | 17,10 ms | 2.374 → 2.374 B |
+| `history` em outubro | 36,25 ms | 16,14 ms | 765.497 → 39.361 B |
+| Lista legada de transações | 23,95 ms | 15,77 ms | 188.494 → 15.801 B |
+
+O histórico paginado manteve 20 itens de 27 correspondências. O Resumo manteve oito categorias e R$ 52.766,57 em despesas. A lista mensal antiga passou de 2.018 itens para 100 por chamada, e a lista legada passou de 1.200 para 100. Para conferir a ordem e o limite, compare os identificadores de `page=1` e `page=2` nas rotas de lista. `pageSize=101` deve retornar `400`.
+
+Os planos SQL representativos, conferidos com `EXPLAIN (ANALYZE, BUFFERS)`, mantiveram os mesmos índices. A consulta filtrada combinou o índice de data e ID com os índices de categoria e conta. Nos insights, o recorte por data usou o mesmo índice e a junção de categorias foi por hash. As consultas de histórico paginado e insights ficaram ligeiramente mais lentas nesta amostra local. O tamanho das respostas das listas caiu com a paginação.
+
+| Cenário relacional | Antes | Depois |
+| --- | --- | --- |
+| Enviar valor legado `1.001` | `201`, armazenado como `1.00` | `400` |
+| Atualizar uma despesa entre a leitura do total e a projeção das linhas | Total `20.10`, linha `777.77` | Total e linha `20.10`. A consulta seguinte viu `777.77` |
+| Duas gravações a partir da mesma leitura | Duas respostas `200` em atualizações sucessivas | Edição e classificação concorrentes produziram `200` e `409`. Exclusão com versão antiga recebeu `409` |
+| Seis criações simultâneas com a mesma chave, por tipo | Seis IDs distintos | Um ID por tipo. Reenvio idêntico devolveu o mesmo ID e dados diferentes com a mesma chave receberam `409` |
+
+Para reproduzir a leitura concorrente em base descartável, mantenha um bloqueio exclusivo em `"Categories"` numa sessão enquanto consulta o histórico de um mês com uma única despesa em outra. Após a consulta da página aguardar o bloqueio na junção de categorias, altere o valor do lançamento na primeira sessão e confirme a transação. Compare `expenseDecimal` e `items[0].amountDecimal`. Aplique também as duas migrations a uma base da `main` com pelo menos um lançamento existente e confira o valor e a presença de `version` no histórico.

@@ -1,0 +1,200 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using HouseholdExpenseManager.Api.DTOs.Account.Request;
+using HouseholdExpenseManager.Api.DTOs.Account.Response;
+using HouseholdExpenseManager.Api.Services.Interfaces;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace HouseholdExpenseManager.Api.Tests;
+
+public sealed class ApiHardeningTests
+{
+    private const string FrontendOrigin = "https://eora.example.test";
+    private const string FinancialMarker = "DADO-FINANCEIRO-FICTICIO-HEM08";
+
+    [Theory]
+    [InlineData(FrontendOrigin, true)]
+    [InlineData("https://outra-origem.example.test", false)]
+    public async Task CorsPreflightAllowsOnlyTheConfiguredOrigin(string origin, bool allowed)
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory();
+        using HttpClient client = CreateClient(factory);
+        using HttpRequestMessage request = new(HttpMethod.Options, "/api/Transaction/manual-expense/1");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "PUT");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type,x-transaction-version,idempotency-key");
+
+        using HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(allowed, response.Headers.TryGetValues("Access-Control-Allow-Origin", out var origins));
+        if (allowed)
+        {
+            Assert.Equal(origin, Assert.Single(origins!));
+            string headers = string.Join(",", response.Headers.GetValues("Access-Control-Allow-Headers"));
+            Assert.Contains("X-Transaction-Version", headers, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Idempotency-Key", headers, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task OversizedJsonReturnsProblemDetailsBeforeReachingTheDatabase()
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory();
+        using HttpClient client = CreateClient(factory);
+
+        using StringContent body = new(JsonSerializer.Serialize(new { name = new string('x', 2048) }), Encoding.UTF8, "application/json");
+        Assert.True(body.Headers.ContentLength > 1024);
+
+        using HttpResponseMessage response = await client.PostAsync("/api/Account", body);
+
+        await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
+    public async Task SeparateReadAndWriteWindowsReturnRetryAfter()
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory();
+        using HttpClient client = CreateClient(factory);
+
+        using HttpResponseMessage firstRead = await client.GetAsync("/api/Transaction/history/paged");
+        using HttpResponseMessage secondRead = await client.GetAsync("/api/Transaction/history/paged");
+        using HttpResponseMessage firstWrite = await client.PostAsJsonAsync("/api/Account", new { name = "" });
+        using HttpRequestMessage write = new(HttpMethod.Post, "/api/Account") { Content = JsonContent.Create(new { name = "" }) };
+        write.Headers.Add("Origin", FrontendOrigin);
+        using HttpResponseMessage secondWrite = await client.SendAsync(write);
+
+        Assert.Equal(HttpStatusCode.BadRequest, firstRead.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, firstWrite.StatusCode);
+        await AssertProblemAsync(secondRead, HttpStatusCode.TooManyRequests);
+        await AssertProblemAsync(secondWrite, HttpStatusCode.TooManyRequests);
+        Assert.True(secondRead.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        Assert.True(secondWrite.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        Assert.Contains("Retry-After", secondWrite.Headers.GetValues("Access-Control-Expose-Headers"));
+    }
+
+    [Fact]
+    public async Task ProductionRequiresHttpsAndOmitsSwagger()
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory();
+        using HttpClient client = CreateClient(factory);
+        using HttpResponseMessage response = await client.GetAsync("http://localhost/api/Account");
+        using HttpResponseMessage swagger = await client.GetAsync("/swagger/v1/swagger.json");
+
+        Assert.Equal(HttpStatusCode.TemporaryRedirect, response.StatusCode);
+        Assert.Equal("https://localhost/api/Account", response.Headers.Location?.AbsoluteUri);
+        Assert.Equal(HttpStatusCode.NotFound, swagger.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.10", true)]
+    [InlineData("192.0.2.11", false)]
+    public async Task ForwardedSchemeIsUsedOnlyFromAnExplicitlyTrustedProxy(string peer, bool trusted)
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+            builder.UseSetting("Security:TrustedProxies:0", "192.0.2.10"));
+
+        var response = await factory.Server.SendAsync(context =>
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+            context.Request.Scheme = "http";
+            context.Request.Host = new("localhost");
+            context.Request.Method = "GET";
+            context.Request.Path = "/api/Transaction/history/paged";
+            context.Request.Headers["X-Forwarded-For"] = "198.51.100.2";
+            context.Request.Headers["X-Forwarded-Proto"] = "https";
+        });
+
+        Assert.Equal(trusted ? 400 : 307, response.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InternalErrorsKeepSensitiveDetailsOutOfResponsesAndLogs()
+    {
+        using RecordingLoggerProvider logger = new();
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+        {
+            builder.ConfigureLogging(logging => logging.AddProvider(logger));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IAccountService>();
+                services.AddSingleton<IAccountService>(new FailingAccountService());
+            });
+        });
+        using HttpClient client = CreateClient(factory);
+        using HttpResponseMessage response = await client.GetAsync($"/api/Account?description={FinancialMarker}");
+
+        string traceId = await AssertProblemAsync(response, HttpStatusCode.InternalServerError);
+        Assert.DoesNotContain(FinancialMarker, await response.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(logger.Messages, message => message.Contains(FinancialMarker, StringComparison.Ordinal));
+        Assert.Contains(logger.Messages, message => message.Contains(traceId, StringComparison.Ordinal));
+    }
+
+    private static async Task<string> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal((int)status, problem.RootElement.GetProperty("status").GetInt32());
+        string? traceId = problem.RootElement.GetProperty("traceId").GetString();
+        Assert.False(string.IsNullOrEmpty(traceId));
+        return traceId!;
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory(Action<IWebHostBuilder>? configure = null) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=hem08_test");
+            builder.UseSetting("Security:AllowedOrigins:0", FrontendOrigin);
+            builder.UseSetting("Security:RequestLimits:MaxBodyBytes", "1024");
+            builder.UseSetting("Security:RequestLimits:ReadsPerWindow", "1");
+            builder.UseSetting("Security:RequestLimits:WritesPerWindow", "1");
+            configure?.Invoke(builder);
+        });
+
+    private static HttpClient CreateClient(WebApplicationFactory<Program> factory) =>
+        factory.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
+
+    private sealed class FailingAccountService : IAccountService
+    {
+        public Task<IReadOnlyList<AccountResponse>> GetAllAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException(FinancialMarker);
+
+        public Task<AccountResponse> CreateAsync(CreateAccountRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class RecordingLoggerProvider : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new RecordingLogger(Messages);
+
+        public void Dispose() { }
+    }
+
+    private sealed class RecordingLogger(ConcurrentQueue<string> messages) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            messages.Enqueue(formatter(state, exception));
+            if (exception is not null)
+            {
+                messages.Enqueue(exception.ToString());
+            }
+        }
+    }
+}

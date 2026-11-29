@@ -52,7 +52,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options
     .EnableSensitiveDataLogging(false));
 
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
-builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks", LogLevel.None);
 builder.Logging.AddFilter("Npgsql", LogLevel.None);
 
@@ -77,7 +77,8 @@ foreach (string origin in allowedOrigins)
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(allowedOrigins)
     .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version")));
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version")
+    .WithExposedHeaders("Retry-After")));
 
 // Monitoramento
 builder.Services.AddHealthChecks()
@@ -128,3 +129,6 @@ app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 app.MapHealthChecks("/health");
 
 await app.RunAsync();
+
+/// <summary>Entrada da API usada pelo host de testes HTTP.</summary>
+public partial class Program;

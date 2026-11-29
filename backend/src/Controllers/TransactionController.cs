@@ -12,6 +12,8 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia operações relacionadas às transações.
 /// </summary>
 [ApiController]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status403Forbidden)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class TransactionController(

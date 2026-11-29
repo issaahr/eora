@@ -73,6 +73,8 @@ Gere um hash de senha pelo terminal com `dotnet run --project backend/src -- --h
 
 A sessão dura até oito horas. Sair revoga a sessão atual. As sessões são mantidas em memória e terminam ao reiniciar a API. O fluxo atende uma instância da API por instalação.
 
+As rotas financeiras exigem uma sessão do titular. A API retorna `401` sem sessão válida e `403` para identidades autenticadas sem acesso. O espaço financeiro pertence ao titular configurado para a instalação. O servidor define esse escopo a partir da identidade autenticada e, para integrações futuras, das conexões internas que pertencem à instalação. O endpoint `/health` fica disponível para sondas e retorna apenas o estado de saúde.
+
 ## Limites da API
 
 As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.

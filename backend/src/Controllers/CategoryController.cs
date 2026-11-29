@@ -9,6 +9,8 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia o catálogo interno de categorias.
 /// </summary>
 [ApiController]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status403Forbidden)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class CategoryController(ICategoryService service) : ControllerBase

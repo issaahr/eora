@@ -7,6 +7,7 @@ using HouseholdExpenseManager.Api.Services;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 using HouseholdExpenseManager.Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 if (args is ["--hash-owner-password"])
@@ -53,7 +54,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         return Task.CompletedTask;
     };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    AuthorizationPolicy ownerAccess = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireClaim(ClaimTypes.NameIdentifier, OwnerCredentials.Subject)
+        .Build();
+    options.DefaultPolicy = ownerAccess;
+    options.FallbackPolicy = ownerAccess;
+});
 
 ApiRequestLimits requestLimits = ApiRequestLimits.ReadOptions(builder.Configuration);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = requestLimits.MaxBodyBytes);
@@ -169,11 +178,20 @@ app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBody
     ? ApiRequestLimits.RejectOversizedBodyAsync(context)
     : next(context));
 
+app.Use((context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
+    return next(context);
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 
 await app.RunAsync();
 

@@ -23,6 +23,9 @@ public class Transaction
     public Account? DestinationAccount { get; set; }
     public DateOnly? TransactionDate { get; set; }
     public TransactionOrigin? Origin { get; set; }
+    public int? CategoryId { get; set; }
+    public Category? Category { get; set; }
+    public bool CategoryManuallySet { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

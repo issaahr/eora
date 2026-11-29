@@ -137,3 +137,52 @@ A edição e a exclusão retornam 404 quando o ID não identifica uma receita ma
 O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em ordem decrescente. A resposta traz `items`, `page`, `pageSize`, `totalCount` e os totais de todo o conjunto filtrado. A página 1 é o padrão e o tamanho padrão é 20, com máximo de 100. Se a página solicitada ficar além da última disponível, a API retorna a última página válida.
 
 A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.
+
+### Filtrar o histórico por tipo e categoria
+
+No histórico paginado, `type` aceita `Expense`, `Income` ou `Transfer` (respectivamente `0`, `1` e `2`). Use `categoryId` para uma categoria específica ou `uncategorized=true` para **Sem categoria**. O filtro **Todas** omite os dois parâmetros de categoria. **Sem categoria** inclui lançamentos ainda sem classificação e lançamentos cuja categoria foi removida pela pessoa.
+
+- Com despesas de teste classificadas na categoria 1 e vinculadas à conta 1, consulte `GET /api/Transaction/history/paged?month=2026-10-01&accountId=1&type=Expense&categoryId=1&pageSize=1`. Use os identificadores da conta e da categoria criadas. Se houver duas despesas correspondentes, cada página mostra uma linha, `totalCount` vale 2 e `expenseDecimal` soma as duas.
+- Troque `categoryId=1` por `uncategorized=true` para consultar as despesas da mesma conta e mês sem categoria.
+
+Os filtros são combinados antes da contagem, dos totais e da paginação. Uma consulta válida sem correspondências retorna `200` com lista vazia e totais zerados. Tipos inválidos, IDs menores que 1 e a combinação de `categoryId` com `uncategorized=true` retornam `400`.
+
+### Catálogo de categorias
+
+O catálogo começa vazio. Use `POST /api/Category` pelo Swagger com um nome fictício.
+
+```json
+{"name":"  Alimentação de teste  "}
+```
+
+A resposta `201` traz o identificador interno e o nome sem os espaços nas pontas. Envie `{"name":"alimentação de teste"}` para conferir o conflito `409`. A comparação ignora maiúsculas e minúsculas, espaços nas pontas e formas Unicode canonicamente equivalentes. Nomes vazios, só com espaços ou com mais de 150 caracteres retornam `400`.
+
+Use `GET /api/Category` para conferir a lista ordenada pelo nome normalizado. A resposta é `200`, com uma lista vazia se ainda não houver categorias.
+
+### Classificar um lançamento
+
+Crie uma categoria e um lançamento de teste vinculado a uma conta. Use o ID do lançamento em `PUT /api/Transaction/{id}/category` e o ID retornado pelo catálogo no corpo da requisição.
+
+```json
+{"categoryId":1}
+```
+
+A resposta `200` traz `transactionId`, `categoryId`, `categoryName` e `categoryManuallySet`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
+
+Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do lançamento. O item traz a categoria efetiva e a indicação de decisão manual. Uma transação ainda sem decisão tem `categoryManuallySet: false`. Depois de limpar a categoria manualmente, `categoryId` e `categoryName` ficam nulos e `categoryManuallySet` fica verdadeiro. A operação vale para lançamentos de qualquer origem vinculados a uma conta.
+
+### Verificação relacional da classificação
+
+Use apenas um PostgreSQL descartável com as migrations aplicadas. Crie uma conta vazia com `POST /api/Account` e substitua o valor de `"AccountId"` pelo identificador retornado antes de executar a carga abaixo. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.
+
+```sql
+INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
+VALUES (1, 'Despesa de ingestão fictícia', 'Expense', 3.02, DATE '2026-10-01', NOW(), NULL),
+       (1, 'Receita de controle', 'Income', 99.00, DATE '2026-10-03', NOW(), 'Manual');
+
+INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
+SELECT 1, 'Despesa manual fictícia ' || n, 'Expense', 1.00, DATE '2026-10-03', NOW(), 'Manual'
+FROM generate_series(1, 20) AS fixture(n);
+```
+
+Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.

@@ -103,11 +103,24 @@ public interface ITransactionService
     Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Registra a escolha manual de categoria de um lançamento vinculado a uma conta.
+    /// </summary>
+    /// <param name="id">Identificador interno do lançamento.</param>
+    /// <param name="request">Identificador da categoria ou nulo para limpar o vínculo.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>A classificação efetiva do lançamento e a indicação de escolha manual.</returns>
+    /// <exception cref="NotFoundException">O lançamento ou a categoria informada não existe.</exception>
+    Task<TransactionCategoryResponse> SetCategoryAsync(
+        int id,
+        SetTransactionCategoryRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Consulta uma página do histórico mensal com totais do conjunto filtrado.
     /// </summary>
-    /// <param name="query">Mês, página, tamanho e conta opcional.</param>
+    /// <param name="query">Mês, paginação e filtros opcionais de conta, tipo e categoria.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
-    /// <returns>Página ordenada por data e identificador, com totais do mês.</returns>
+    /// <returns>Página ordenada por data e identificador, com os totais do conjunto filtrado.</returns>
     Task<MonthlyHistoryResponse> GetPagedHistoryAsync(
         HistoryQuery query,
         CancellationToken cancellationToken);

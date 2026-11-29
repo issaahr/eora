@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -39,10 +39,25 @@ function historyPage(items: AccountTransaction[] = []): MonthlyHistory {
   };
 }
 
+const noCategory = { categoryId: null, categoryName: null, categoryManuallySet: false };
+
+function setDesktop(desktop: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((media: string) => ({
+      matches: desktop,
+      media,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+}
+
 it('preserva os centavos ao mover uma despesa para outro mês e atualiza o histórico após excluir', async () => {
   const user = userEvent.setup();
   const largeAmount = '70368744177664.01';
   let expense: AccountTransaction | undefined = {
+    ...noCategory,
     id: 7,
     accountId: 1,
     accountName: 'Carteira',
@@ -56,6 +71,7 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
   };
 
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/category') return { data: [] };
     if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
 
     const query = config?.params as HistoryQuery | undefined;
@@ -119,7 +135,9 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
 
 it('seleciona a conta recém-criada e envia os centavos digitados como texto decimal', async () => {
   const user = userEvent.setup();
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/account' ? [] : historyPage() }));
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/transaction/history/paged' ? historyPage() : [],
+  }));
   vi.mocked(api.post).mockImplementation(async (url) => ({
     data: url === '/api/account' ? { id: 3, name: 'Carteira nova' } : undefined,
   }));
@@ -167,7 +185,10 @@ it('distingue carregamento, falha e histórico vazio, com tentativas independent
   });
   const fetchAccounts = vi.fn().mockReturnValueOnce(loadingAccounts);
   const fetchHistory = vi.fn().mockReturnValueOnce(loadingHistory).mockResolvedValue({ data: historyPage() });
-  vi.mocked(api.get).mockImplementation((url) => (url === '/api/account' ? fetchAccounts() : fetchHistory()));
+  vi.mocked(api.get).mockImplementation((url) => {
+    if (url === '/api/category') return Promise.resolve({ data: [] });
+    return url === '/api/account' ? fetchAccounts() : fetchHistory();
+  });
 
   render(<HistoryPage />);
   expect(screen.getByRole('progressbar', { name: 'Carregando contas' })).toBeInTheDocument();
@@ -195,14 +216,31 @@ it('repete a consulta de contas sem recarregar o histórico', async () => {
     .fn()
     .mockRejectedValueOnce(new Error('Falha de teste'))
     .mockResolvedValue({ data: [{ id: 1, name: 'Carteira' }] });
-  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage() });
-  vi.mocked(api.get).mockImplementation((url) => (url === '/api/account' ? fetchAccounts() : fetchHistory()));
+  const entry: AccountTransaction = {
+    ...noCategory,
+    id: 7,
+    accountId: 1,
+    accountName: 'Carteira',
+    description: 'Despesa fictícia',
+    amount: 10,
+    amountDecimal: '10.00',
+    transactionDate: '2026-10-01',
+    type: TransactionType.Expense,
+    isManualExpense: true,
+    isManualIncome: false,
+  };
+  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage([entry]) });
+  vi.mocked(api.get).mockImplementation((url) => {
+    if (url === '/api/category') return Promise.resolve({ data: [] });
+    return url === '/api/account' ? fetchAccounts() : fetchHistory();
+  });
 
   render(<HistoryPage />);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Não foi possível carregar as contas.');
   expect(screen.getByRole('button', { name: 'Nova conta' })).toBeDisabled();
-  expect(await screen.findByRole('status')).toHaveTextContent('Nenhum lançamento neste mês.');
+  expect(await screen.findByRole('button', { name: 'Editar Despesa fictícia' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Excluir Despesa fictícia' })).toBeEnabled();
 
   await user.click(within(alert).getByRole('button', { name: 'Tentar novamente' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Nova conta' })).toBeEnabled());
@@ -211,22 +249,56 @@ it('repete a consulta de contas sem recarregar o histórico', async () => {
   expect(fetchHistory).toHaveBeenCalledTimes(1);
 });
 
+it('preserva a navegação por teclado ao repetir a consulta de categorias', async () => {
+  const user = userEvent.setup();
+  let finishCategories!: (value: { data: { id: number; name: string }[] }) => void;
+  const loadingCategories = new Promise<{ data: { id: number; name: string }[] }>((resolve) => {
+    finishCategories = resolve;
+  });
+  const fetchCategories = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Falha inicial'))
+    .mockRejectedValueOnce(new Error('Falha na primeira tentativa'))
+    .mockReturnValueOnce(loadingCategories);
+  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage() });
+  vi.mocked(api.get).mockImplementation((url) => {
+    if (url === '/api/category') return fetchCategories();
+    if (url === '/api/account') return Promise.resolve({ data: [] });
+    return fetchHistory();
+  });
+
+  render(<HistoryPage />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Não foi possível carregar as categorias.');
+  const create = screen.getByRole('button', { name: 'Nova categoria' });
+  expect(create).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Filtrar por tipo' })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(await screen.findByRole('status')).toHaveTextContent('Nenhum lançamento neste mês.');
+
+  const retry = within(alert).getByRole('button', { name: 'Tentar novamente' });
+  act(() => retry.focus());
+  await user.keyboard('{Enter}');
+  const retryAfterFailure = await screen.findByRole('button', { name: 'Tentar novamente' });
+  expect(retryAfterFailure).toHaveFocus();
+
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('progressbar', { name: 'Carregando categorias' })).toBeInTheDocument();
+  expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
+  finishCategories({ data: [{ id: 1, name: 'Compras' }] });
+  await waitFor(() => expect(create).toHaveFocus());
+  expect(screen.getByRole('combobox', { name: 'Filtrar por categoria' })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(fetchHistory).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   { viewport: 'desktop', desktop: true, itemRole: 'row' },
   { viewport: 'mobile', desktop: false, itemRole: 'listitem' },
 ])('preserva filtro, paginação e totais mensais em $viewport', async ({ desktop, itemRole }) => {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn().mockImplementation((media: string) => ({
-      matches: desktop,
-      media,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  );
+  setDesktop(desktop);
   const user = userEvent.setup();
   let failedPageTwo = false;
   const transfer: AccountTransaction = {
+    ...noCategory,
     id: 18,
     accountId: 1,
     accountName: 'Carteira',
@@ -242,6 +314,7 @@ it.each([
     isManualTransfer: true,
   };
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/category') return { data: [] };
     if (url === '/api/account')
       return {
         data: [
@@ -305,15 +378,18 @@ it.each([
 
 it('valida contas diferentes e cadastra uma transferência com centavos exatos', async () => {
   const user = userEvent.setup();
-  vi.mocked(api.get).mockImplementation(async (url) => ({
-    data:
-      url === '/api/account'
-        ? [
-            { id: 1, name: 'Carteira' },
-            { id: 2, name: 'Reserva' },
-          ]
-        : historyPage(),
-  }));
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/category') return { data: [] };
+    return {
+      data:
+        url === '/api/account'
+          ? [
+              { id: 1, name: 'Carteira' },
+              { id: 2, name: 'Reserva' },
+            ]
+          : historyPage(),
+    };
+  });
   vi.mocked(api.post).mockClear().mockResolvedValue({ data: undefined });
   render(<HistoryPage />);
 
@@ -353,6 +429,7 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   const recordIncome = (payload: ManualTransactionRequest) => {
     const { amount, ...fields } = payload;
     income = {
+      ...noCategory,
       ...fields,
       id: 9,
       accountName: 'Carteira',
@@ -365,6 +442,7 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
     return { data: income };
   };
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/category') return { data: [] };
     if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
     const query = config?.params as HistoryQuery | undefined;
     const item = income && query?.month === income.transactionDate.slice(0, 7) + '-01' ? income : undefined;
@@ -446,3 +524,124 @@ it('abre no Livro-caixa e atualiza os totais ao criar, editar e excluir uma rece
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*0,00/);
 }, 20000);
+
+it.each([
+  { viewport: 'desktop', desktop: true, entriesRole: 'table' },
+  { viewport: 'mobile', desktop: false, entriesRole: 'list' },
+])(
+  'cria, atribui, troca e limpa categorias com filtros ativos em $viewport',
+  async ({ desktop, entriesRole }) => {
+    setDesktop(desktop);
+    const user = userEvent.setup();
+    let entry: AccountTransaction = {
+      ...noCategory,
+      id: 27,
+      accountId: 1,
+      accountName: 'Carteira',
+      description: 'Mercado importado',
+      transactionDate: '2024-05-03',
+      amount: 38.09,
+      amountDecimal: '38.09',
+      type: TransactionType.Expense,
+      isManualIncome: false,
+      isManualExpense: false,
+    };
+    const initialCategory = { id: 2, name: 'Compras' };
+    const newCategory = { id: 3, name: 'Mercado' };
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url === '/api/category') return { data: [initialCategory, { id: 4, name: 'Sem categoria' }] };
+      if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
+      const query = config?.params as Pick<HistoryQuery, 'month' | 'accountId'> & {
+        type?: TransactionType;
+        categoryId?: number;
+        uncategorized?: boolean;
+      };
+      const matchesCategory = query.uncategorized
+        ? entry.categoryId === null
+        : query.categoryId === undefined || entry.categoryId === query.categoryId;
+      const matches =
+        query.month === '2024-05-01' &&
+        (query.type === undefined || query.type === entry.type) &&
+        (query.accountId === null || query.accountId === entry.accountId) &&
+        matchesCategory;
+      return {
+        data: {
+          ...historyPage(matches ? [entry] : []),
+          expenseDecimal: matches ? '38.09' : '0.00',
+        },
+      };
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: newCategory });
+    vi.mocked(api.put).mockImplementation(async (_url, payload) => {
+      const { categoryId } = payload as { categoryId: number | null };
+      entry = {
+        ...entry,
+        categoryId,
+        categoryName: [initialCategory, newCategory].find((category) => category.id === categoryId)?.name ?? null,
+        categoryManuallySet: true,
+      };
+      return { data: undefined };
+    });
+
+    render(<HistoryPage />);
+    const create = screen.getByRole('button', { name: 'Nova categoria' });
+    await waitFor(() => expect(create).toBeEnabled());
+    await user.click(create);
+    const createForm = within(screen.getByRole('form', { name: 'Nova categoria' }));
+    await user.type(createForm.getByLabelText('Nome da categoria'), ' Mercado ');
+    await user.click(createForm.getByRole('button', { name: 'Criar categoria' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/category', { name: 'Mercado' }));
+    await waitFor(() => expect(create).toHaveFocus());
+
+    async function select(label: string, option: string) {
+      await user.click(screen.getByRole('combobox', { name: label }));
+      await user.click(await screen.findByRole('option', { name: option }));
+    }
+
+    async function classify(from: string, to: string) {
+      const entries = await screen.findByRole(entriesRole, { name: 'Lançamentos do mês' });
+      const button = within(entries).getByRole('button', { name: from + ' · Classificar Mercado importado' });
+      if (desktop) {
+        act(() => button.focus());
+        await user.keyboard('{Enter}');
+      } else {
+        await user.pointer({ keys: '[TouchA]', target: button });
+      }
+      expect(screen.getByRole('combobox', { name: 'Categoria' })).toHaveTextContent(from);
+      await select('Categoria', to);
+      await user.click(screen.getByRole('button', { name: 'Salvar categoria' }));
+    }
+
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-05' } });
+    await select('Filtrar por conta', 'Carteira');
+    await select('Filtrar por tipo', 'Despesa');
+    await select('Filtrar por categoria', 'Sem categoria');
+    await classify('Sem categoria', 'Categoria · Mercado');
+    expect(api.put).toHaveBeenCalledWith('/api/transaction/27/category', { categoryId: 3 });
+    await screen.findByText('Nenhum lançamento com estes filtros.');
+    expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
+    expect(screen.getByRole('heading', { name: 'Histórico do mês' })).toHaveFocus();
+
+    await select('Filtrar por categoria', 'Categoria · Mercado');
+    await classify('Categoria · Mercado', 'Categoria · Compras');
+    expect(api.put).toHaveBeenCalledWith('/api/transaction/27/category', { categoryId: 2 });
+    await screen.findByText('Nenhum lançamento com estes filtros.');
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/api/transaction/history/paged',
+      expect.objectContaining({ params: { month: '2024-05-01', accountId: 1, type: 0, categoryId: 3, page: 1 } }),
+    );
+
+    await select('Filtrar por categoria', 'Categoria · Compras');
+    await classify('Categoria · Compras', 'Sem categoria');
+    expect(api.put).toHaveBeenLastCalledWith('/api/transaction/27/category', { categoryId: null });
+    await screen.findByText('Nenhum lançamento com estes filtros.');
+    await select('Filtrar por categoria', 'Sem categoria');
+    await screen.findByRole('button', { name: 'Sem categoria · Classificar Mercado importado' });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/api/transaction/history/paged',
+      expect.objectContaining({ params: { month: '2024-05-01', accountId: 1, type: 0, uncategorized: true, page: 1 } }),
+    );
+    expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*38,09/);
+  },
+  20000,
+);

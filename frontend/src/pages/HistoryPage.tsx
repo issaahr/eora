@@ -1,24 +1,15 @@
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  MenuItem,
-  Pagination,
-  Paper,
-  Stack,
-  TextField,
-  Typography,
-  useMediaQuery,
-} from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Pagination, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { CreateCategoryDialog } from '../components/history/CreateCategoryDialog';
 import { HistoryEntries } from '../components/history/HistoryEntries';
+import { HistoryFilters } from '../components/history/HistoryFilters';
 import { HistoryTotals } from '../components/history/HistoryTotals';
 import { ManualAccountDialog } from '../components/history/ManualAccountDialog';
 import { ManualTransactionDialog } from '../components/history/ManualTransactionDialog';
+import { TransactionCategoryDialog } from '../components/history/TransactionCategoryDialog';
 import { useHistory } from '../hooks/useHistory';
 import { eoraTokens } from '../theme/eoraTokens';
 import type {
@@ -32,8 +23,15 @@ import { manualKindByType, manualTransactionLabels } from '../types/history';
 type LedgerDialog =
   | { type: 'create-entry' }
   | { type: 'create-account' }
+  | { type: 'create-category' }
+  | { type: 'classify-entry'; entry: AccountTransaction }
   | { type: 'edit-entry'; entry: AccountTransaction }
   | { type: 'delete-entry'; entry: AccountTransaction };
+
+function isKeyboardActivation(event: Event) {
+  // O navegador usa detalhe zero para um clique disparado por teclado.
+  return event instanceof MouseEvent && event.detail === 0;
+}
 
 export function HistoryPage() {
   const theme = useTheme();
@@ -51,7 +49,11 @@ export function HistoryPage() {
   const pagination = useRef<HTMLElement>(null);
   const retryHistoryButton = useRef<HTMLButtonElement>(null);
   const focusHistoryAfterRequest = useRef(false);
+  const createCategoryButton = useRef<HTMLButtonElement>(null);
+  const retryCategoriesButton = useRef<HTMLButtonElement>(null);
+  const focusCategoriesAfterRetry = useRef(false);
   const accountsReady = history.accountsStatus === 'ready';
+  const categoriesReady = history.categoriesStatus === 'ready';
   const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
   const pendingDelete = dialog?.type === 'delete-entry' ? dialog.entry : null;
   const entryToDelete = pendingDelete ? manualTransactionLabels[manualKindByType[pendingDelete.type]] : '';
@@ -80,10 +82,15 @@ export function HistoryPage() {
     target?.focus();
   }, [history.historyStatus]);
 
-  function rememberKeyboardActivation(event: Event) {
-    // O navegador usa detalhe zero para um clique disparado por teclado.
-    focusHistoryAfterRequest.current = event instanceof MouseEvent && event.detail === 0;
-  }
+  useEffect(() => {
+    if (!focusCategoriesAfterRetry.current || history.categoriesStatus === 'loading') return;
+
+    focusCategoriesAfterRetry.current = false;
+    if (document.activeElement !== document.body) return;
+
+    const target = history.categoriesStatus === 'error' ? retryCategoriesButton.current : createCategoryButton.current;
+    target?.focus();
+  }, [history.categoriesStatus]);
 
   function closeDialog() {
     setDialog(null);
@@ -138,7 +145,7 @@ export function HistoryPage() {
         <Typography variant="h4" component="h1">
           Livro-caixa
         </Typography>
-        <Box>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
           <Button
             variant="outlined"
             aria-haspopup="dialog"
@@ -147,13 +154,41 @@ export function HistoryPage() {
           >
             Nova conta
           </Button>
-        </Box>
+          <Button
+            ref={createCategoryButton}
+            variant="outlined"
+            aria-haspopup="dialog"
+            disabled={!categoriesReady}
+            onClick={() => setDialog({ type: 'create-category' })}
+          >
+            Nova categoria
+          </Button>
+        </Stack>
       </Stack>
 
       {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
       {history.accountsStatus === 'error' && (
         <Alert severity="error" action={<Button onClick={history.retryAccounts}>Tentar novamente</Button>}>
           Não foi possível carregar as contas.
+        </Alert>
+      )}
+      {history.categoriesStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando categorias" />}
+      {history.categoriesStatus === 'error' && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              ref={retryCategoriesButton}
+              onClick={(event) => {
+                focusCategoriesAfterRetry.current = isKeyboardActivation(event.nativeEvent);
+                history.retryCategories();
+              }}
+            >
+              Tentar novamente
+            </Button>
+          }
+        >
+          Não foi possível carregar as categorias.
         </Alert>
       )}
 
@@ -177,39 +212,17 @@ export function HistoryPage() {
             gridTemplateRows: { md: 'auto auto 1fr' },
           }}
         >
-          <Paper
-            component={Stack}
-            variant="outlined"
-            direction={{ xs: 'column', sm: 'row', md: 'column' }}
-            spacing={3}
-            sx={{ gridArea: 'filters', p: 3, borderColor: 'text.primary' }}
-          >
-            <TextField
-              label="Mês"
-              type="month"
-              slotProps={{ inputLabel: { shrink: true } }}
-              value={history.query.month}
-              onChange={(event) => {
-                if (/^\d{4}-\d{2}$/.test(event.target.value)) history.setMonth(event.target.value);
-              }}
-              fullWidth
-            />
-            <TextField
-              select
-              label="Filtrar por conta"
-              value={history.query.accountId ?? ''}
-              disabled={!accountsReady}
-              onChange={(event) => history.setAccount(event.target.value ? Number(event.target.value) : null)}
-              fullWidth
-            >
-              <MenuItem value="">Todas as contas</MenuItem>
-              {history.accounts.map((account) => (
-                <MenuItem key={account.id} value={account.id}>
-                  {account.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Paper>
+          <HistoryFilters
+            query={history.query}
+            accounts={history.accounts}
+            categories={history.categories}
+            accountsReady={accountsReady}
+            categoriesReady={categoriesReady}
+            onMonthChange={history.setMonth}
+            onAccountChange={history.setAccount}
+            onTypeChange={history.setType}
+            onCategoryChange={history.setCategoryFilter}
+          />
           <Box sx={{ gridArea: 'entries', minWidth: 0 }} aria-busy={history.historyStatus === 'loading'}>
             {history.historyStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando histórico" />}
             {history.historyStatus === 'error' && (
@@ -219,7 +232,7 @@ export function HistoryPage() {
                   <Button
                     ref={retryHistoryButton}
                     onClick={(event) => {
-                      rememberKeyboardActivation(event.nativeEvent);
+                      focusHistoryAfterRequest.current = isKeyboardActivation(event.nativeEvent);
                       history.retryHistory();
                     }}
                   >
@@ -234,7 +247,10 @@ export function HistoryPage() {
               <HistoryEntries
                 desktop={desktop}
                 transactions={result.items}
-                actionsDisabled={!accountsReady}
+                hasClassificationFilters={history.query.type !== null || history.query.category !== null}
+                editDisabled={!accountsReady}
+                categoryActionsDisabled={!categoriesReady}
+                onClassify={(entry) => setDialog({ type: 'classify-entry', entry })}
                 onEdit={(entry) => setDialog({ type: 'edit-entry', entry })}
                 onDelete={(transaction) => {
                   setDeleteError(false);
@@ -271,7 +287,7 @@ export function HistoryPage() {
                 count={pageCount}
                 siblingCount={desktop ? 1 : 0}
                 onChange={(event, page) => {
-                  rememberKeyboardActivation(event.nativeEvent);
+                  focusHistoryAfterRequest.current = isKeyboardActivation(event.nativeEvent);
                   history.setPage(page);
                 }}
                 getItemAriaLabel={(type, page) => {
@@ -296,6 +312,26 @@ export function HistoryPage() {
         </Stack>
       </Stack>
       {dialog?.type === 'create-account' && <ManualAccountDialog onCreate={createAccount} onClose={closeDialog} />}
+      {dialog?.type === 'create-category' && (
+        <CreateCategoryDialog
+          onClose={closeDialog}
+          onCreate={async (name) => {
+            await history.createCategory(name);
+            closeDialog();
+          }}
+        />
+      )}
+      {dialog?.type === 'classify-entry' && (
+        <TransactionCategoryDialog
+          transaction={dialog.entry}
+          categories={history.categories}
+          onClose={closeDialog}
+          onSave={async (categoryId) => {
+            await history.setTransactionCategory(dialog.entry.id, categoryId);
+            closeAfterHistoryChange();
+          }}
+        />
+      )}
       {(dialog?.type === 'create-entry' || dialog?.type === 'edit-entry') && (
         <ManualTransactionDialog
           accounts={history.accounts}

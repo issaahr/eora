@@ -5,6 +5,19 @@ export interface Account {
   name: string;
 }
 
+export interface Category {
+  id: number;
+  name: string;
+}
+
+export type CategoryFilter = number | 'uncategorized' | null;
+
+export const uncategorizedLabel = 'Sem categoria';
+
+export function categoryLabel(name: string) {
+  return 'Categoria · ' + name;
+}
+
 export type ManualTransactionKind = 'expense' | 'income' | 'transfer';
 
 export const manualKindByType: Record<TransactionType, ManualTransactionKind> = {
@@ -34,6 +47,8 @@ export interface HistoryQuery {
   month: string;
   page: number;
   accountId: number | null;
+  type: TransactionType | null;
+  category: CategoryFilter;
 }
 
 export interface MonthlyHistory {
@@ -57,6 +72,9 @@ export interface AccountTransaction {
   transactionDate: string;
   isManualExpense: boolean;
   isManualIncome: boolean;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryManuallySet: boolean;
   destinationAccountId?: number | null;
   destinationAccountName?: string | null;
   isManualTransfer?: boolean;

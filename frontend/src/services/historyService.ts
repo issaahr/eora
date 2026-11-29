@@ -1,5 +1,6 @@
 import type {
   Account,
+  Category,
   HistoryQuery,
   ManualTransactionKind,
   ManualTransactionRequest,
@@ -18,9 +19,31 @@ export const historyService = {
     return data;
   },
 
+  async getCategories(signal: AbortSignal): Promise<Category[]> {
+    const { data } = await api.get<Category[]>('/api/category', { signal });
+    return data;
+  },
+
+  async createCategory(name: string): Promise<Category> {
+    const { data } = await api.post<Category>('/api/category', { name });
+    return data;
+  },
+
+  async setCategory(transactionId: number, categoryId: number | null): Promise<void> {
+    await api.put(`/api/transaction/${transactionId}/category`, { categoryId });
+  },
+
   async getHistory(query: HistoryQuery, signal: AbortSignal): Promise<MonthlyHistory> {
     const { data } = await api.get<MonthlyHistory>('/api/transaction/history/paged', {
-      params: { ...query, month: `${query.month}-01` },
+      params: {
+        month: `${query.month}-01`,
+        page: query.page,
+        accountId: query.accountId,
+        ...(query.type !== null && { type: query.type }),
+        ...(query.category === 'uncategorized'
+          ? { uncategorized: true }
+          : query.category !== null && { categoryId: query.category }),
+      },
       signal,
     });
     return data;

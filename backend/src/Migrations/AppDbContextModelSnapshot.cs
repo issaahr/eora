@@ -40,6 +40,32 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Categories_NormalizedName");
+
+                    b.ToTable("Categories");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>
                 {
                     b.Property<int>("Id")
@@ -79,6 +105,12 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("CategoryManuallySet")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -109,6 +141,8 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("CategoryId");
+
                     b.HasIndex("DestinationAccountId");
 
                     b.HasIndex("PersonId");
@@ -130,6 +164,11 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "DestinationAccount")
                         .WithMany()
                         .HasForeignKey("DestinationAccountId")
@@ -141,6 +180,8 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Account");
+
+                    b.Navigation("Category");
 
                     b.Navigation("DestinationAccount");
 

@@ -50,11 +50,22 @@ A identidade usa EB Garamond no texto, Pirata One nos títulos e na marca e Cour
 
 A navegação aparece na barra superior a partir de 720 px e fica fixa na parte inferior em telas menores. O layout usa os mesmos links nos dois tamanhos, indica a página ativa com `aria-current` e reserva espaço para a barra e a área segura do dispositivo. Acrescente os links em [AppLayout.tsx](src/layout/AppLayout.tsx) à medida que os fluxos ficarem disponíveis.
 
-O Livro-caixa mostra uma tabela a partir de 720 px e uma lista abaixo desse ponto. As duas apresentações usam a mesma consulta por mês, conta e página. O quadro de totais representa o mês e a conta selecionados em todas as páginas. A movimentação líquida por conta considera as transferências que entram ou saem da conta.
+O Livro-caixa mostra uma tabela a partir de 720 px e uma lista abaixo desse ponto. As duas apresentações usam os mesmos filtros de mês, conta, tipo e categoria. **Sem categoria** mostra apenas lançamentos sem classificação. Alterar um filtro volta à primeira página. Os totais incluem todas as páginas do resultado filtrado. A movimentação líquida por conta considera as transferências que entram ou saem da conta.
+
+Use **Nova categoria** para ampliar o catálogo. Na tabela ou lista, selecione a categoria do lançamento para atribuir outra. Escolha **Sem categoria** e salve para limpar a classificação, registrando a decisão manual. O Livro-caixa atualiza os resultados e os totais com os filtros ativos. As categorias usam nome e hachura conforme os tokens do tema.
 
 Os formulários do Livro-caixa usam [FormDialog](src/components/common/FormDialog.tsx) para compartilhar título, conteúdo rolável e ações. O tema MUI define a moldura, o espaçamento e o botão destrutivo. Em caso de erro ao salvar, o diálogo mantém os campos preenchidos para uma nova tentativa.
 
 Ao paginar por teclado, o foco segue para a página carregada. Se a consulta falhar, o foco vai para **Tentar novamente**, que repete a consulta com os mesmos filtros. Ao conferir em desktop e celular, selecione um mês sem lançamentos para verificar a mensagem de vazio e os totais zerados.
+
+### Verificação da classificação
+
+Use uma instância local com PostgreSQL e dados fictícios. Para incluir um registro que simula a origem importada antes de os importadores estarem disponíveis, siga o [exemplo do backend](../backend/README.md#verificação-relacional-da-classificação).
+
+1. No desktop e no celular, crie duas categorias. Tente cadastrar novamente um dos nomes e confira a mensagem de duplicidade no diálogo.
+2. Combine o mês e a conta de teste com **Despesa** e **Sem categoria**. Acesse a segunda página e confirme que os totais são iguais aos da primeira. No desktop, ative a paginação com Enter e confira se o foco segue para a página atual.
+3. Use a categoria exibida na linha para classificar um lançamento manual e o registro que simula a importação. Confira se cada lançamento sai de **Sem categoria**, aparece na categoria escolhida e altera os totais dos filtros correspondentes. Troque a categoria e depois salve como **Sem categoria** para limpar.
+4. Simule uma falha de rede na consulta ao histórico e use **Tentar novamente** após restaurar a conexão. Confira se o histórico mantém filtro e página. Se apenas o catálogo falhar, o histórico continua disponível. Ao repetir a consulta do catálogo por teclado, o foco segue para **Nova categoria** quando ela volta a ficar disponível.
 
 ## Executando sem Docker
 

@@ -44,6 +44,11 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .HasConversion<string>()
             .HasMaxLength(32);
 
+        builder.HasOne(t => t.Category)
+            .WithMany()
+            .HasForeignKey(t => t.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(t => new { t.TransactionDate, t.Id });
 
         // Os registros do desafio ficam separados do histórico por conta.

@@ -15,7 +15,10 @@ public sealed record AccountTransactionResponse(
     int? DestinationAccountId = null,
     string? DestinationAccountName = null,
     bool IsManualTransfer = false,
-    bool IsManualIncome = false
+    bool IsManualIncome = false,
+    int? CategoryId = null,
+    string? CategoryName = null,
+    bool CategoryManuallySet = false
 )
 {
     /// <summary>

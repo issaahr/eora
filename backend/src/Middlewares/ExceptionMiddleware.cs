@@ -32,6 +32,15 @@ public sealed class ExceptionMiddleware(
                 exception.Message
             );
         }
+        catch (ConflictException exception)
+        {
+            await HandleExceptionAsync(
+                context,
+                HttpStatusCode.Conflict,
+                "Conflito com um recurso existente.",
+                exception.Message
+            );
+        }
         catch (BusinessException exception)
         {
             await HandleExceptionAsync(

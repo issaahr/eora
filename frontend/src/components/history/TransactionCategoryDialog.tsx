@@ -5,7 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 
 import { transactionCategorySchema } from '../../schemas/categorySchema';
 import type { AccountTransaction, Category } from '../../types/history';
-import { uncategorizedLabel } from '../../types/history';
+import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { FormDialog } from '../common/FormDialog';
 
 interface TransactionCategoryDialogProps {
@@ -68,7 +68,7 @@ export function TransactionCategoryDialog({
                 value={String(category.id)}
                 sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
               >
-                {category.name}
+                {categoryLabel(category.name)}
               </MenuItem>
             ))}
           </TextField>

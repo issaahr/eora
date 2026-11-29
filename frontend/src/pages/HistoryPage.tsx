@@ -248,7 +248,7 @@ export function HistoryPage() {
                 desktop={desktop}
                 transactions={result.items}
                 hasClassificationFilters={history.query.type !== null || history.query.category !== null}
-                actionsDisabled={!accountsReady}
+                editDisabled={!accountsReady}
                 categoryActionsDisabled={!categoriesReady}
                 onClassify={(entry) => setDialog({ type: 'classify-entry', entry })}
                 onEdit={(entry) => setDialog({ type: 'edit-entry', entry })}

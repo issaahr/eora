@@ -14,7 +14,7 @@ import {
 
 import { eoraTokens } from '../../theme/eoraTokens';
 import type { AccountTransaction } from '../../types/history';
-import { uncategorizedLabel } from '../../types/history';
+import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
 import { formatDecimalCurrency } from '../../utils/currency';
 
@@ -22,14 +22,14 @@ interface HistoryEntriesProps {
   desktop: boolean;
   transactions: AccountTransaction[];
   hasClassificationFilters: boolean;
-  actionsDisabled: boolean;
+  editDisabled: boolean;
   categoryActionsDisabled: boolean;
   onClassify(transaction: AccountTransaction): void;
   onEdit(transaction: AccountTransaction): void;
   onDelete(transaction: AccountTransaction): void;
 }
 
-type EntryActionsProps = Pick<HistoryEntriesProps, 'actionsDisabled' | 'onEdit' | 'onDelete'> & {
+type EntryActionsProps = Pick<HistoryEntriesProps, 'editDisabled' | 'onEdit' | 'onDelete'> & {
   transaction: AccountTransaction;
 };
 
@@ -38,7 +38,7 @@ type EntryCategoryProps = Pick<HistoryEntriesProps, 'categoryActionsDisabled' | 
 };
 
 function EntryCategory({ transaction, categoryActionsDisabled, onClassify }: EntryCategoryProps) {
-  const label = transaction.categoryName ?? uncategorizedLabel;
+  const label = transaction.categoryName === null ? uncategorizedLabel : categoryLabel(transaction.categoryName);
   const { categoryHatches, categorySwatchSize } = eoraTokens.ledger;
 
   return (
@@ -79,7 +79,7 @@ function EntryCategory({ transaction, categoryActionsDisabled, onClassify }: Ent
   );
 }
 
-function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryActionsProps) {
+function EntryActions({ transaction, editDisabled, onEdit, onDelete }: EntryActionsProps) {
   if (!transaction.isManualExpense && !transaction.isManualIncome && !transaction.isManualTransfer) return null;
 
   return (
@@ -88,7 +88,7 @@ function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryA
         size="small"
         aria-label={'Editar ' + transaction.description}
         aria-haspopup="dialog"
-        disabled={actionsDisabled}
+        disabled={editDisabled}
         onClick={() => onEdit(transaction)}
       >
         Editar
@@ -98,7 +98,6 @@ function EntryActions({ transaction, actionsDisabled, onEdit, onDelete }: EntryA
         color="error"
         aria-label={'Excluir ' + transaction.description}
         aria-haspopup="dialog"
-        disabled={actionsDisabled}
         onClick={() => onDelete(transaction)}
       >
         Excluir

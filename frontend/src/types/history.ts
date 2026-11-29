@@ -14,6 +14,10 @@ export type CategoryFilter = number | 'uncategorized' | null;
 
 export const uncategorizedLabel = 'Sem categoria';
 
+export function categoryLabel(name: string) {
+  return 'Categoria · ' + name;
+}
+
 export type ManualTransactionKind = 'expense' | 'income' | 'transfer';
 
 export const manualKindByType: Record<TransactionType, ManualTransactionKind> = {

@@ -216,7 +216,20 @@ it('repete a consulta de contas sem recarregar o histórico', async () => {
     .fn()
     .mockRejectedValueOnce(new Error('Falha de teste'))
     .mockResolvedValue({ data: [{ id: 1, name: 'Carteira' }] });
-  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage() });
+  const entry: AccountTransaction = {
+    ...noCategory,
+    id: 7,
+    accountId: 1,
+    accountName: 'Carteira',
+    description: 'Despesa fictícia',
+    amount: 10,
+    amountDecimal: '10.00',
+    transactionDate: '2026-10-01',
+    type: TransactionType.Expense,
+    isManualExpense: true,
+    isManualIncome: false,
+  };
+  const fetchHistory = vi.fn().mockResolvedValue({ data: historyPage([entry]) });
   vi.mocked(api.get).mockImplementation((url) => {
     if (url === '/api/category') return Promise.resolve({ data: [] });
     return url === '/api/account' ? fetchAccounts() : fetchHistory();
@@ -226,7 +239,8 @@ it('repete a consulta de contas sem recarregar o histórico', async () => {
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Não foi possível carregar as contas.');
   expect(screen.getByRole('button', { name: 'Nova conta' })).toBeDisabled();
-  expect(await screen.findByRole('status')).toHaveTextContent('Nenhum lançamento neste mês.');
+  expect(await screen.findByRole('button', { name: 'Editar Despesa fictícia' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Excluir Despesa fictícia' })).toBeEnabled();
 
   await user.click(within(alert).getByRole('button', { name: 'Tentar novamente' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Nova conta' })).toBeEnabled());
@@ -535,7 +549,7 @@ it.each([
     const initialCategory = { id: 2, name: 'Compras' };
     const newCategory = { id: 3, name: 'Mercado' };
     vi.mocked(api.get).mockImplementation(async (url, config) => {
-      if (url === '/api/category') return { data: [initialCategory] };
+      if (url === '/api/category') return { data: [initialCategory, { id: 4, name: 'Sem categoria' }] };
       if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
       const query = config?.params as Pick<HistoryQuery, 'month' | 'accountId'> & {
         type?: TransactionType;
@@ -602,14 +616,14 @@ it.each([
     await select('Filtrar por conta', 'Carteira');
     await select('Filtrar por tipo', 'Despesa');
     await select('Filtrar por categoria', 'Sem categoria');
-    await classify('Sem categoria', 'Mercado');
+    await classify('Sem categoria', 'Categoria · Mercado');
     expect(api.put).toHaveBeenCalledWith('/api/transaction/27/category', { categoryId: 3 });
     await screen.findByText('Nenhum lançamento com estes filtros.');
     expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
     expect(screen.getByRole('heading', { name: 'Histórico do mês' })).toHaveFocus();
 
-    await select('Filtrar por categoria', 'Mercado');
-    await classify('Mercado', 'Compras');
+    await select('Filtrar por categoria', 'Categoria · Mercado');
+    await classify('Categoria · Mercado', 'Categoria · Compras');
     expect(api.put).toHaveBeenCalledWith('/api/transaction/27/category', { categoryId: 2 });
     await screen.findByText('Nenhum lançamento com estes filtros.');
     expect(api.get).toHaveBeenLastCalledWith(
@@ -617,8 +631,8 @@ it.each([
       expect.objectContaining({ params: { month: '2024-05-01', accountId: 1, type: 0, categoryId: 3, page: 1 } }),
     );
 
-    await select('Filtrar por categoria', 'Compras');
-    await classify('Compras', 'Sem categoria');
+    await select('Filtrar por categoria', 'Categoria · Compras');
+    await classify('Categoria · Compras', 'Sem categoria');
     expect(api.put).toHaveBeenLastCalledWith('/api/transaction/27/category', { categoryId: null });
     await screen.findByText('Nenhum lançamento com estes filtros.');
     await select('Filtrar por categoria', 'Sem categoria');

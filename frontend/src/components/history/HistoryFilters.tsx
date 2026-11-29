@@ -1,7 +1,7 @@
 import { MenuItem, Paper, TextField } from '@mui/material';
 
 import type { Account, Category, CategoryFilter, HistoryQuery } from '../../types/history';
-import { uncategorizedLabel } from '../../types/history';
+import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
 
 interface HistoryFiltersProps {
@@ -97,7 +97,7 @@ export function HistoryFilters({
         <MenuItem value="uncategorized">{uncategorizedLabel}</MenuItem>
         {categories.map((category) => (
           <MenuItem key={category.id} value={category.id} sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-            {category.name}
+            {categoryLabel(category.name)}
           </MenuItem>
         ))}
       </TextField>

@@ -47,19 +47,22 @@ builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 
-// CORS liberado para o frontend durante desenvolvimento.
-// Como a aplicação não possui autenticação, uma política restritiva não é necessária neste momento.
-// Em um ambiente fora de desenvolvimento, restringir para domínios conhecidos.
-builder.Services.AddCors(options =>
+string[] allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
+foreach (string origin in allowedOrigins)
 {
-    options.AddPolicy("Frontend", policy =>
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
+        || (uri.Scheme != "https" && !(builder.Environment.IsDevelopment() && uri.Scheme == "http"))
+        || uri.UserInfo.Length != 0
+        || !string.Equals(origin, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
     {
-        policy
-            .AllowAnyOrigin()
-            .AllowAnyHeader()
-            .AllowAnyMethod();
-    });
-});
+        throw new InvalidOperationException("Security:AllowedOrigins deve conter origens HTTPS completas sem barra final. HTTP é permitido em desenvolvimento.");
+    }
+}
+
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(allowedOrigins)
+    .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version")));
 
 // Monitoramento
 builder.Services.AddHealthChecks()
@@ -92,8 +95,11 @@ if (app.Environment.IsDevelopment())
 // Tratamento global de exceções
 app.UseMiddleware<ExceptionMiddleware>();
 
-app.UseSwagger();
-app.UseSwaggerUI();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 app.UseCors("Frontend");
 

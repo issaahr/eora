@@ -68,6 +68,7 @@ public sealed class TransactionCategoryTests
         DateOnly date = new(2026, 11, 7);
         Transaction transaction = new()
         {
+            WorkspaceId = context.WorkspaceId,
             Account = new Account { Name = "Conta de teste" },
             Description = "Movimento externo de teste",
             Amount = 20.01m,

@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace HouseholdExpenseManager.Api.Tests.Fixtures;
@@ -18,6 +19,6 @@ public static class TestDbContextFactory
                 .UseInMemoryDatabase(Guid.NewGuid().ToString())
                 .Options;
 
-        return new AppDbContext(options);
+        return new AppDbContext(options, new WorkspaceScope(() => Guid.Empty));
     }
 }

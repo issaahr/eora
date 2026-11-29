@@ -137,6 +137,7 @@ public sealed class MonthlyInsightsTests
         TransactionType type = TransactionType.Expense,
         Account? destination = null) => new()
     {
+        WorkspaceId = account.WorkspaceId,
         Account = account,
         TransactionDate = date,
         Amount = amount,

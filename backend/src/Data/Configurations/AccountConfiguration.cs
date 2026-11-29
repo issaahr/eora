@@ -12,6 +12,9 @@ public sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     /// <inheritdoc />
     public void Configure(EntityTypeBuilder<Account> builder)
     {
+        builder.HasAlternateKey(account => new { account.WorkspaceId, account.Id });
+        builder.HasOne<PersonalWorkspace>().WithMany().HasForeignKey(account => account.WorkspaceId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Property(account => account.Name)
             .IsRequired()
             .HasMaxLength(Account.NameMaxLength);

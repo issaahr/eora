@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using HouseholdExpenseManager.Api.Data;
+using Microsoft.EntityFrameworkCore;
 using HouseholdExpenseManager.Api.DTOs.Session.Request;
 using HouseholdExpenseManager.Api.DTOs.Session.Response;
 using HouseholdExpenseManager.Api.Security;
@@ -14,7 +16,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [Route("api/session")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-public sealed class SessionController(OwnerCredentials owner, OwnerSessions sessions, IAntiforgery antiforgery) : ControllerBase
+public sealed class SessionController(OwnerCredentials owner, OwnerSessions sessions, IAntiforgery antiforgery, AppDbContext database) : ControllerBase
 {
     /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
     /// <returns>Token para enviar no cabeçalho X-CSRF-Token.</returns>
@@ -44,11 +46,18 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
         }
 
         sessions.End(User.FindFirstValue(OwnerSessions.SessionIdClaim));
+        Guid? workspace = await database.PersonalWorkspaces
+            .Where(space => database.Users.Any(user => user.Id == space.UserId && user.NormalizedUsername == UserProvisioningCommand.NormalizeUsername(owner.Username)))
+            .Select(space => (Guid?)space.Id)
+            .SingleOrDefaultAsync(HttpContext.RequestAborted);
+        if (workspace is null) return Unauthorized();
+
         (string id, DateTimeOffset expiresAt) = sessions.Create();
         ClaimsIdentity identity = new(
             [
                 new(ClaimTypes.NameIdentifier, OwnerCredentials.Subject),
                 new(ClaimTypes.Name, owner.Username),
+                new(WorkspaceScope.Claim, workspace.Value.ToString("D")),
                 new(OwnerSessions.SessionIdClaim, id)
             ],
             CookieAuthenticationDefaults.AuthenticationScheme);

@@ -4,6 +4,7 @@ namespace HouseholdExpenseManager.Api.Entities;
 
 public class Transaction
 {
+    public Guid? WorkspaceId { get; set; }
     public const int DescriptionMaxLength = 250;
 
     public int Id { get; set; }

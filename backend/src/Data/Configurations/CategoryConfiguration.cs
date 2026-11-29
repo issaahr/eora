@@ -20,7 +20,10 @@ public sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 
         builder.Property(category => category.NormalizedName).IsRequired();
 
-        builder.HasIndex(category => category.NormalizedName)
+        builder.HasAlternateKey(category => new { category.WorkspaceId, category.Id });
+        builder.HasOne<PersonalWorkspace>().WithMany().HasForeignKey(category => category.WorkspaceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(category => new { category.WorkspaceId, category.NormalizedName })
             .IsUnique()
             .HasDatabaseName(UniqueNameIndex);
     }

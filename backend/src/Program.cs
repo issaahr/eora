@@ -62,6 +62,7 @@ builder.Services.AddAuthorization(options =>
     AuthorizationPolicy ownerAccess = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .RequireClaim(ClaimTypes.NameIdentifier, OwnerCredentials.Subject)
+        .RequireClaim(WorkspaceScope.Claim)
         .Build();
     options.DefaultPolicy = ownerAccess;
     options.FallbackPolicy = ownerAccess;
@@ -115,6 +116,13 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // Persistência
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped(services =>
+{
+    var accessor = services.GetRequiredService<IHttpContextAccessor>();
+    return new WorkspaceScope(() =>
+        Guid.TryParse(accessor.HttpContext?.User.FindFirstValue(WorkspaceScope.Claim), out Guid id) ? id : null);
+});
 builder.Services.AddDbContext<AppDbContext>(options => options
     .UseNpgsql(connectionString)
     .EnableSensitiveDataLogging(false));

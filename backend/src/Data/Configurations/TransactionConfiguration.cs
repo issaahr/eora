@@ -33,12 +33,14 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
 
         builder.HasOne(t => t.Account)
             .WithMany()
-            .HasForeignKey(t => t.AccountId)
+            .HasForeignKey(t => new { t.WorkspaceId, t.AccountId })
+            .HasPrincipalKey(account => new { account.WorkspaceId, account.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(t => t.DestinationAccount)
             .WithMany()
-            .HasForeignKey(t => t.DestinationAccountId)
+            .HasForeignKey(t => new { t.WorkspaceId, t.DestinationAccountId })
+            .HasPrincipalKey(account => new { account.WorkspaceId, account.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Property(t => t.Origin)
@@ -47,16 +49,17 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
 
         builder.HasOne(t => t.Category)
             .WithMany()
-            .HasForeignKey(t => t.CategoryId)
+            .HasForeignKey(t => new { t.WorkspaceId, t.CategoryId })
+            .HasPrincipalKey(category => new { category.WorkspaceId, category.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(t => new { t.TransactionDate, t.Id });
+        builder.HasIndex(t => new { t.WorkspaceId, t.TransactionDate, t.Id });
 
         // Os registros do desafio ficam separados do histórico por conta.
         builder.ToTable(table => table.HasCheckConstraint(
             "CK_Transactions_OwnerAndDate",
-            "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL) " +
-            "OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL)"
+            "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL AND \"WorkspaceId\" IS NULL AND \"CategoryId\" IS NULL) " +
+            "OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL AND \"WorkspaceId\" IS NOT NULL)"
         ));
 
 

@@ -124,6 +124,7 @@ public sealed class ManualExpenseHistoryTests
         DateOnly date = new(2026, 2, 1);
         Transaction transaction = new()
         {
+            WorkspaceId = account.WorkspaceId,
             Account = account,
             TransactionDate = date,
             Description = "Entrada externa",

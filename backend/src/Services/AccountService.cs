@@ -15,7 +15,7 @@ public sealed class AccountService(AppDbContext context) : IAccountService
         CreateAccountRequest request,
         CancellationToken cancellationToken)
     {
-        Account account = new() { Name = request.Name.Trim() };
+        Account account = new() { WorkspaceId = context.WorkspaceId, Name = request.Name.Trim() };
         context.Accounts.Add(account);
         await context.SaveChangesAsync(cancellationToken);
 
@@ -25,7 +25,7 @@ public sealed class AccountService(AppDbContext context) : IAccountService
     /// <inheritdoc />
     public async Task<IReadOnlyList<AccountResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
-        return await context.Accounts
+        return await context.PersonalAccounts
             .AsNoTracking()
             .OrderBy(account => account.Name)
             .ThenBy(account => account.Id)

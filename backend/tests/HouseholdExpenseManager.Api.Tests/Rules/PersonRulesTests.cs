@@ -11,7 +11,7 @@ public class PersonRulesTests
         // Arrange
         DateOnly birthDate =
             DateOnly.FromDateTime(
-                DateTime.Today.AddYears(-25)
+                DateTime.UtcNow.Date.AddYears(-25)
             );
 
 
@@ -34,7 +34,7 @@ public class PersonRulesTests
         // Arrange
         DateOnly birthDate =
             DateOnly.FromDateTime(
-                DateTime.Today.AddYears(-25).AddDays(1)
+                DateTime.UtcNow.Date.AddYears(-25).AddDays(1)
             );
 
 

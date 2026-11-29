@@ -29,8 +29,10 @@ public sealed class TransactionCategoryTests
         Assert.Null(created.CategoryId);
         Assert.False(created.CategoryManuallySet);
 
-        TransactionCategoryResponse assigned = await service.SetCategoryAsync(created.Id, new(food.Id), default);
-        Assert.Equal(new TransactionCategoryResponse(created.Id, food.Id, food.Name, true), assigned);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.SetCategoryAsync(created.Id, new(food.Id), default, created.Version + 1));
+        TransactionCategoryResponse assigned = await service.SetCategoryAsync(created.Id, new(food.Id), default, created.Version);
+        Assert.Equal(new TransactionCategoryResponse(created.Id, food.Id, food.Name, true, created.Version), assigned);
         context.ChangeTracker.Clear();
 
         AccountTransactionResponse updated = await service.UpdateManualExpenseAsync(
@@ -46,7 +48,7 @@ public sealed class TransactionCategoryTests
         Assert.Equal("89.51", history.ExpenseDecimal);
 
         TransactionCategoryResponse cleared = await service.SetCategoryAsync(created.Id, new(null), default);
-        Assert.Equal(new TransactionCategoryResponse(created.Id, null, null, true), cleared);
+        Assert.Equal(new TransactionCategoryResponse(created.Id, null, null, true, created.Version), cleared);
         context.ChangeTracker.Clear();
         Assert.Equal(cleared, await service.SetCategoryAsync(created.Id, new(null), default));
 

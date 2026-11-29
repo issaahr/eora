@@ -15,6 +15,25 @@ namespace HouseholdExpenseManager.Api.Tests.Services;
 public sealed class ManualExpenseHistoryTests
 {
     [Fact]
+    public async Task CreateManualExpense_ShouldReplayEquivalentRequestAndRejectDifferentPayload()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        AccountService accounts = new(context);
+        TransactionService transactions = new(context);
+        AccountResponse account = await accounts.CreateAsync(new CreateAccountRequest("Carteira"), default);
+        ManualTransactionRequest request = new(account.Id, "Mercado fictício", 12.34m, new DateOnly(2026, 2, 1));
+        Guid key = Guid.NewGuid();
+
+        AccountTransactionResponse first = await transactions.CreateManualExpenseAsync(request, default, key);
+        AccountTransactionResponse replay = await transactions.CreateManualExpenseAsync(
+            request with { Description = "  Mercado fictício  ", Amount = 12.340m }, default, key);
+        Assert.Equal(first.Id, replay.Id);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            transactions.CreateManualExpenseAsync(request with { Amount = 12.35m }, default, key));
+        Assert.Single(context.Transactions);
+    }
+
+    [Fact]
     public async Task GetHistoryAsync_ShouldUseMovementDateAndExcludeLegacyTransactions()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
@@ -45,6 +64,25 @@ public sealed class ManualExpenseHistoryTests
         Assert.Equal(expense, item);
         Assert.Equal("Carteira", item.AccountName);
         Assert.Equal(89.50m, item.Amount);
+    }
+
+    [Fact]
+    public async Task GetHistoryAsync_ShouldPageSameDayEntriesByDescendingId()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        AccountService accounts = new(context);
+        TransactionService transactions = new(context);
+        AccountResponse account = await accounts.CreateAsync(new CreateAccountRequest("Carteira fictícia"), default);
+        DateOnly month = new(2026, 2, 1);
+        ManualTransactionRequest request = new(account.Id, "Despesa fictícia", 5.50m, month);
+        AccountTransactionResponse first = await transactions.CreateManualExpenseAsync(request, default);
+        AccountTransactionResponse latest = await transactions.CreateManualExpenseAsync(request, default);
+
+        var firstPage = await transactions.GetHistoryAsync(month, default, new TransactionPageQuery { PageSize = 1 });
+        var secondPage = await transactions.GetHistoryAsync(month, default, new TransactionPageQuery { Page = 2, PageSize = 1 });
+
+        Assert.Equal(latest.Id, Assert.Single(firstPage).Id);
+        Assert.Equal(first.Id, Assert.Single(secondPage).Id);
     }
 
     [Fact]

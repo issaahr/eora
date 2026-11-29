@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { transactionSchema, TransactionType } from './transactionSchema';
 
 describe('transactionSchema', () => {
-  it('converte valor em formato brasileiro para número', () => {
+  it('converte valor em formato brasileiro para texto decimal exato', () => {
     const result = transactionSchema.parse({
       description: 'Conta de luz',
       amount: '150,50',
@@ -11,7 +11,7 @@ describe('transactionSchema', () => {
       personId: 1,
     });
 
-    expect(result.amount).toBe(150.5);
+    expect(result.amount).toBe('150.50');
   });
 
   it('rejeita descrição contendo apenas espaços', () => {
@@ -44,7 +44,7 @@ describe('transactionSchema', () => {
       personId: 1,
     });
 
-    expect(result.amount).toBe(99.9);
+    expect(result.amount).toBe('99.90');
   });
 
   it('rejeita valor zero', () => {

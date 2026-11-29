@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { historyService } from '../services/historyService';
 import type {
   Account,
+  AccountTransaction,
   Category,
   CategoryFilter,
   HistoryQuery,
@@ -129,23 +130,31 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     }));
   }
 
-  async function createEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest) {
-    await historyService.createEntry(kind, entry);
+  async function createEntry(
+    kind: ManualTransactionKind,
+    entry: ManualTransactionRequest | ManualTransferRequest,
+    idempotencyKey: string,
+  ) {
+    await historyService.createEntry(kind, entry, idempotencyKey);
     showNewEntry(kind, entry);
   }
 
-  async function updateEntry(kind: ManualTransactionKind, id: number, entry: ManualTransactionRequest) {
-    await historyService.updateEntry(kind, id, entry);
+  async function updateEntry(
+    kind: ManualTransactionKind,
+    transaction: AccountTransaction,
+    entry: ManualTransactionRequest,
+  ) {
+    await historyService.updateEntry(kind, transaction.id, entry, transaction.version);
     refreshHistory();
   }
 
-  async function deleteEntry(kind: ManualTransactionKind, id: number) {
-    await historyService.deleteEntry(kind, id);
+  async function deleteEntry(kind: ManualTransactionKind, transaction: AccountTransaction) {
+    await historyService.deleteEntry(kind, transaction.id, transaction.version);
     refreshHistory();
   }
 
-  async function setTransactionCategory(id: number, categoryId: number | null) {
-    await historyService.setCategory(id, categoryId);
+  async function setTransactionCategory(transaction: AccountTransaction, categoryId: number | null) {
+    await historyService.setCategory(transaction.id, categoryId, transaction.version);
     refreshHistory();
   }
 

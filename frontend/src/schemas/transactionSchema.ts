@@ -1,29 +1,17 @@
 import { z } from 'zod';
 
+import { decimalAmountSchema } from './manualEntrySchema';
+
 export enum TransactionType {
   Expense = 0,
   Income = 1,
 }
 
 /**
- * Converte valores digitados como moeda brasileira
- * para número antes da validação.
- */
-const currencyInput = z
-  .string()
-  .transform((value) => Number(value.replace(',', '.')))
-  .refine((value) => Number.isFinite(value), {
-    message: 'O valor da transação deve ser um número válido',
-  })
-  .refine((value) => value > 0, {
-    message: 'O valor da transação deve ser positivo',
-  });
-
-/**
  * Validação do formulário de transação, espelhando as regras aplicadas
  * pelo CreateTransactionRequestValidator no backend (FluentValidation):
- * - Descrição: obrigatória, 2 a 500 caracteres.
- * - Valor: deve ser positivo.
+ * - Descrição: obrigatória, 2 a 250 caracteres.
+ * - Valor: positivo, com até duas casas decimais.
  * - Tipo: deve ser um valor válido do enum de transação.
  * - Pessoa: deve possuir um identificador válido.
  */
@@ -32,9 +20,9 @@ export const transactionSchema = z.object({
     .string()
     .trim()
     .min(2, 'Descrição deve possuir pelo menos 2 caracteres')
-    .max(500, 'Descrição deve possuir no máximo 500 caracteres'),
+    .max(250, 'Descrição deve possuir no máximo 250 caracteres'),
 
-  amount: currencyInput,
+  amount: decimalAmountSchema,
 
   type: z.union([z.literal(TransactionType.Expense), z.literal(TransactionType.Income)], {
     error: 'Tipo de transação inválido',

@@ -12,6 +12,7 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
     public void Configure(EntityTypeBuilder<Transaction> builder)
     {
         builder.Property(t => t.Id);
+        builder.Property(t => t.Version).IsRowVersion();
 
         builder.Property(t => t.Description)
             .IsRequired()

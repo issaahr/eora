@@ -7,6 +7,7 @@ public class Transaction
     public const int DescriptionMaxLength = 250;
 
     public int Id { get; set; }
+    public uint Version { get; set; }
 
     public required string Description { get; set; }
 

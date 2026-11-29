@@ -87,6 +87,8 @@ Com a aplicação rodando, o Swagger fica disponível em `/swagger`.
 
 ### Conta manual e histórico mensal
 
+Na rota legada `POST /api/Transaction`, crie antes uma pessoa fictícia e use o ID retornado. Envie, por exemplo, `{"personId":1,"description":"Mercado de teste","amount":"89.50","type":0}`. A resposta é `201`. Valores com mais de duas casas significativas, como `"1.005"`, ou acima de `"9999999999999999.99"` retornam `400`.
+
 Pelo Livro-caixa, crie uma conta manual, registre uma despesa com a data da movimentação e confira o mês. Para exercitar o mesmo fluxo pelo Swagger, use dados fictícios.
 
 | Operação | Requisição | Resultado esperado |
@@ -105,6 +107,8 @@ Pela API, `PUT /api/Transaction/manual-expense/{id}` recebe os mesmos campos usa
 Para preservar os centavos no JavaScript, envie `amount` como texto decimal com ponto e leia `amountDecimal` nas respostas de criação, edição e histórico. A API também aceita `amount` numérico na entrada e mantém esse campo numérico na resposta para compatibilidade.
 
 ### Receita manual
+
+Para repetir uma criação manual após falha de comunicação, reenvie o mesmo corpo e o mesmo cabeçalho `Idempotency-Key`. Exemplo fictício para despesa, receita ou transferência: `Idempotency-Key: d8f8f641-7d63-49b0-86a5-31f6a31b5acf`. Com os mesmos dados, a API retorna `201` e o lançamento existente em seu estado atual. Se a mesma chave for usada com outros dados ou se o lançamento original já tiver sido excluído, a API retorna `409`. O cabeçalho é opcional para clientes existentes. O Livro-caixa o envia nas criações e o reutiliza em novas tentativas no mesmo formulário.
 
 No Livro-caixa, selecione **Receita** e informe conta, descrição, valor e data. O lançamento entra em **Receitas** e na movimentação líquida do mês. Use **Editar** para alterar os dados e **Excluir** para remover a receita.
 
@@ -135,6 +139,8 @@ A edição e a exclusão retornam 404 quando o ID não identifica uma receita ma
 3. Consulte `GET /api/Transaction/history/paged?month=2026-10-01&page=1&pageSize=20&accountId=2`. A transferência deve aparecer com os dois nomes de conta. Troque `accountId` para consultar a origem ou omita o filtro para ver o histórico consolidado.
 
 O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em ordem decrescente. A resposta traz `items`, `page`, `pageSize`, `totalCount` e os totais de todo o conjunto filtrado. A página 1 é o padrão e o tamanho padrão é 20, com máximo de 100. Se a página solicitada ficar além da última disponível, a API retorna a última página válida.
+
+As rotas que devolvem uma lista simples também aceitam `page` e `pageSize`. Sem os parâmetros, retornam a primeira página com até 100 itens. Uma página fora do intervalo retorna uma lista vazia. Parâmetros inválidos retornam `400`. Exemplos com dados fictícios incluem `GET /api/Transaction/history?month=2026-10-01&page=2&pageSize=20`, `GET /api/Transaction?page=2&pageSize=20` e `GET /api/Transaction/person/1?page=2&pageSize=20`. Para filtros, contagem e totais do Livro-caixa, use `GET /api/Transaction/history/paged`.
 
 A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.
 
@@ -180,13 +186,15 @@ Use `GET /api/Category` para conferir a lista ordenada pelo nome normalizado. A 
 
 ### Classificar um lançamento
 
+Para editar, excluir ou classificar um lançamento, leia o campo `version` do histórico e envie o valor como cabeçalho `X-Transaction-Version`. Por exemplo, se o registro fictício retornou `"version":742`, use `X-Transaction-Version: 742`. Sem essa informação a API retorna `400`. Se outra gravação mudou o lançamento, a API retorna `409`. Consulte o histórico novamente antes de revisar ou repetir a operação.
+
 Crie uma categoria e um lançamento de teste vinculado a uma conta. Use o ID do lançamento em `PUT /api/Transaction/{id}/category` e o ID retornado pelo catálogo no corpo da requisição.
 
 ```json
 {"categoryId":1}
 ```
 
-A resposta `200` traz `transactionId`, `categoryId`, `categoryName` e `categoryManuallySet`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
+A resposta `200` traz `transactionId`, `categoryId`, `categoryName`, `categoryManuallySet` e a nova `version`. Envie o ID de outra categoria para trocar o vínculo ou `{"categoryId":null}` para limpá-lo. O campo `categoryId` é obrigatório. Omiti-lo ou usar um ID menor que 1 retorna `400`. Uma categoria inexistente ou um ID fora do Livro-caixa retorna `404`.
 
 Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do lançamento. O item traz a categoria efetiva e a indicação de decisão manual. Uma transação ainda sem decisão tem `categoryManuallySet: false`. Depois de limpar a categoria manualmente, `categoryId` e `categoryName` ficam nulos e `categoryManuallySet` fica verdadeiro. A operação vale para lançamentos de qualquer origem vinculados a uma conta.
 

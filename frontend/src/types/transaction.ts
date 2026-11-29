@@ -21,7 +21,7 @@ export const transactionTypeLabels = {
  */
 export interface CreateTransactionRequest {
   description: string;
-  amount: number;
+  amount: string | number;
   type: TransactionType;
   personId: number;
 }

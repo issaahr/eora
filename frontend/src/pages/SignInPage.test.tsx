@@ -147,6 +147,30 @@ it.each(['logout', 'sessão expirada'])('oculta o Livro-caixa após %s', async (
   expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
 });
 
+it.each([
+  ['retomar o foco', () => window.dispatchEvent(new Event('focus'))],
+  ['voltar à aba', () => document.dispatchEvent(new Event('visibilitychange'))],
+  ['restaurar a página', () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))],
+] as const)('oculta o Livro-caixa se a sessão for revogada ao %s', async (_label, resume) => {
+  vi.mocked(sessionService.get)
+    .mockResolvedValueOnce({ username: 'usuário fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() })
+    .mockResolvedValueOnce(null);
+  render(
+    <MemoryRouter initialEntries={['/history']}>
+      <App />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
+  act(() => {
+    resume();
+  });
+
+  expect(await screen.findByRole('heading', { name: 'Entrar no Eora' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
+  expect(sessionService.get).toHaveBeenCalledTimes(2);
+});
+
 it('abre o Resumo ao trocar de usuário depois de sair do Livro-caixa', async () => {
   const expiresAt = new Date(Date.now() + 600_000).toISOString();
   vi.mocked(sessionService.get).mockResolvedValue({ username: 'ana', expiresAt });

@@ -50,7 +50,7 @@ Aplicam regras que dependem do domínio ou do banco de dados. No MVP, a transaç
 
 Usuários são provisionados individualmente. Cada usuário tem um espaço pessoal. A sessão autenticada define o espaço das consultas e gravações. O PostgreSQL também restringe vínculos entre lançamentos, contas e categorias ao mesmo espaço. O catálogo e as chaves de idempotência são escopados por espaço.
 
-A sessão do navegador tem validade fixa de 30 dias e pode ser revogada no servidor. O PostgreSQL guarda o hash do identificador aleatório da sessão. O navegador recebe um cookie protegido pelo ASP.NET Core. As chaves de proteção sobrevivem à recriação da API em um volume separado no Compose.
+A sessão do navegador tem validade fixa de 30 dias e pode ser revogada no servidor. O PostgreSQL guarda o hash do identificador aleatório da sessão. O navegador recebe um cookie protegido pelo ASP.NET Core. As chaves de proteção sobrevivem à recriação da API em um volume separado no Compose. A interface consulta a sessão novamente ao retomar a aba e remove a tela privada se o servidor rejeitar o acesso ou se a verificação falhar.
 
 O núcleo familiar terá escopo próprio em uma entrega futura. A participação em um núcleo não concede acesso ao Livro-caixa pessoal nem às conexões bancárias dos membros.
 

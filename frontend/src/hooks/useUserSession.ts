@@ -51,7 +51,11 @@ export function useUserSession() {
   useEffect(() => {
     if (result.status !== 'ready') return;
     const expiresAt = Date.parse(result.user.expiresAt);
-    const expire = () => setResult({ status: 'anonymous' });
+    let pendingVerification: AbortController | null = null;
+    const expire = () => {
+      pendingVerification?.abort();
+      setResult((current) => (current === result ? { status: 'anonymous' } : current));
+    };
     let timeout: number;
     const scheduleExpiration = () => {
       const remaining = expiresAt - Date.now();
@@ -59,13 +63,49 @@ export function useUserSession() {
       else timeout = window.setTimeout(scheduleExpiration, Math.min(remaining, 2_147_483_647));
     };
     scheduleExpiration();
-    const checkExpiration = () => {
-      if (Date.now() >= expiresAt) expire();
+    const verifySession = () => {
+      if (Date.now() >= expiresAt) {
+        expire();
+        return;
+      }
+      if (pendingVerification) return;
+
+      const controller = new AbortController();
+      pendingVerification = controller;
+      void sessionService
+        .get(controller.signal)
+        .then((user) => {
+          if (controller.signal.aborted) return;
+          if (!user) {
+            expire();
+          } else if (user.username !== result.user.username || user.expiresAt !== result.user.expiresAt) {
+            setResult((current) => (current === result ? { status: 'ready', user } : current));
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setResult((current) => (current === result ? { status: 'error' } : current));
+          }
+        })
+        .finally(() => {
+          pendingVerification = null;
+        });
     };
-    window.addEventListener('focus', checkExpiration);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') verifySession();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) verifySession();
+    };
+    window.addEventListener('focus', verifySession);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
     return () => {
+      pendingVerification?.abort();
       window.clearTimeout(timeout);
-      window.removeEventListener('focus', checkExpiration);
+      window.removeEventListener('focus', verifySession);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, [result]);
 

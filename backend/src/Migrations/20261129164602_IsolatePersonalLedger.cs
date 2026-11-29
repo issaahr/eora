@@ -201,6 +201,27 @@ namespace HouseholdExpenseManager.Api.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                LOCK TABLE "Accounts", "Categories", "ManualEntryReceipts", "Transactions" IN ACCESS EXCLUSIVE MODE;
+
+                DO $migration$
+                BEGIN
+                    IF (
+                        SELECT COUNT(*) FROM (
+                            SELECT "WorkspaceId" FROM "Accounts"
+                            UNION
+                            SELECT "WorkspaceId" FROM "Categories"
+                            UNION
+                            SELECT "WorkspaceId" FROM "ManualEntryReceipts"
+                            UNION
+                            SELECT "WorkspaceId" FROM "Transactions" WHERE "WorkspaceId" IS NOT NULL
+                        ) AS occupied_workspaces
+                    ) > 1 THEN
+                        RAISE EXCEPTION 'Reversão bloqueada: o Livro-caixa contém dados de mais de um espaço pessoal.';
+                    END IF;
+                END $migration$;
+                """);
+
             migrationBuilder.DropForeignKey(
                 name: "FK_Accounts_PersonalWorkspaces_WorkspaceId",
                 table: "Accounts");

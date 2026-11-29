@@ -85,6 +85,8 @@ Pare a API e faça backup do banco antes da migração. Usando a conexão admini
 
 No cliente ou processo que aplicará as demais migrations, acrescente `Options=-c eora.existing_workspace_id=<UUID_DO_ESPAÇO>` à string de conexão, mantendo a credencial no armazenamento local de segredos. Execute `dotnet ef database update --project backend/src` e remova a opção temporária da conexão ao terminar. A migração exige um espaço existente quando há dados financeiros a transferir. Contas do Livro-caixa, categorias, lançamentos por conta e recibos vão para esse espaço. Os registros do desafio em `Person` ficam separados. As antigas rotas de pessoas e transações por pessoa deixam de ser expostas pela API.
 
+A reversão do isolamento é bloqueada se houver dados financeiros em mais de um espaço. Se precisar voltar à versão anterior nesse cenário, pare a API e restaure um backup anterior à migração em outra instância. Valide o backup antes de redirecionar a aplicação e mantenha o banco atual para preservar os dados gravados depois do backup.
+
 ## Limites da API
 
 As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.

@@ -18,6 +18,7 @@ namespace HouseholdExpenseManager.Api.Tests.Fixtures;
 internal static class TestSession
 {
     public const string Username = "usuario-teste";
+    public const string OtherUsername = "outro-usuario-teste";
 
     private static readonly string password = Guid.NewGuid().ToString("N");
 
@@ -28,12 +29,15 @@ internal static class TestSession
         InMemoryDatabaseRoot root = new();
         using AppDbContext database = new(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(name, root).Options, new WorkspaceScope(() => null));
-        string normalized = Username.ToUpperInvariant();
-        database.Users.Add(new EoraUser
+        foreach (string username in new[] { Username, OtherUsername })
         {
-            Username = Username, NormalizedUsername = normalized,
-            PasswordHash = new PasswordHasher<string>().HashPassword(normalized, password)
-        });
+            string normalized = username.ToUpperInvariant();
+            database.Users.Add(new EoraUser
+            {
+                Username = username, NormalizedUsername = normalized,
+                PasswordHash = new PasswordHasher<string>().HashPassword(normalized, password)
+            });
+        }
         database.SaveChanges();
 
         builder.ConfigureServices(services =>
@@ -49,12 +53,12 @@ internal static class TestSession
         return Assert.IsType<CsrfResponse>(csrf).Token;
     }
 
-    public static async Task<HttpResponseMessage> LoginAsync(HttpClient client, string? token = null, bool valid = true)
+    public static async Task<HttpResponseMessage> LoginAsync(HttpClient client, string? token = null, bool valid = true, string username = Username)
     {
         token ??= await GetCsrfAsync(client);
         using HttpRequestMessage login = new(HttpMethod.Post, "/api/session/login")
         {
-            Content = JsonContent.Create(new { username = Username, password = valid ? password : Guid.NewGuid().ToString("N") })
+            Content = JsonContent.Create(new { username, password = valid ? password : Guid.NewGuid().ToString("N") })
         };
         login.Headers.Add("X-CSRF-Token", token);
         HttpResponseMessage response = await client.SendAsync(login);

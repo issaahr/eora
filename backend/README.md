@@ -67,17 +67,23 @@ Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o Po
 
 Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
 
-## Acesso local do titular
+## Acesso individual
 
-Gere um hash de senha pelo terminal com `dotnet run --project backend/src -- --hash-owner-password`, partindo da raiz. Digite a senha no prompt e configure o resultado em `Owner__PasswordHash`, junto de `Owner__Username`, no arquivo ignorado `env/backend/.env` do Compose. Ao executar a API fora do Compose, use User Secrets no desenvolvimento ou o gerenciador de segredos do ambiente. A API exige essa configuração para iniciar.
+Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
 
-A sessão dura até oito horas. Sair revoga a sessão atual. As sessões são mantidas em memória e terminam ao reiniciar a API. O fluxo atende uma instância da API por instalação.
+A sessão dura 30 dias a partir do login. O cookie persiste no navegador e o PostgreSQL mantém o registro de sessão. Sair revoga a sessão do navegador que efetuou a operação. O Compose guarda as chaves de proteção em volume próprio. Em outro ambiente, configure `Security__DataProtectionKeyPath` para um diretório persistente e restrinja o acesso à conta da API. Réplicas que atendem à mesma instalação devem usar o mesmo conjunto de chaves.
 
-As rotas financeiras exigem uma sessão do titular. A API retorna `401` sem sessão válida e `403` para identidades autenticadas sem acesso. O espaço financeiro pertence ao titular configurado para a instalação. O servidor define esse escopo a partir da identidade autenticada e, para integrações futuras, das conexões internas que pertencem à instalação. O endpoint `/health` fica disponível para sondas e retorna apenas o estado de saúde.
+As rotas financeiras exigem uma sessão válida e resolvem o espaço pessoal a partir dela. A API retorna `401` sem sessão válida, `403` para identidades sem acesso e `404` quando um ID de outro espaço é usado em uma operação sobre um registro. O endpoint `/health` retorna apenas o estado de saúde.
 
 Para usar a API, consulte `GET /api/session/csrf` e guarde o cookie retornado. Envie o campo `token` no cabeçalho `X-CSRF-Token` ao chamar `POST /api/session/login` com o usuário e a senha. Consulte `GET /api/session` para confirmar o login. Ao editar um lançamento ou chamar `POST /api/session/logout`, consulte o token novamente com o cookie de sessão e envie o cabeçalho na gravação. A API retorna `400` quando o token está ausente ou inválido.
 
 Use o mesmo hostname para frontend e API em desenvolvimento, mesmo com portas distintas. Se forem publicados em origens HTTPS distintas, mantenha-os no mesmo site e autorize a origem exata no CORS.
+
+### Banco com Livro-caixa existente
+
+Pare a API e faça backup do banco antes da migração. Usando a conexão administrativa e o projeto `backend/src`, aplique primeiro `dotnet ef database update AddPersonalWorkspaces --project backend/src`. Provisione o usuário que deve receber os dados pelo comando acima. Para executar o comando dentro de um contêiner sem iniciar o servidor, use `docker compose run --rm backend --create-user ana-teste` com a imagem da versão atual.
+
+No cliente ou processo que aplicará as demais migrations, acrescente `Options=-c eora.existing_workspace_id=<UUID_DO_ESPAÇO>` à string de conexão, mantendo a credencial no armazenamento local de segredos. Execute `dotnet ef database update --project backend/src` e remova a opção temporária da conexão ao terminar. A migração exige um espaço existente quando há dados financeiros a transferir. Contas do Livro-caixa, categorias, lançamentos por conta e recibos vão para esse espaço. Os registros do desafio em `Person` ficam separados. As antigas rotas de pessoas e transações por pessoa deixam de ser expostas pela API.
 
 ## Limites da API
 

@@ -77,6 +77,21 @@ As rotas financeiras exigem uma sessão válida e resolvem o espaço pessoal a p
 
 Para usar a API, consulte `GET /api/session/csrf` e guarde o cookie retornado. Envie o campo `token` no cabeçalho `X-CSRF-Token` ao chamar `POST /api/session/login` com o usuário e a senha. Consulte `GET /api/session` para confirmar o login. Ao editar um lançamento ou chamar `POST /api/session/logout`, consulte o token novamente com o cookie de sessão e envie o cabeçalho na gravação. A API retorna `400` quando o token está ausente ou inválido.
 
+### Respostas de erro da API
+
+As rotas em `/api` usam `application/problem+json` nos erros gerados pela aplicação. O campo `title` traz uma mensagem curta em português. Use o status HTTP para decidir como tratar a resposta e `traceId` para relacioná-la aos logs. Erros de validação incluem `errors` por campo. Conflitos e regras de negócio podem incluir `detail`. Uma resposta `429` informa em `Retry-After` quanto esperar antes de tentar novamente.
+
+Em desenvolvimento, consulte `GET /api/session` sem o cookie de sessão. O exemplo abaixo mostra os campos principais da resposta `401` com um identificador fictício.
+
+```json
+{
+  "status": 401,
+  "title": "Autenticação necessária.",
+  "instance": "/api/session",
+  "traceId": "identificador-de-teste"
+}
+```
+
 Use o mesmo hostname para frontend e API em desenvolvimento, mesmo com portas distintas. Se forem publicados em origens HTTPS distintas, mantenha-os no mesmo site e autorize a origem exata no CORS.
 
 ### Banco com Livro-caixa existente

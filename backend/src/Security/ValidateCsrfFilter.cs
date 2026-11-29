@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Middlewares;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -21,12 +22,8 @@ internal sealed class ValidateCsrfFilter(IAntiforgery antiforgery) : IAsyncAutho
         }
         catch (AntiforgeryValidationException)
         {
-            context.Result = new BadRequestObjectResult(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Token CSRF ausente ou inválido.",
-                Extensions = { ["traceId"] = http.TraceIdentifier }
-            });
+            context.Result = new BadRequestObjectResult(
+                ApiProblems.Create(http, StatusCodes.Status400BadRequest, "Token CSRF ausente ou inválido."));
         }
     }
 }

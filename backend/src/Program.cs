@@ -89,8 +89,30 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = secureCookies;
 });
 
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context => ApiProblems.Complete(context.HttpContext, context.ProblemDetails));
+
 // MVC
-builder.Services.AddControllers(options => options.Filters.Add<ValidateCsrfFilter>());
+builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<ValidateCsrfFilter>();
+        ApiProblems.ConfigureBindingMessages(options.ModelBindingMessageProvider);
+    })
+    .AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false)
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        foreach (var (status, error) in options.ClientErrorMapping)
+        {
+            error.Title = ApiProblems.Title(status);
+        }
+
+        var defaultResponse = options.InvalidModelStateResponseFactory;
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            ApiProblems.LocalizeBindingErrors(context.ModelState);
+            return defaultResponse(context);
+        };
+    });
 
 // Validação automática dos DTOs
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -199,10 +221,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseRouting();
 app.UseCors("Frontend");
-app.UseRateLimiter();
-app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBodyBytes
-    ? ApiRequestLimits.RejectOversizedBodyAsync(context)
-    : next(context));
 
 app.Use((context, next) =>
 {
@@ -213,6 +231,17 @@ app.Use((context, next) =>
 
     return next(context);
 });
+app.UseStatusCodePages(context =>
+{
+    HttpContext http = context.HttpContext;
+    return http.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+        ? ApiProblems.WriteAsync(http, http.Response.StatusCode)
+        : Task.CompletedTask;
+});
+app.UseRateLimiter();
+app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBodyBytes
+    ? ApiRequestLimits.RejectOversizedBodyAsync(context)
+    : next(context));
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);

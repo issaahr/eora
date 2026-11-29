@@ -1,7 +1,9 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.DTOs.Session.Request;
 using HouseholdExpenseManager.Api.DTOs.Session.Response;
+using HouseholdExpenseManager.Api.Middlewares;
 using HouseholdExpenseManager.Api.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -14,7 +16,8 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ApiController]
 [Route("api/session")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery) : ControllerBase
 {
     /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
@@ -34,16 +37,19 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     [HttpPost("login")]
     [AllowAnonymous]
     [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
-    public async Task<ActionResult<SessionResponse>> Login(LoginRequest request)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
+    public async Task<ActionResult<SessionResponse>> Login(
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] LoginRequest request)
     {
         CancellationToken cancellationToken = HttpContext.RequestAborted;
         EoraUser? user = await sessions.AuthenticateAsync(request.Username, request.Password, cancellationToken);
         if (user is null)
         {
-            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Usuário ou senha inválidos.");
+            return Unauthorized(ApiProblems.Create(
+                HttpContext, StatusCodes.Status401Unauthorized, "Usuário ou senha inválidos."));
         }
 
         (string token, DateTimeOffset expiresAt) = await sessions.StartAsync(user.Id, User, cancellationToken);
@@ -67,7 +73,8 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     [HttpGet]
     [Authorize]
     [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     public async Task<ActionResult<SessionResponse>> Get()
     {
         AuthenticateResult ticket = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -81,8 +88,9 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     public async Task<IActionResult> Logout()
     {
         await sessions.EndAsync(User, HttpContext.RequestAborted);

@@ -58,11 +58,8 @@ internal sealed class ApiRequestLimits
         });
     }
 
-    public static Task RejectOversizedBodyAsync(HttpContext context) => Results.Problem(
-        statusCode: StatusCodes.Status413PayloadTooLarge,
-        title: "O corpo da requisição excede o limite.",
-        extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier }
-    ).ExecuteAsync(context);
+    public static Task RejectOversizedBodyAsync(HttpContext context) =>
+        ApiProblems.WriteAsync(context, StatusCodes.Status413PayloadTooLarge);
 
     public static ValueTask RejectRateLimitAsync(Microsoft.AspNetCore.RateLimiting.OnRejectedContext rejection, CancellationToken _)
     {
@@ -72,10 +69,6 @@ internal sealed class ApiRequestLimits
                 Math.Max(1, Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
         }
 
-        return new(Results.Problem(
-            statusCode: StatusCodes.Status429TooManyRequests,
-            title: "Limite de requisições atingido.",
-            extensions: new Dictionary<string, object?> { ["traceId"] = rejection.HttpContext.TraceIdentifier }
-        ).ExecuteAsync(rejection.HttpContext));
+        return new(ApiProblems.WriteAsync(rejection.HttpContext, StatusCodes.Status429TooManyRequests));
     }
 }

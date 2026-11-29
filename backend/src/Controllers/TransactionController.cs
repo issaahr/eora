@@ -12,9 +12,9 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia operações relacionadas às transações.
 /// </summary>
 [ApiController]
-[ProducesResponseType(StatusCodes.Status401Unauthorized)]
-[ProducesResponseType(StatusCodes.Status403Forbidden)]
-[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [Route("api/[controller]")]
 public sealed class TransactionController(
     ITransactionService service
@@ -28,19 +28,20 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-expense")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualExpense(
-        ManualTransactionRequest request,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] ManualTransactionRequest request,
         [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
         CancellationToken cancellationToken)
     {
         AccountTransactionResponse response = await service.CreateManualExpenseAsync(request, cancellationToken, idempotencyKey);
-        return StatusCode(StatusCodes.Status201Created, response);
+        return Created((string?)null, response);
     }
 
     /// <summary>
@@ -52,16 +53,17 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa atualizada, no mês da nova data.</returns>
     [HttpPut("manual-expense/{id:int}")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualExpense(
         int id,
-        ManualTransactionRequest request,
-        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] ManualTransactionRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         return Ok(await service.UpdateManualExpenseAsync(id, request, cancellationToken, version!.Value));
@@ -76,11 +78,11 @@ public sealed class TransactionController(
     /// <returns>Resposta sem conteúdo após a exclusão.</returns>
     [HttpDelete("manual-expense/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> DeleteManualExpense(int id, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
+    public async Task<IActionResult> DeleteManualExpense(int id, [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         await service.DeleteManualExpenseAsync(id, cancellationToken, version!.Value);
@@ -95,19 +97,20 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A receita criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-income")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualIncome(
-        ManualTransactionRequest request,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] ManualTransactionRequest request,
         [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
         CancellationToken cancellationToken)
     {
         AccountTransactionResponse response = await service.CreateManualIncomeAsync(request, cancellationToken, idempotencyKey);
-        return StatusCode(StatusCodes.Status201Created, response);
+        return Created((string?)null, response);
     }
 
     /// <summary>
@@ -119,16 +122,17 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A receita atualizada, no mês da nova data.</returns>
     [HttpPut("manual-income/{id:int}")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualIncome(
         int id,
-        ManualTransactionRequest request,
-        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] ManualTransactionRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         return Ok(await service.UpdateManualIncomeAsync(id, request, cancellationToken, version!.Value));
@@ -143,11 +147,11 @@ public sealed class TransactionController(
     /// <returns>Resposta sem conteúdo após a exclusão.</returns>
     [HttpDelete("manual-income/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> DeleteManualIncome(int id, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
+    public async Task<IActionResult> DeleteManualIncome(int id, [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         await service.DeleteManualIncomeAsync(id, cancellationToken, version!.Value);
@@ -162,19 +166,20 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A transferência registrada no histórico das duas contas.</returns>
     [HttpPost("manual-transfer")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualTransfer(
-        ManualTransferRequest request,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] ManualTransferRequest request,
         [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
         CancellationToken cancellationToken)
     {
         AccountTransactionResponse response = await service.CreateManualTransferAsync(request, cancellationToken, idempotencyKey);
-        return StatusCode(StatusCodes.Status201Created, response);
+        return Created((string?)null, response);
     }
 
     /// <summary>
@@ -186,14 +191,17 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A transferência atualizada.</returns>
     [HttpPut("manual-transfer/{id:int}")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<AccountTransactionResponse>> UpdateManualTransfer(
-        int id, ManualTransferRequest request, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        int id,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] ManualTransferRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         return Ok(await service.UpdateManualTransferAsync(id, request, cancellationToken, version!.Value));
@@ -208,11 +216,11 @@ public sealed class TransactionController(
     /// <returns>Resposta sem conteúdo após a exclusão.</returns>
     [HttpDelete("manual-transfer/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> DeleteManualTransfer(int id, [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
+    public async Task<IActionResult> DeleteManualTransfer(int id, [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         await service.DeleteManualTransferAsync(id, cancellationToken, version!.Value);
@@ -228,16 +236,17 @@ public sealed class TransactionController(
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>O identificador do lançamento, a categoria efetiva e a indicação de decisão manual.</returns>
     [HttpPut("{id:int}/category")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<TransactionCategoryResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<TransactionCategoryResponse>> SetCategory(
         int id,
-        SetTransactionCategoryRequest request,
-        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] SetTransactionCategoryRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required(ErrorMessage = "Informe a versão do lançamento.")] uint? version,
         CancellationToken cancellationToken)
     {
         return Ok(await service.SetCategoryAsync(id, request, cancellationToken, version!.Value));
@@ -251,8 +260,8 @@ public sealed class TransactionController(
     /// <returns>Totais e gastos por categoria, com comparação quando os dois meses têm receitas ou despesas.</returns>
     [HttpGet("history/insights")]
     [ProducesResponseType<MonthlyInsightsResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<MonthlyInsightsResponse>> GetMonthlyInsights(
         [FromQuery, BindRequired] DateOnly month,
         CancellationToken cancellationToken)
@@ -274,8 +283,8 @@ public sealed class TransactionController(
     /// <returns>Página em ordem decrescente de data e identificador, com totais de todo o conjunto filtrado.</returns>
     [HttpGet("history/paged")]
     [ProducesResponseType<MonthlyHistoryResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<MonthlyHistoryResponse>> GetPagedHistory(
         [FromQuery] HistoryQuery query, CancellationToken cancellationToken)
     {
@@ -297,8 +306,8 @@ public sealed class TransactionController(
     /// <returns>Os lançamentos da página em ordem decrescente de data e identificador, ou uma lista vazia.</returns>
     [HttpGet("history")]
     [ProducesResponseType<IReadOnlyList<AccountTransactionResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<IReadOnlyList<AccountTransactionResponse>>> GetHistory(
         [FromQuery, BindRequired] DateOnly month,
         [FromQuery] TransactionPageQuery query,

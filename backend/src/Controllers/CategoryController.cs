@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using HouseholdExpenseManager.Api.DTOs.Category.Request;
 using HouseholdExpenseManager.Api.DTOs.Category.Response;
 using HouseholdExpenseManager.Api.Services.Interfaces;
@@ -9,9 +10,9 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// Gerencia o catálogo interno de categorias.
 /// </summary>
 [ApiController]
-[ProducesResponseType(StatusCodes.Status401Unauthorized)]
-[ProducesResponseType(StatusCodes.Status403Forbidden)]
-[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [Route("api/[controller]")]
 public sealed class CategoryController(ICategoryService service) : ControllerBase
 {
@@ -22,7 +23,7 @@ public sealed class CategoryController(ICategoryService service) : ControllerBas
     /// <returns>Categorias ordenadas pelo nome normalizado ou uma lista vazia.</returns>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<CategoryResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<IReadOnlyList<CategoryResponse>>> GetAll(CancellationToken cancellationToken)
     {
         return Ok(await service.GetAllAsync(cancellationToken));
@@ -35,16 +36,17 @@ public sealed class CategoryController(ICategoryService service) : ControllerBas
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A categoria criada e seu identificador interno.</returns>
     [HttpPost]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     [ProducesResponseType<CategoryResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<CategoryResponse>> Create(
-        CreateCategoryRequest request,
+        [Required(ErrorMessage = "Informe o corpo da requisição.")] CreateCategoryRequest request,
         CancellationToken cancellationToken)
     {
         CategoryResponse response = await service.CreateAsync(request, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, response);
+        return Created((string?)null, response);
     }
 }

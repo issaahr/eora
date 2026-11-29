@@ -1,6 +1,4 @@
-using System.Net;
 using HouseholdExpenseManager.Api.Exceptions;
-using Microsoft.AspNetCore.Mvc;
 
 namespace HouseholdExpenseManager.Api.Middlewares;
 
@@ -24,30 +22,15 @@ public sealed class ExceptionMiddleware(
         }
         catch (NotFoundException exception)
         {
-            await HandleExceptionAsync(
-                context,
-                HttpStatusCode.NotFound,
-                "Recurso não encontrado.",
-                exception.Message
-            );
+            await ApiProblems.WriteAsync(context, StatusCodes.Status404NotFound, exception.Message);
         }
         catch (ConflictException exception)
         {
-            await HandleExceptionAsync(
-                context,
-                HttpStatusCode.Conflict,
-                "Conflito com um recurso existente.",
-                exception.Message
-            );
+            await ApiProblems.WriteAsync(context, StatusCodes.Status409Conflict, exception.Message);
         }
         catch (BusinessException exception)
         {
-            await HandleExceptionAsync(
-                context,
-                HttpStatusCode.BadRequest,
-                "Regra de negócio inválida.",
-                exception.Message
-            );
+            await ApiProblems.WriteAsync(context, StatusCodes.Status400BadRequest, exception.Message);
         }
         catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
@@ -61,32 +44,7 @@ public sealed class ExceptionMiddleware(
                 context.TraceIdentifier
             );
 
-            await HandleExceptionAsync(
-                context,
-                HttpStatusCode.InternalServerError,
-                "Erro interno do servidor.",
-                detail: null
-            );
+            await ApiProblems.WriteAsync(context, StatusCodes.Status500InternalServerError);
         }
-    }
-
-    private static async Task HandleExceptionAsync(
-        HttpContext context,
-        HttpStatusCode statusCode,
-        string title,
-        string? detail)
-    {
-        context.Response.StatusCode = (int)statusCode;
-        ProblemDetails problem = new()
-        {
-            Status = (int)statusCode,
-            Title = title,
-            Detail = detail,
-            Instance = context.Request.Path
-        };
-
-        problem.Extensions["traceId"] = context.TraceIdentifier;
-
-        await context.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
     }
 }

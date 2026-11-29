@@ -11,8 +11,8 @@ import { eoraTokens } from '../theme/eoraTokens';
 import type { LoginRequest } from '../types/session';
 
 const signInSchema = z.object({
-  username: z.string().trim().min(1, 'Informe o usuário.').max(100),
-  password: z.string().min(1, 'Informe a senha.').max(1024),
+  username: z.string().trim().min(1, 'Informe o usuário.').max(100, 'Use até 100 caracteres no usuário.'),
+  password: z.string().min(1, 'Informe a senha.').max(1024, 'Use até 1024 caracteres na senha.'),
 });
 
 export function SignInPage({ onLogin }: { onLogin(request: LoginRequest): Promise<void> }) {

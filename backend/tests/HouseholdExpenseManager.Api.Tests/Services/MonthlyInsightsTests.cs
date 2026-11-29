@@ -15,8 +15,8 @@ public sealed class MonthlyInsightsTests
     public async Task InsightsMatchConsolidatedHistoryAndFollowRecategorization()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account wallet = new() { Name = "Carteira" };
-        Account reserve = new() { Name = "Reserva" };
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Account reserve = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Reserva" };
         Category market = CreateCategory("Mercado");
         Category transport = CreateCategory("Transporte");
         DateOnly january = new(2027, 1, 1);
@@ -73,8 +73,8 @@ public sealed class MonthlyInsightsTests
     {
         await using AppDbContext context = TestDbContextFactory.Create();
         DateOnly month = new(2026, 10, 1);
-        Account wallet = new() { Name = "Carteira" };
-        Account reserve = new() { Name = "Reserva" };
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Account reserve = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Reserva" };
         context.Transactions.AddRange(
             Entry(wallet, month.AddDays(-1), 25m, type: TransactionType.Transfer, destination: reserve),
             Entry(wallet, month, 1.25m));
@@ -100,7 +100,7 @@ public sealed class MonthlyInsightsTests
     {
         await using AppDbContext context = TestDbContextFactory.Create();
         DateOnly month = new(2026, 11, 1);
-        Account account = new() { Name = "Carteira" };
+        Account account = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
         Category first = CreateCategory("Mercado");
         Category second = CreateCategory("Lazer");
         Category tied = CreateCategory("Saúde");
@@ -127,7 +127,7 @@ public sealed class MonthlyInsightsTests
         Assert.Equal("0.00", Assert.Single(comparison.CategoryChanges, category => category.CategoryId == unchanged.Id).ChangeDecimal);
     }
 
-    private static Category CreateCategory(string name) => new() { Name = name, NormalizedName = name.ToUpperInvariant() };
+    private static Category CreateCategory(string name) => new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = name, NormalizedName = name.ToUpperInvariant() };
 
     private static Transaction Entry(
         Account account,
@@ -137,6 +137,7 @@ public sealed class MonthlyInsightsTests
         TransactionType type = TransactionType.Expense,
         Account? destination = null) => new()
     {
+        WorkspaceId = account.WorkspaceId,
         Account = account,
         TransactionDate = date,
         Amount = amount,

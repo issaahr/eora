@@ -35,9 +35,31 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.ToTable("Accounts");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.BrowserSession", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("BrowserSessions");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Category", b =>
@@ -57,17 +79,55 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("NormalizedName")
+                    b.HasIndex("WorkspaceId", "NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("IX_Categories_NormalizedName");
 
                     b.ToTable("Categories");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.EoraUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NormalizedUsername")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedUsername")
+                        .IsUnique();
+
+                    b.ToTable("Users");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
                 {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
@@ -79,7 +139,7 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<int?>("TransactionId")
                         .HasColumnType("integer");
 
-                    b.HasKey("Id")
+                    b.HasKey("WorkspaceId", "Id")
                         .HasName("PK_ManualEntryReceipts");
 
                     b.HasIndex("TransactionId");
@@ -109,6 +169,23 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("People");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("PersonalWorkspaces");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
@@ -164,24 +241,56 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
-
-                    b.HasIndex("AccountId");
-
-                    b.HasIndex("CategoryId");
-
-                    b.HasIndex("DestinationAccountId");
 
                     b.HasIndex("PersonId");
 
-                    b.HasIndex("TransactionDate", "Id");
+                    b.HasIndex("WorkspaceId", "AccountId");
+
+                    b.HasIndex("WorkspaceId", "CategoryId");
+
+                    b.HasIndex("WorkspaceId", "DestinationAccountId");
+
+                    b.HasIndex("WorkspaceId", "TransactionDate", "Id");
 
                     b.ToTable("Transactions", t =>
                         {
-                            t.HasCheckConstraint("CK_Transactions_OwnerAndDate", "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL) OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Transactions_OwnerAndDate", "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL AND \"WorkspaceId\" IS NULL AND \"CategoryId\" IS NULL) OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL AND \"WorkspaceId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Transactions_TransferDestination", "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL AND \"AccountId\" <> \"DestinationAccountId\") OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Account", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.BrowserSession", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.EoraUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Category", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
@@ -191,30 +300,48 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasForeignKey("TransactionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Transaction");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.EoraUser", null)
+                        .WithOne("Workspace")
+                        .HasForeignKey("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
                 {
-                    b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "Account")
-                        .WithMany()
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("HouseholdExpenseManager.Api.Entities.Category", "Category")
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "DestinationAccount")
-                        .WithMany()
-                        .HasForeignKey("DestinationAccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("HouseholdExpenseManager.Api.Entities.Person", "Person")
                         .WithMany("Transactions")
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "AccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "DestinationAccount")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "DestinationAccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Account");
 
@@ -223,6 +350,12 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Navigation("DestinationAccount");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.EoraUser", b =>
+                {
+                    b.Navigation("Workspace")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>

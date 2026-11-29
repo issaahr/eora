@@ -6,6 +6,7 @@ using System.Text.Json;
 using HouseholdExpenseManager.Api.DTOs.Account.Request;
 using HouseholdExpenseManager.Api.DTOs.Account.Response;
 using HouseholdExpenseManager.Api.Services.Interfaces;
+using HouseholdExpenseManager.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +31,7 @@ public sealed class ApiHardeningTests
         using HttpRequestMessage request = new(HttpMethod.Options, "/api/Transaction/manual-expense/1");
         request.Headers.Add("Origin", origin);
         request.Headers.Add("Access-Control-Request-Method", "PUT");
-        request.Headers.Add("Access-Control-Request-Headers", "content-type,x-transaction-version,idempotency-key");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type,x-transaction-version,idempotency-key,x-csrf-token");
 
         using HttpResponseMessage response = await client.SendAsync(request);
 
@@ -42,6 +43,8 @@ public sealed class ApiHardeningTests
             string headers = string.Join(",", response.Headers.GetValues("Access-Control-Allow-Headers"));
             Assert.Contains("X-Transaction-Version", headers, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("Idempotency-Key", headers, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("X-CSRF-Token", headers, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("true", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Credentials")));
         }
     }
 
@@ -56,7 +59,7 @@ public sealed class ApiHardeningTests
 
         using HttpResponseMessage response = await client.PostAsync("/api/Account", body);
 
-        await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge);
+        await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge, "O corpo da requisição excede o limite.");
     }
 
     [Fact]
@@ -72,22 +75,79 @@ public sealed class ApiHardeningTests
         write.Headers.Add("Origin", FrontendOrigin);
         using HttpResponseMessage secondWrite = await client.SendAsync(write);
 
-        Assert.Equal(HttpStatusCode.BadRequest, firstRead.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, firstWrite.StatusCode);
-        await AssertProblemAsync(secondRead, HttpStatusCode.TooManyRequests);
-        await AssertProblemAsync(secondWrite, HttpStatusCode.TooManyRequests);
+        await AssertProblemAsync(firstRead, HttpStatusCode.Unauthorized, "Autenticação necessária.");
+        await AssertProblemAsync(firstWrite, HttpStatusCode.Unauthorized, "Autenticação necessária.");
+        await AssertProblemAsync(secondRead, HttpStatusCode.TooManyRequests, "Limite de requisições atingido.");
+        await AssertProblemAsync(secondWrite, HttpStatusCode.TooManyRequests, "Limite de requisições atingido.");
         Assert.True(secondRead.Headers.RetryAfter?.Delta > TimeSpan.Zero);
         Assert.True(secondWrite.Headers.RetryAfter?.Delta > TimeSpan.Zero);
         Assert.Contains("Retry-After", secondWrite.Headers.GetValues("Access-Control-Expose-Headers"));
     }
 
     [Fact]
+    public async Task EmptyApiErrorsReturnProblemDetailsWithoutOverwritingProtocolHeaders()
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+            builder.UseSetting("Security:RequestLimits:ReadsPerWindow", "5"));
+        using HttpClient client = CreateClient(factory);
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
+        using HttpResponseMessage missing = await client.GetAsync("/api/rota-inexistente");
+        using HttpResponseMessage wrongMethod = await client.PatchAsync("/api/Account", null);
+
+        await AssertProblemAsync(missing, HttpStatusCode.NotFound, "Recurso não encontrado.");
+        await AssertProblemAsync(wrongMethod, HttpStatusCode.MethodNotAllowed, "Método não permitido.");
+        Assert.Contains("GET", wrongMethod.Content.Headers.Allow);
+    }
+
+    [Fact]
+    public async Task ValidationAndCsrfErrorsReturnLocalizedProblemDetails()
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+            builder.UseSetting("Security:RequestLimits:WritesPerWindow", "4"));
+        using HttpClient client = CreateClient(factory);
+        string csrf = await TestSession.GetCsrfAsync(client);
+
+        using HttpResponseMessage missingToken = await client.PostAsJsonAsync("/api/session/login", new { });
+        await AssertProblemAsync(missingToken, HttpStatusCode.BadRequest, "Token CSRF ausente ou inválido.");
+
+        client.DefaultRequestHeaders.Add("X-CSRF-Token", csrf);
+        using HttpResponseMessage invalidJson = await client.PostAsync("/api/session/login",
+            new StringContent("{\"username\":" + FinancialMarker + "}", Encoding.UTF8, "application/json"));
+        await AssertProblemAsync(invalidJson, HttpStatusCode.BadRequest, "Confira os campos informados.");
+        string invalidBody = await invalidJson.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(FinancialMarker, invalidBody);
+        Assert.DoesNotContain("The request field is required", invalidBody);
+        Assert.Contains("O valor informado", invalidBody);
+
+        using HttpResponseMessage invalidFields = await client.PostAsJsonAsync("/api/session/login",
+            new { username = "", password = "" });
+        await AssertProblemAsync(invalidFields, HttpStatusCode.BadRequest, "Confira os campos informados.");
+        using JsonDocument validation = JsonDocument.Parse(await invalidFields.Content.ReadAsStringAsync());
+        var messages = validation.RootElement.GetProperty("errors").EnumerateObject()
+            .SelectMany(field => field.Value.EnumerateArray())
+            .Select(message => message.GetString());
+        Assert.Contains("Informe o usuário.", messages);
+
+        using HttpResponseMessage invalidCredentials = await TestSession.LoginAsync(client, csrf, valid: false);
+        await AssertProblemAsync(invalidCredentials, HttpStatusCode.Unauthorized, "Usuário ou senha inválidos.");
+
+        using HttpResponseMessage unsupportedType = await client.PostAsync("/api/session/login",
+            new StringContent("entrada de teste", Encoding.UTF8, "text/plain"));
+        await AssertProblemAsync(unsupportedType, HttpStatusCode.UnsupportedMediaType, "Tipo de conteúdo não suportado.");
+    }
+
+    [Fact]
     public async Task ProductionRequiresHttpsAndOmitsSwagger()
     {
-        await using WebApplicationFactory<Program> factory = CreateFactory();
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+            builder.UseSetting("Security:RequestLimits:ReadsPerWindow", "3"));
         using HttpClient client = CreateClient(factory);
         using HttpResponseMessage response = await client.GetAsync("http://localhost/api/Account");
-        using HttpResponseMessage swagger = await client.GetAsync("/swagger/v1/swagger.json");
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
+        string sessionCookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.StartsWith("eora.session="));
+        using HttpRequestMessage swaggerRequest = new(HttpMethod.Get, "/swagger/v1/swagger.json");
+        swaggerRequest.Headers.Add("Cookie", sessionCookie.Split(';')[0]);
+        using HttpResponseMessage swagger = await client.SendAsync(swaggerRequest);
 
         Assert.Equal(HttpStatusCode.TemporaryRedirect, response.StatusCode);
         Assert.Equal("https://localhost/api/Account", response.Headers.Location?.AbsoluteUri);
@@ -113,7 +173,7 @@ public sealed class ApiHardeningTests
             context.Request.Headers["X-Forwarded-Proto"] = "https";
         });
 
-        Assert.Equal(trusted ? 400 : 307, response.Response.StatusCode);
+        Assert.Equal(trusted ? 401 : 307, response.Response.StatusCode);
     }
 
     [Fact]
@@ -122,6 +182,7 @@ public sealed class ApiHardeningTests
         using RecordingLoggerProvider logger = new();
         await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
         {
+            builder.UseSetting("Security:RequestLimits:ReadsPerWindow", "3");
             builder.ConfigureLogging(logging => logging.AddProvider(logger));
             builder.ConfigureServices(services =>
             {
@@ -130,20 +191,23 @@ public sealed class ApiHardeningTests
             });
         });
         using HttpClient client = CreateClient(factory);
+        using HttpResponseMessage login = await TestSession.LoginAsync(client);
         using HttpResponseMessage response = await client.GetAsync($"/api/Account?description={FinancialMarker}");
 
-        string traceId = await AssertProblemAsync(response, HttpStatusCode.InternalServerError);
+        string traceId = await AssertProblemAsync(response, HttpStatusCode.InternalServerError, "Erro interno do servidor.");
         Assert.DoesNotContain(FinancialMarker, await response.Content.ReadAsStringAsync());
         Assert.DoesNotContain(logger.Messages, message => message.Contains(FinancialMarker, StringComparison.Ordinal));
         Assert.Contains(logger.Messages, message => message.Contains(traceId, StringComparison.Ordinal));
     }
 
-    private static async Task<string> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status)
+    private static async Task<string> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string title)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal((int)status, problem.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(response.RequestMessage!.RequestUri!.AbsolutePath, problem.RootElement.GetProperty("instance").GetString());
         string? traceId = problem.RootElement.GetProperty("traceId").GetString();
         Assert.False(string.IsNullOrEmpty(traceId));
         return traceId!;
@@ -153,6 +217,7 @@ public sealed class ApiHardeningTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
+            TestSession.Configure(builder);
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=hem08_test");
             builder.UseSetting("Security:AllowedOrigins:0", FrontendOrigin);
             builder.UseSetting("Security:RequestLimits:MaxBodyBytes", "1024");

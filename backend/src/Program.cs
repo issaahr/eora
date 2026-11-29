@@ -1,14 +1,68 @@
+using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Middlewares;
 using HouseholdExpenseManager.Api.Services;
 using HouseholdExpenseManager.Api.Services.Interfaces;
+using HouseholdExpenseManager.Api.Security;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+bool provisionUser = args is ["--create-user", _];
+WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser ? [] : args);
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+
+builder.Services.AddScoped<BrowserSessions>();
+builder.Services.AddSingleton(TimeProvider.System);
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Eora");
+if (builder.Configuration["Security:DataProtectionKeyPath"] is { Length: > 0 } keyPath)
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
+}
+CookieSecurePolicy secureCookies = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+{
+    options.Cookie.Name = "eora.session";
+    options.Cookie.Path = "/api";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = secureCookies;
+    options.SlidingExpiration = false;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        BrowserSessions sessions = context.HttpContext.RequestServices.GetRequiredService<BrowserSessions>();
+        if (!await sessions.IsActiveAsync(context.Principal, context.HttpContext.RequestAborted))
+        {
+            context.RejectPrincipal();
+        }
+    };
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization(options =>
+{
+    AuthorizationPolicy personalAccess = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireClaim(ClaimTypes.NameIdentifier)
+        .RequireClaim(WorkspaceScope.Claim)
+        .Build();
+    options.DefaultPolicy = personalAccess;
+    options.FallbackPolicy = personalAccess;
+});
 
 ApiRequestLimits requestLimits = ApiRequestLimits.ReadOptions(builder.Configuration);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = requestLimits.MaxBodyBytes);
@@ -24,8 +78,41 @@ string connectionString = builder.Configuration.GetConnectionString("DefaultConn
         "A string de conexão 'DefaultConnection' não foi configurada."
     );
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-Token";
+    options.SuppressReadingTokenFromFormBody = true;
+    options.Cookie.Name = "eora.csrf";
+    options.Cookie.Path = "/api";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = secureCookies;
+});
+
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context => ApiProblems.Complete(context.HttpContext, context.ProblemDetails));
+
 // MVC
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<ValidateCsrfFilter>();
+        ApiProblems.ConfigureBindingMessages(options.ModelBindingMessageProvider);
+    })
+    .AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false)
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        foreach (var (status, error) in options.ClientErrorMapping)
+        {
+            error.Title = ApiProblems.Title(status);
+        }
+
+        var defaultResponse = options.InvalidModelStateResponseFactory;
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            ApiProblems.LocalizeBindingErrors(context.ModelState);
+            return defaultResponse(context);
+        };
+    });
 
 // Validação automática dos DTOs
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -47,6 +134,13 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // Persistência
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped(services =>
+{
+    var accessor = services.GetRequiredService<IHttpContextAccessor>();
+    return new WorkspaceScope(() =>
+        Guid.TryParse(accessor.HttpContext?.User.FindFirstValue(WorkspaceScope.Claim), out Guid id) ? id : null);
+});
 builder.Services.AddDbContext<AppDbContext>(options => options
     .UseNpgsql(connectionString)
     .EnableSensitiveDataLogging(false));
@@ -77,7 +171,8 @@ foreach (string origin in allowedOrigins)
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(allowedOrigins)
     .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version")
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version", "X-CSRF-Token")
+    .AllowCredentials()
     .WithExposedHeaders("Retry-After")));
 
 // Monitoramento
@@ -85,6 +180,13 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (provisionUser)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await UserProvisioningCommand.RunAsync(
+        scope.ServiceProvider.GetRequiredService<AppDbContext>(), args[1]);
+    return;
+}
 
 if (trustedForwarding is not null)
 {
@@ -119,14 +221,32 @@ if (app.Environment.IsDevelopment())
 
 app.UseRouting();
 app.UseCors("Frontend");
+
+app.Use((context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
+    return next(context);
+});
+app.UseStatusCodePages(context =>
+{
+    HttpContext http = context.HttpContext;
+    return http.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+        ? ApiProblems.WriteAsync(http, http.Response.StatusCode)
+        : Task.CompletedTask;
+});
 app.UseRateLimiter();
 app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBodyBytes
     ? ApiRequestLimits.RejectOversizedBodyAsync(context)
     : next(context));
-
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 
 await app.RunAsync();
 

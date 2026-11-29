@@ -67,6 +67,41 @@ Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o Po
 
 Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
 
+## Acesso individual
+
+Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
+
+A sessão dura 30 dias a partir do login. O cookie persiste no navegador e o PostgreSQL mantém o registro de sessão. Sair revoga a sessão do navegador que efetuou a operação. O Compose guarda as chaves de proteção em volume próprio. Em outro ambiente, configure `Security__DataProtectionKeyPath` para um diretório persistente e restrinja o acesso à conta da API. Réplicas que atendem à mesma instalação devem usar o mesmo conjunto de chaves.
+
+As rotas financeiras exigem uma sessão válida e resolvem o espaço pessoal a partir dela. A API retorna `401` sem sessão válida, `403` para identidades sem acesso e `404` quando um ID de outro espaço é usado em uma operação sobre um registro. O endpoint `/health` retorna apenas o estado de saúde.
+
+Para usar a API, consulte `GET /api/session/csrf` e guarde o cookie retornado. Envie o campo `token` no cabeçalho `X-CSRF-Token` ao chamar `POST /api/session/login` com o usuário e a senha. Consulte `GET /api/session` para confirmar o login. Ao editar um lançamento ou chamar `POST /api/session/logout`, consulte o token novamente com o cookie de sessão e envie o cabeçalho na gravação. A API retorna `400` quando o token está ausente ou inválido.
+
+### Respostas de erro da API
+
+As rotas em `/api` usam `application/problem+json` nos erros gerados pela aplicação. O campo `title` traz uma mensagem curta em português. Use o status HTTP para decidir como tratar a resposta e `traceId` para relacioná-la aos logs. Erros de validação incluem `errors` por campo. Conflitos e regras de negócio podem incluir `detail`. Uma resposta `429` informa em `Retry-After` quanto esperar antes de tentar novamente.
+
+Em desenvolvimento, consulte `GET /api/session` sem o cookie de sessão. O exemplo abaixo mostra os campos principais da resposta `401` com um identificador fictício.
+
+```json
+{
+  "status": 401,
+  "title": "Autenticação necessária.",
+  "instance": "/api/session",
+  "traceId": "identificador-de-teste"
+}
+```
+
+Use o mesmo hostname para frontend e API em desenvolvimento, mesmo com portas distintas. Se forem publicados em origens HTTPS distintas, mantenha-os no mesmo site e autorize a origem exata no CORS.
+
+### Banco com Livro-caixa existente
+
+Pare a API e faça backup do banco antes da migração. Usando a conexão administrativa e o projeto `backend/src`, aplique primeiro `dotnet ef database update AddPersonalWorkspaces --project backend/src`. Provisione o usuário que deve receber os dados pelo comando acima. Para executar o comando dentro de um contêiner sem iniciar o servidor, use `docker compose run --rm backend --create-user ana-teste` com a imagem da versão atual.
+
+No cliente ou processo que aplicará as demais migrations, acrescente `Options=-c eora.existing_workspace_id=<UUID_DO_ESPAÇO>` à string de conexão, mantendo a credencial no armazenamento local de segredos. Execute `dotnet ef database update --project backend/src` e remova a opção temporária da conexão ao terminar. A migração exige um espaço existente quando há dados financeiros a transferir. Contas do Livro-caixa, categorias, lançamentos por conta e recibos vão para esse espaço. Os registros do desafio em `Person` ficam separados. As antigas rotas de pessoas e transações por pessoa deixam de ser expostas pela API.
+
+A reversão do isolamento é bloqueada se houver dados financeiros em mais de um espaço. Se precisar voltar à versão anterior nesse cenário, pare a API e restaure um backup anterior à migração em outra instância. Valide o backup antes de redirecionar a aplicação e mantenha o banco atual para preservar os dados gravados depois do backup.
+
 ## Limites da API
 
 As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.
@@ -218,16 +253,24 @@ Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do 
 
 ### Verificação relacional da classificação
 
-Use apenas um PostgreSQL descartável com as migrations aplicadas. Crie uma conta vazia com `POST /api/Account` e substitua o valor de `"AccountId"` pelo identificador retornado antes de executar a carga abaixo. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.
+Use apenas um PostgreSQL descartável com as migrations aplicadas. Siga o fluxo de sessão e CSRF descrito acima e crie uma conta vazia com `POST /api/Account`. Substitua `1` pelo ID retornado na cláusula `WHERE` da carga. A consulta usa o espaço pessoal da própria conta e deve inserir 22 registros. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.
 
 ```sql
-INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
-VALUES (1, 'Despesa de ingestão fictícia', 'Expense', 3.02, DATE '2026-10-01', NOW(), NULL),
-       (1, 'Receita de controle', 'Income', 99.00, DATE '2026-10-03', NOW(), 'Manual');
-
-INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
-SELECT 1, 'Despesa manual fictícia ' || n, 'Expense', 1.00, DATE '2026-10-03', NOW(), 'Manual'
-FROM generate_series(1, 20) AS fixture(n);
+WITH fixture(description, kind, amount, transaction_date, origin) AS (
+    VALUES ('Despesa de ingestão fictícia', 'Expense', 3.02, DATE '2026-10-01', NULL),
+           ('Receita de controle', 'Income', 99.00, DATE '2026-10-03', 'Manual')
+    UNION ALL
+    SELECT 'Despesa manual fictícia ' || n, 'Expense', 1.00, DATE '2026-10-03', 'Manual'
+    FROM generate_series(1, 20) AS samples(n)
+)
+INSERT INTO "Transactions" (
+    "AccountId", "WorkspaceId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin"
+)
+SELECT account."Id", account."WorkspaceId", fixture.description, fixture.kind, fixture.amount,
+       fixture.transaction_date, NOW(), fixture.origin
+FROM "Accounts" AS account
+CROSS JOIN fixture
+WHERE account."Id" = 1;
 ```
 
 Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.

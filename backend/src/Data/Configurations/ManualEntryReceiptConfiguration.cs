@@ -10,7 +10,9 @@ public sealed class ManualEntryReceiptConfiguration : IEntityTypeConfiguration<M
 
     public void Configure(EntityTypeBuilder<ManualEntryReceipt> builder)
     {
-        builder.HasKey(receipt => receipt.Id).HasName(PrimaryKey);
+        builder.HasKey(receipt => new { receipt.WorkspaceId, receipt.Id }).HasName(PrimaryKey);
+        builder.HasOne<PersonalWorkspace>().WithMany().HasForeignKey(receipt => receipt.WorkspaceId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Property(receipt => receipt.Id).ValueGeneratedNever();
         builder.Property(receipt => receipt.RequestHash).HasMaxLength(64);
         builder.HasOne(receipt => receipt.Transaction)

@@ -48,6 +48,8 @@ Suba a aplicação:
 docker compose up --build
 ```
 
+Após a primeira inicialização em um banco vazio, [provisione um usuário](./backend/README.md#acesso-individual). Se já houver dados no Livro-caixa, siga o [procedimento de migração](./backend/README.md#banco-com-livro-caixa-existente) antes de iniciar a API atualizada.
+
 Serviços disponíveis:
 
 | Serviço | Endereço |

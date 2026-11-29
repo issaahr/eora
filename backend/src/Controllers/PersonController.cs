@@ -8,7 +8,9 @@ namespace HouseholdExpenseManager.Api.Controllers;
 /// <summary>
 /// Gerencia operações relacionadas às pessoas.
 /// </summary>
-[ApiController]
+[NonController]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status403Forbidden)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [Route("api/[controller]")]
 public sealed class PersonController(IPersonService service) : ControllerBase

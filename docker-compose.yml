@@ -41,6 +41,8 @@ services:
       Security__AllowedOrigins__1: http://127.0.0.1:${EORA_FRONTEND_PORT:-5173}
     ports:
       - "127.0.0.1:${EORA_API_PORT:-8080}:8080"
+    volumes:
+      - api-protection-keys:/root/.aspnet/DataProtection-Keys
     restart: unless-stopped
     depends_on:
       postgres:
@@ -59,3 +61,4 @@ services:
 
 volumes:
   postgres-data:
+  api-protection-keys:

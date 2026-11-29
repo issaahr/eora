@@ -46,11 +46,9 @@ export const eoraTokens = {
     inset: 4,
   },
   layout: { wideGutter: 9 },
+  frame: { width: '2px', inset: '4px', outer: '6px' },
   summary: {
     columns: 'minmax(0, 58fr) minmax(0, 42fr)',
-    frameWidth: '2px',
-    frameInset: '4px',
-    frameOuter: '6px',
     expenseInk: '#ff8f6b',
     panelRule: '3px double',
     guideRule: '2px dotted',

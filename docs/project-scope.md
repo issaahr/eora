@@ -1,6 +1,6 @@
 # Escopo do MVP
 
-O Household Expense Manager é um gerenciador privado de finanças pessoais para uma pessoa com várias contas bancárias, manuais e de cartão. Cada transação pertence a uma conta. O novo histórico começa vazio, pois os registros do desafio técnico são dados de teste. Atribuição de gastos por pessoa, cadastro de membros e sincronização de outros titulares ficam para uma etapa posterior. [Decisões da HEM-01](https://github.com/issaahr/household-expense-manager/issues/1)
+O Household Expense Manager é um gerenciador privado de finanças pessoais para uma pessoa com várias contas bancárias, manuais e de cartão. Uma instalação pode atender várias pessoas, cada uma com login próprio e espaço isolado. Cada transação pertence a uma conta do seu espaço. O novo histórico começa vazio, pois os registros do desafio técnico são dados de teste. Núcleos familiares, convites e compartilhamento de gastos ficam para uma entrega posterior. Cada conexão bancária alimenta o espaço pessoal do usuário autorizado. [Decisões da HEM-01](https://github.com/issaahr/household-expense-manager/issues/1)
 
 ## Histórico e classificação
 

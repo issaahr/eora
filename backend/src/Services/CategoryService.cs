@@ -20,6 +20,7 @@ public sealed class CategoryService(AppDbContext context) : ICategoryService
         string name = request.Name.Trim();
         Category category = new()
         {
+            WorkspaceId = context.WorkspaceId,
             Name = name,
             NormalizedName = name.Normalize(NormalizationForm.FormC).ToUpperInvariant()
         };
@@ -45,7 +46,7 @@ public sealed class CategoryService(AppDbContext context) : ICategoryService
     /// <inheritdoc />
     public async Task<IReadOnlyList<CategoryResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
-        return await context.Categories
+        return await context.PersonalCategories
             .AsNoTracking()
             .OrderBy(category => category.NormalizedName)
             .Select(category => new CategoryResponse(category.Id, category.Name))

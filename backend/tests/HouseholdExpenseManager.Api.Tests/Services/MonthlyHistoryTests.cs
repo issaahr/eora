@@ -16,14 +16,14 @@ public sealed class MonthlyHistoryTests
     public async Task History_ShouldPageFilteredRowsAndCountTransfersOnlyInAccountMovement()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account wallet = new() { Name = "Carteira" };
-        Account savings = new() { Name = "Reserva" };
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Account savings = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Reserva" };
         DateOnly date = new(2026, 10, 31);
 
         context.Accounts.AddRange(wallet, savings);
         context.Transactions.Add(new Transaction
         {
-            Account = wallet, Amount = 100m, Type = TransactionType.Income,
+            WorkspaceId = context.WorkspaceId, Account = wallet, Amount = 100m, Type = TransactionType.Income,
             TransactionDate = date, Description = "Receita de teste"
         });
         await context.SaveChangesAsync();
@@ -67,41 +67,41 @@ public sealed class MonthlyHistoryTests
     public async Task History_ShouldApplyAllFiltersBeforeCountingAndPaging()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account wallet = new() { Name = "Carteira" };
-        Account savings = new() { Name = "Reserva" };
-        Category food = new() { Name = "Alimentação", NormalizedName = "ALIMENTAÇÃO" };
-        Category travel = new() { Name = "Transporte", NormalizedName = "TRANSPORTE" };
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Account savings = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Reserva" };
+        Category food = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Alimentação", NormalizedName = "ALIMENTAÇÃO" };
+        Category travel = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Transporte", NormalizedName = "TRANSPORTE" };
         DateOnly october = new(2026, 10, 1);
         DateOnly date = october.AddDays(14);
         Transaction first = new()
         {
-            Account = wallet, Category = food, Amount = 20.01m, Type = TransactionType.Expense,
+            WorkspaceId = context.WorkspaceId, Account = wallet, Category = food, Amount = 20.01m, Type = TransactionType.Expense,
             TransactionDate = date, Description = "Despesa anterior", Origin = TransactionOrigin.Manual
         };
         Transaction second = new()
         {
-            Account = wallet, Category = food, Amount = 35.52m, Type = TransactionType.Expense,
+            WorkspaceId = context.WorkspaceId, Account = wallet, Category = food, Amount = 35.52m, Type = TransactionType.Expense,
             TransactionDate = date, Description = "Despesa mais recente"
         };
         context.Transactions.AddRange(first, second,
             new Transaction
             {
-                Account = wallet, Category = food, Amount = 100m, Type = TransactionType.Income,
+                WorkspaceId = context.WorkspaceId, Account = wallet, Category = food, Amount = 100m, Type = TransactionType.Income,
                 TransactionDate = date, Description = "Outro tipo"
             },
             new Transaction
             {
-                Account = wallet, Category = travel, Amount = 200m, Type = TransactionType.Expense,
+                WorkspaceId = context.WorkspaceId, Account = wallet, Category = travel, Amount = 200m, Type = TransactionType.Expense,
                 TransactionDate = date, Description = "Outra categoria"
             },
             new Transaction
             {
-                Account = savings, Category = food, Amount = 300m, Type = TransactionType.Expense,
+                WorkspaceId = context.WorkspaceId, Account = savings, Category = food, Amount = 300m, Type = TransactionType.Expense,
                 TransactionDate = date, Description = "Outra conta"
             },
             new Transaction
             {
-                Account = wallet, Category = food, Amount = 400m, Type = TransactionType.Expense,
+                WorkspaceId = context.WorkspaceId, Account = wallet, Category = food, Amount = 400m, Type = TransactionType.Expense,
                 TransactionDate = october.AddDays(-1), Description = "Outro mês"
             });
         await context.SaveChangesAsync();
@@ -126,23 +126,23 @@ public sealed class MonthlyHistoryTests
     public async Task History_ShouldIncludeBothKindsOfEntriesWithoutCategory()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account wallet = new() { Name = "Carteira" };
-        Category food = new() { Name = "Alimentação", NormalizedName = "ALIMENTAÇÃO" };
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Category food = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Alimentação", NormalizedName = "ALIMENTAÇÃO" };
         DateOnly month = new(2026, 10, 1);
         context.Transactions.AddRange(
             new Transaction
             {
-                Account = wallet, Amount = 20.01m, Type = TransactionType.Expense,
+                WorkspaceId = context.WorkspaceId, Account = wallet, Amount = 20.01m, Type = TransactionType.Expense,
                 TransactionDate = month, Description = "Sem classificação inicial"
             },
             new Transaction
             {
-                Account = wallet, Amount = 8.20m, Type = TransactionType.Expense,
+                WorkspaceId = context.WorkspaceId, Account = wallet, Amount = 8.20m, Type = TransactionType.Expense,
                 TransactionDate = month, Description = "Categoria removida", CategoryManuallySet = true
             },
             new Transaction
             {
-                Account = wallet, Category = food, Amount = 30m, Type = TransactionType.Expense,
+                WorkspaceId = context.WorkspaceId, Account = wallet, Category = food, Amount = 30m, Type = TransactionType.Expense,
                 TransactionDate = month, Description = "Com categoria"
             });
         await context.SaveChangesAsync();
@@ -166,8 +166,8 @@ public sealed class MonthlyHistoryTests
     public async Task ManualIncome_ShouldUpdateMonthlyTotalsWhenCreatedMovedAndDeleted()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account wallet = new() { Name = "Carteira" };
-        Account savings = new() { Name = "Reserva" };
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Account savings = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Reserva" };
         context.Accounts.AddRange(wallet, savings);
         await context.SaveChangesAsync();
         TransactionService service = new(context);

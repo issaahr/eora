@@ -97,7 +97,7 @@ public sealed class TransactionService(AppDbContext context)
         uint? version = null)
     {
         const string transactionNotFound = "Lançamento do Livro-caixa não encontrado.";
-        Transaction transaction = await context.Transactions.FirstOrDefaultAsync(
+        Transaction transaction = await context.PersonalTransactions.FirstOrDefaultAsync(
             entry => entry.Id == id && entry.AccountId != null, cancellationToken)
             ?? throw new NotFoundException(transactionNotFound);
         EnsureVersion(transaction, version);
@@ -105,7 +105,7 @@ public sealed class TransactionService(AppDbContext context)
         Category? category = null;
         if (request.CategoryId is int categoryId)
         {
-            category = await context.Categories.FirstOrDefaultAsync(
+            category = await context.PersonalCategories.FirstOrDefaultAsync(
                 entry => entry.Id == categoryId, cancellationToken)
                 ?? throw new NotFoundException("Categoria não encontrada.");
         }
@@ -297,7 +297,7 @@ public sealed class TransactionService(AppDbContext context)
 
     private IQueryable<Transaction> QueryHistoryPeriod(DateOnly start, DateOnly end)
     {
-        return context.Transactions.AsNoTracking()
+        return context.PersonalTransactions.AsNoTracking()
             .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end);
     }
 
@@ -420,13 +420,19 @@ public sealed class TransactionService(AppDbContext context)
                 return replay;
             }
 
-            receipt = new ManualEntryReceipt { Id = key, RequestHash = hash };
+            receipt = new ManualEntryReceipt { WorkspaceId = context.WorkspaceId, Id = key, RequestHash = hash };
         }
 
         Account? destination = request is ManualTransferRequest transfer
             ? await GetTransferDestinationAsync(transfer, cancellationToken)
             : null;
-        Transaction transaction = new() { Description = request.Description.Trim(), Type = type, Origin = TransactionOrigin.Manual };
+        Transaction transaction = new()
+        {
+            WorkspaceId = context.WorkspaceId,
+            Description = request.Description.Trim(),
+            Type = type,
+            Origin = TransactionOrigin.Manual
+        };
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
         context.Transactions.Add(transaction);
         if (receipt is not null)
@@ -471,7 +477,7 @@ public sealed class TransactionService(AppDbContext context)
     private async Task<AccountTransactionResponse?> ReplayManualEntryAsync(
         Guid key, string hash, CancellationToken cancellationToken)
     {
-        ManualEntryReceipt? receipt = await context.ManualEntryReceipts.AsNoTracking()
+        ManualEntryReceipt? receipt = await context.PersonalReceipts.AsNoTracking()
             .SingleOrDefaultAsync(entry => entry.Id == key, cancellationToken);
         if (receipt is null)
         {
@@ -482,7 +488,7 @@ public sealed class TransactionService(AppDbContext context)
             throw new ConflictException("Esta chave de idempotência já foi usada com outros dados.");
         }
 
-        return await ProjectHistory(context.Transactions.AsNoTracking()
+        return await ProjectHistory(context.PersonalTransactions.AsNoTracking()
                 .Where(transaction => transaction.Id == receipt.TransactionId))
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ConflictException("O lançamento desta solicitação já foi excluído.");
@@ -528,13 +534,13 @@ public sealed class TransactionService(AppDbContext context)
 
     private async Task<Account> GetAccountAsync(int id, CancellationToken cancellationToken)
     {
-        return await context.Accounts.FirstOrDefaultAsync(account => account.Id == id, cancellationToken)
+        return await context.PersonalAccounts.FirstOrDefaultAsync(account => account.Id == id, cancellationToken)
             ?? throw new NotFoundException("Conta não encontrada.");
     }
 
     private async Task<Transaction> GetManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken)
     {
-        return await context.Transactions.Include(transaction => transaction.Category).FirstOrDefaultAsync(transaction =>
+        return await context.PersonalTransactions.Include(transaction => transaction.Category).FirstOrDefaultAsync(transaction =>
             transaction.Id == id
             && transaction.Origin == TransactionOrigin.Manual
             && transaction.Type == type, cancellationToken)

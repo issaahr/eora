@@ -46,6 +46,14 @@ Aplicam regras que dependem do domínio ou do banco de dados. No MVP, a transaç
 
 ---
 
+## Identidade e acesso
+
+Usuários são provisionados individualmente. Cada usuário tem um espaço pessoal. A sessão autenticada define o espaço das consultas e gravações. O PostgreSQL também restringe vínculos entre lançamentos, contas e categorias ao mesmo espaço. O catálogo e as chaves de idempotência são escopados por espaço.
+
+A sessão do navegador tem validade fixa de 30 dias e pode ser revogada no servidor. O PostgreSQL guarda o hash do identificador aleatório da sessão. O navegador recebe um cookie protegido pelo ASP.NET Core. As chaves de proteção sobrevivem à recriação da API em um volume separado no Compose. A interface consulta a sessão novamente ao retomar a aba e remove a tela privada se o servidor rejeitar o acesso ou se a verificação falhar.
+
+O núcleo familiar terá escopo próprio em uma entrega futura. A participação em um núcleo não concede acesso ao Livro-caixa pessoal nem às conexões bancárias dos membros.
+
 ## Regras de negócio
 
 ### Rules
@@ -82,7 +90,7 @@ No Livro-caixa, o formulário converte a vírgula do formato brasileiro em ponto
 
 ### Entrada e sincronização
 
-O lançamento manual e a ingestão compartilham as regras financeiras. O conector bancário e o importador de planilhas traduzem entradas externas para um contrato comum. Autenticação, paginação, eventos e tipos de resposta específicos do Pluggy ficam no conector. [Sincronização com o Pluggy](https://github.com/issaahr/household-expense-manager/issues/13)
+A conexão bancária ou o lote de planilha determina o espaço pessoal de destino por um vínculo persistido pelo servidor. O lançamento manual e a ingestão compartilham as regras financeiras. O conector bancário e o importador de planilhas traduzem entradas externas para um contrato comum. Autenticação, paginação, eventos e tipos de resposta específicos do Pluggy ficam no conector. [Sincronização com o Pluggy](https://github.com/issaahr/household-expense-manager/issues/13)
 
 ---
 

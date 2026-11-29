@@ -16,9 +16,9 @@ public sealed class TransactionCategoryTests
     public async Task ManualEntry_ShouldKeepManualDecisionAfterChangingAndClearingItsCategory()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account account = new() { Name = "Carteira de teste" };
-        Category food = new() { Name = "Alimentação", NormalizedName = "ALIMENTAÇÃO" };
-        Category market = new() { Name = "Mercado", NormalizedName = "MERCADO" };
+        Account account = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira de teste" };
+        Category food = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Alimentação", NormalizedName = "ALIMENTAÇÃO" };
+        Category market = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Mercado", NormalizedName = "MERCADO" };
         context.AddRange(account, food, market);
         await context.SaveChangesAsync();
         TransactionService service = new(context);
@@ -64,11 +64,12 @@ public sealed class TransactionCategoryTests
     public async Task SetCategoryAsync_ShouldClassifyAnAccountEntryWithoutManualOrigin()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Category category = new() { Name = "Transporte", NormalizedName = "TRANSPORTE" };
+        Category category = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Transporte", NormalizedName = "TRANSPORTE" };
         DateOnly date = new(2026, 11, 7);
         Transaction transaction = new()
         {
-            Account = new Account { Name = "Conta de teste" },
+            WorkspaceId = context.WorkspaceId,
+            Account = new Account { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Conta de teste" },
             Description = "Movimento externo de teste",
             Amount = 20.01m,
             Type = TransactionType.Expense,
@@ -92,7 +93,7 @@ public sealed class TransactionCategoryTests
     public async Task SetCategoryAsync_ShouldRejectMissingCategoriesAndEntriesOutsideTheLedger()
     {
         await using AppDbContext context = TestDbContextFactory.Create();
-        Account account = new() { Name = "Carteira de teste" };
+        Account account = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira de teste" };
         Transaction legacy = new()
         {
             Person = new Person { Name = "Pessoa de teste", BirthDate = new DateOnly(1990, 1, 1) },

@@ -1,15 +1,25 @@
 using Microsoft.EntityFrameworkCore;
 using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Security;
 
 namespace HouseholdExpenseManager.Api.Data;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, WorkspaceScope workspace) : DbContext(options)
 {
+    public DbSet<BrowserSession> BrowserSessions => Set<BrowserSession>();
+    public DbSet<EoraUser> Users => Set<EoraUser>();
+    public DbSet<PersonalWorkspace> PersonalWorkspaces => Set<PersonalWorkspace>();
     public DbSet<Person> People => Set<Person>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<ManualEntryReceipt> ManualEntryReceipts => Set<ManualEntryReceipt>();
+
+    public Guid WorkspaceId => workspace.RequireId();
+    public IQueryable<Account> PersonalAccounts => Accounts.Where(account => account.WorkspaceId == WorkspaceId);
+    public IQueryable<Category> PersonalCategories => Categories.Where(category => category.WorkspaceId == WorkspaceId);
+    public IQueryable<Transaction> PersonalTransactions => Transactions.Where(transaction => transaction.WorkspaceId == WorkspaceId);
+    public IQueryable<ManualEntryReceipt> PersonalReceipts => ManualEntryReceipts.Where(receipt => receipt.WorkspaceId == WorkspaceId);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

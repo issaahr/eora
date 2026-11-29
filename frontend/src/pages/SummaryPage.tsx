@@ -38,7 +38,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
         p: { xs: 4, sm: 5 },
         borderColor: 'text.primary',
         borderWidth: eoraTokens.summary.frameWidth,
-        boxShadow: `0 0 0 ${theme.spacing(eoraTokens.summary.frameInset / eoraTokens.spacingUnit)} ${theme.palette.background.paper}, 0 0 0 ${eoraTokens.summary.frameOuter}px ${theme.palette.text.primary}`,
+        boxShadow: `0 0 0 ${eoraTokens.summary.frameInset} ${theme.palette.background.paper}, 0 0 0 ${eoraTokens.summary.frameOuter} ${theme.palette.text.primary}`,
       })}
     >
       <Typography
@@ -57,7 +57,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
 function SummaryTotals({ data }: { data: MonthlySummary }) {
   const rows = [
     { label: 'Receitas', amount: data.incomeDecimal, color: 'success.main', symbol: '▲' },
-    { label: 'Despesas', amount: data.expenseDecimal, color: 'error.main', symbol: '▼' },
+    { label: 'Despesas', amount: data.expenseDecimal, color: eoraTokens.summary.expenseInk, symbol: '▼' },
     { label: 'Movimentação líquida do mês', amount: data.netMovementDecimal, color: 'text.primary' },
   ];
 
@@ -83,7 +83,7 @@ function SummaryTotals({ data }: { data: MonthlySummary }) {
               aria-hidden="true"
               sx={{ flex: 1, minWidth: 8, borderBottom: eoraTokens.summary.guideRule, borderColor: 'text.secondary' }}
             />
-            <Typography component="dd" variant="amount" color={color} sx={{ m: 0, overflowWrap: 'anywhere' }}>
+            <Typography component="dd" variant="amount" sx={{ color, m: 0, overflowWrap: 'anywhere' }}>
               {symbol && (
                 <Box component="span" aria-hidden="true">
                   {symbol}{' '}
@@ -128,7 +128,10 @@ function SpendingByCategory({ data }: { data: MonthlySummary }) {
 
             return (
               <Box component="li" key={categoryId ?? 'uncategorized'} sx={{ minWidth: 0 }}>
-                <Stack direction="row" sx={{ justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 3 }}>
+                <Stack
+                  direction="row"
+                  sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', columnGap: 3 }}
+                >
                   <Link
                     component={RouterLink}
                     to={historyLink(data.month.slice(0, 7), true, categoryId ?? 'uncategorized')}
@@ -188,7 +191,13 @@ function SpendingIncreases({ comparison, month }: Pick<MonthlySummary, 'comparis
                   key={category.categoryId}
                   component="li"
                   direction="row"
-                  sx={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, overflowWrap: 'anywhere' }}
+                  sx={{
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 2,
+                    overflowWrap: 'anywhere',
+                  }}
                 >
                   <Link
                     component={RouterLink}
@@ -197,7 +206,7 @@ function SpendingIncreases({ comparison, month }: Pick<MonthlySummary, 'comparis
                   >
                     {category.categoryName}
                   </Link>
-                  <Typography variant="amount" color="error.main">
+                  <Typography variant="amount" sx={{ color: eoraTokens.summary.expenseInk }}>
                     +{formatDecimalCurrency(category.changeDecimal)}
                   </Typography>
                 </Stack>
@@ -219,26 +228,28 @@ export function SummaryPage() {
   return (
     <Stack spacing={6} sx={{ px: 2 }}>
       <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        sx={{ gap: 4, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+        direction={{ xs: 'column', md: 'row' }}
+        sx={{ gap: 4, alignItems: { md: 'center' }, justifyContent: 'space-between' }}
       >
         <Typography component="h1" variant="h1">
           Balanço de {monthLabel(month)}
         </Typography>
-        <TextField
-          label="Mês"
-          type="month"
-          slotProps={{ inputLabel: { shrink: true } }}
-          value={month}
-          onChange={({ target: { value } }) => {
-            if (isCalendarMonth(value)) setSearch({ month: value });
-          }}
-          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, maxWidth: '100%' }}
-        />
+        <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+          <TextField
+            label="Mês"
+            type="month"
+            slotProps={{ inputLabel: { shrink: true } }}
+            value={month}
+            onChange={({ target: { value } }) => {
+              if (isCalendarMonth(value)) setSearch({ month: value });
+            }}
+            sx={{ maxWidth: '100%', '& input': { colorScheme: 'dark' } }}
+          />
+          <Button component={RouterLink} to={historyLink(month)} variant="outlined">
+            Ver Livro-caixa do mês
+          </Button>
+        </Stack>
       </Stack>
-      <Button component={RouterLink} to={historyLink(month)} variant="outlined" sx={{ alignSelf: 'flex-start' }}>
-        Ver Livro-caixa do mês
-      </Button>
       {result.status === 'loading' && (
         <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
           <CircularProgress size={20} aria-hidden="true" />

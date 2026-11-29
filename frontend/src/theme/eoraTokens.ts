@@ -47,8 +47,9 @@ export const eoraTokens = {
   },
   summary: {
     frameWidth: '2px',
-    frameInset: 4,
-    frameOuter: 6,
+    frameInset: '4px',
+    frameOuter: '6px',
+    expenseInk: '#ff8f6b',
     panelRule: '3px double',
     guideRule: '2px dotted',
     shareBarHeight: 8,

@@ -1,0 +1,149 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { App } from '../App';
+import { api } from '../services/api';
+import type { MonthlySummary } from '../types/monthlySummary';
+import { TransactionType } from '../types/transaction';
+import { todayInFortaleza } from '../utils/calendar';
+
+vi.mock('../services/api', () => ({ api: { get: vi.fn() } }));
+
+const market = { categoryId: 2, categoryName: 'Mercado', expenseDecimal: '30.35' };
+const summary: MonthlySummary = {
+  month: '2026-11-01',
+  incomeDecimal: '70368744177664.01',
+  expenseDecimal: '35.45',
+  netMovementDecimal: '70368744177628.56',
+  uncategorizedExpenseDecimal: '5.10',
+  categories: [market],
+  comparison: {
+    previousMonth: '2026-10-01',
+    categoryChanges: [],
+    largestIncreases: [
+      { ...market, currentExpenseDecimal: '30.35', previousExpenseDecimal: '20.10', changeDecimal: '10.25' },
+    ],
+  },
+};
+
+const emptyHistory = {
+  items: [],
+  totalCount: 0,
+  page: 1,
+  pageSize: 20,
+  incomeDecimal: '0.00',
+  expenseDecimal: '0.00',
+  netMovementDecimal: '0.00',
+};
+
+function BackButton() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate(-1)}>Voltar no navegador</button>;
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: summary });
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/70\.368\.744\.177\.664,01/);
+  expect(screen.getByRole('link', { name: 'Resumo' })).toHaveAttribute('aria-current', 'page');
+  expect(api.get).toHaveBeenCalledWith(
+    '/api/transaction/history/insights',
+    expect.objectContaining({
+      params: { month: `${todayInFortaleza().slice(0, 7)}-01` },
+    }),
+  );
+  const categoryPanel = within(screen.getByRole('region', { name: 'Despesas por categoria' }));
+  expect(categoryPanel.getByText('86%')).toBeVisible();
+  expect(categoryPanel.getByText('14%')).toBeVisible();
+  expect(categoryPanel.getByRole('link', { name: 'Sem categoria' })).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Maiores altas de gastos' })).toHaveTextContent(/10,25/);
+});
+
+it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.get)
+    .mockRejectedValueOnce(new Error('Falha na consulta'))
+    .mockResolvedValueOnce({ data: summary })
+    .mockResolvedValueOnce({
+      data: {
+        ...summary,
+        month: '2026-12-01',
+        incomeDecimal: '0.00',
+        expenseDecimal: '0.00',
+        netMovementDecimal: '0.00',
+        uncategorizedExpenseDecimal: '0.00',
+        categories: [],
+        comparison: null,
+      },
+    });
+  render(
+    <MemoryRouter initialEntries={['/summary?month=2026-11']}>
+      <App />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByRole('status')).toHaveTextContent('Carregando resumo do mês');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
+  await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(await screen.findByRole('region', { name: 'Totais do mês' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-12' } });
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Nenhuma receita ou despesa neste mês.');
+  expect(screen.getByText('Sem dados para comparar com o mês anterior.')).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith(
+    '/api/transaction/history/insights',
+    expect.objectContaining({
+      params: { month: '2026-12-01' },
+    }),
+  );
+});
+
+it.each([
+  { link: 'Ver Livro-caixa do mês', filters: {}, label: 'Todas as categorias' },
+  { link: 'Despesas', filters: { type: TransactionType.Expense }, label: 'Todas as categorias' },
+  { link: 'Mercado', filters: { type: TransactionType.Expense, categoryId: 2 }, label: 'Categoria · Mercado' },
+  { link: 'Sem categoria', filters: { type: TransactionType.Expense, uncategorized: true }, label: 'Sem categoria' },
+])('abre o Livro-caixa com o mês e os filtros do link $link', async ({ link, filters, label }) => {
+  const user = userEvent.setup();
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/transaction/history/insights') return { data: summary };
+    if (url === '/api/category') return { data: [{ id: 2, name: 'Mercado' }] };
+    if (url === '/api/account') return { data: [] };
+    return { data: emptyHistory };
+  });
+  render(
+    <MemoryRouter initialEntries={['/summary?month=2026-11']}>
+      <App />
+      <BackButton />
+    </MemoryRouter>,
+  );
+
+  const [target] = await screen.findAllByRole('link', { name: link });
+  await user.click(target);
+  expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
+  expect(screen.getByLabelText('Mês')).toHaveValue('2026-11');
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Filtrar por categoria' })).toHaveTextContent(label));
+  expect(api.get).toHaveBeenCalledWith(
+    '/api/transaction/history/paged',
+    expect.objectContaining({
+      params: { month: '2026-11-01', page: 1, accountId: null, ...filters },
+    }),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Voltar no navegador' }));
+  await waitFor(() =>
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/api/transaction/history/insights')).toHaveLength(
+      2,
+    ),
+  );
+  expect(screen.getByLabelText('Mês')).toHaveValue('2026-11');
+});

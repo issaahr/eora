@@ -75,6 +75,10 @@ A sessão dura até oito horas. Sair revoga a sessão atual. As sessões são ma
 
 As rotas financeiras exigem uma sessão do titular. A API retorna `401` sem sessão válida e `403` para identidades autenticadas sem acesso. O espaço financeiro pertence ao titular configurado para a instalação. O servidor define esse escopo a partir da identidade autenticada e, para integrações futuras, das conexões internas que pertencem à instalação. O endpoint `/health` fica disponível para sondas e retorna apenas o estado de saúde.
 
+Para usar a API, consulte `GET /api/session/csrf` e guarde o cookie retornado. Envie o campo `token` no cabeçalho `X-CSRF-Token` ao chamar `POST /api/session/login` com o usuário e a senha. Consulte `GET /api/session` para confirmar o login. Ao editar um lançamento ou chamar `POST /api/session/logout`, consulte o token novamente com o cookie de sessão e envie o cabeçalho na gravação. A API retorna `400` quando o token está ausente ou inválido.
+
+Use o mesmo hostname para frontend e API em desenvolvimento, mesmo com portas distintas. Se forem publicados em origens HTTPS distintas, mantenha-os no mesmo site e autorize a origem exata no CORS.
+
 ## Limites da API
 
 As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.

@@ -8,6 +8,7 @@ using HouseholdExpenseManager.Api.Services.Interfaces;
 using HouseholdExpenseManager.Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 if (args is ["--hash-owner-password"])
@@ -24,14 +25,16 @@ builder.Services.AddSingleton(new OwnerCredentials(builder.Configuration));
 builder.Services.AddSingleton<OwnerSessions>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
+CookieSecurePolicy secureCookies = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
     options.Cookie.Name = "eora.session";
+    options.Cookie.Path = "/api";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-        ? CookieSecurePolicy.SameAsRequest
-        : CookieSecurePolicy.Always;
+    options.Cookie.SecurePolicy = secureCookies;
     options.SlidingExpiration = false;
     options.Events.OnValidatePrincipal = context =>
     {
@@ -78,8 +81,19 @@ string connectionString = builder.Configuration.GetConnectionString("DefaultConn
         "A string de conexão 'DefaultConnection' não foi configurada."
     );
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-Token";
+    options.SuppressReadingTokenFromFormBody = true;
+    options.Cookie.Name = "eora.csrf";
+    options.Cookie.Path = "/api";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = secureCookies;
+});
+
 // MVC
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
 // Validação automática dos DTOs
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -131,7 +145,8 @@ foreach (string origin in allowedOrigins)
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(allowedOrigins)
     .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version")
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version", "X-CSRF-Token")
+    .AllowCredentials()
     .WithExposedHeaders("Retry-After")));
 
 // Monitoramento

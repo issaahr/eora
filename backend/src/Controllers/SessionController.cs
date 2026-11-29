@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HouseholdExpenseManager.Api.DTOs.Session.Request;
 using HouseholdExpenseManager.Api.DTOs.Session.Response;
 using HouseholdExpenseManager.Api.Security;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -13,8 +14,19 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [Route("api/session")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-public sealed class SessionController(OwnerCredentials owner, OwnerSessions sessions) : ControllerBase
+public sealed class SessionController(OwnerCredentials owner, OwnerSessions sessions, IAntiforgery antiforgery) : ControllerBase
 {
+    /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
+    /// <returns>Token para enviar no cabeçalho X-CSRF-Token.</returns>
+    [HttpGet("csrf")]
+    [AllowAnonymous]
+    [ProducesResponseType<CsrfResponse>(StatusCodes.Status200OK)]
+    public ActionResult<CsrfResponse> GetCsrf()
+    {
+        AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(HttpContext);
+        return Ok(new CsrfResponse(tokens.RequestToken!));
+    }
+
     /// <summary>Autentica o titular e inicia uma sessão privada.</summary>
     /// <param name="request">Credenciais do titular configurado no servidor.</param>
     /// <returns>Identidade autenticada e cookie de sessão.</returns>
@@ -60,6 +72,7 @@ public sealed class SessionController(OwnerCredentials owner, OwnerSessions sess
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Logout()
     {

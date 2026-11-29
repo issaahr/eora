@@ -238,16 +238,24 @@ Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do 
 
 ### Verificação relacional da classificação
 
-Use apenas um PostgreSQL descartável com as migrations aplicadas. Crie uma conta vazia com `POST /api/Account` e substitua o valor de `"AccountId"` pelo identificador retornado antes de executar a carga abaixo. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.
+Use apenas um PostgreSQL descartável com as migrations aplicadas. Siga o fluxo de sessão e CSRF descrito acima e crie uma conta vazia com `POST /api/Account`. Substitua `1` pelo ID retornado na cláusula `WHERE` da carga. A consulta usa o espaço pessoal da própria conta e deve inserir 22 registros. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.
 
 ```sql
-INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
-VALUES (1, 'Despesa de ingestão fictícia', 'Expense', 3.02, DATE '2026-10-01', NOW(), NULL),
-       (1, 'Receita de controle', 'Income', 99.00, DATE '2026-10-03', NOW(), 'Manual');
-
-INSERT INTO "Transactions" ("AccountId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin")
-SELECT 1, 'Despesa manual fictícia ' || n, 'Expense', 1.00, DATE '2026-10-03', NOW(), 'Manual'
-FROM generate_series(1, 20) AS fixture(n);
+WITH fixture(description, kind, amount, transaction_date, origin) AS (
+    VALUES ('Despesa de ingestão fictícia', 'Expense', 3.02, DATE '2026-10-01', NULL),
+           ('Receita de controle', 'Income', 99.00, DATE '2026-10-03', 'Manual')
+    UNION ALL
+    SELECT 'Despesa manual fictícia ' || n, 'Expense', 1.00, DATE '2026-10-03', 'Manual'
+    FROM generate_series(1, 20) AS samples(n)
+)
+INSERT INTO "Transactions" (
+    "AccountId", "WorkspaceId", "Description", "Type", "Amount", "TransactionDate", "CreatedAt", "Origin"
+)
+SELECT account."Id", account."WorkspaceId", fixture.description, fixture.kind, fixture.amount,
+       fixture.transaction_date, NOW(), fixture.origin
+FROM "Accounts" AS account
+CROSS JOIN fixture
+WHERE account."Id" = 1;
 ```
 
 Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.

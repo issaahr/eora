@@ -26,7 +26,7 @@ describe('TransactionForm', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({
         description: 'Conta de energia',
-        amount: 150.5,
+        amount: '150.50',
         type: TransactionType.Expense,
         personId: 1,
       });
@@ -51,7 +51,7 @@ describe('TransactionForm', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('O valor da transação deve ser positivo')).toBeInTheDocument();
+      expect(screen.getByText('Informe um valor positivo.')).toBeInTheDocument();
     });
 
     expect(onSubmit).not.toHaveBeenCalled();

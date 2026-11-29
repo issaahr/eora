@@ -118,7 +118,7 @@ public class CreateTransactionRequestValidatorTests
         // Arrange
         CreateTransactionRequest request = new()
         {
-            Description = new string('A', 501),
+            Description = new string('A', 251),
             Amount = 150,
             Type = TransactionType.Expense,
             PersonId = 1
@@ -163,6 +163,23 @@ public class CreateTransactionRequestValidatorTests
         );
     }
 
+
+    [Theory]
+    [InlineData("1.005")]
+    [InlineData("0.001")]
+    [InlineData("10000000000000000.00")]
+    public void Should_Reject_Amounts_Outside_Database_Precision(string amount)
+    {
+        CreateTransactionRequest request = new()
+        {
+            Description = "Compra fictícia",
+            Amount = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture),
+            Type = TransactionType.Expense,
+            PersonId = 1
+        };
+
+        Assert.Contains(validator.Validate(request).Errors, e => e.PropertyName == nameof(request.Amount));
+    }
 
     [Fact]
     public void Should_Fail_When_PersonId_Is_Invalid()

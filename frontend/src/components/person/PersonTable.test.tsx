@@ -91,7 +91,7 @@ describe('PersonTable', () => {
 
     expect(onCreateTransaction).toHaveBeenCalledWith({
       description: 'Compra mercado',
-      amount: 100,
+      amount: '100.00',
       type: 0,
       personId: 1,
     });

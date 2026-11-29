@@ -16,12 +16,14 @@ public sealed class CreateTransactionRequestValidator
             .WithMessage("A descrição é obrigatória.")
             .MinimumLength(2)
             .WithMessage("A descrição deve possuir pelo menos 2 caracteres.")
-            .MaximumLength(500)
-            .WithMessage("A descrição deve possuir no máximo 500 caracteres.");
+            .MaximumLength(Entities.Transaction.DescriptionMaxLength)
+            .WithMessage("A descrição deve possuir no máximo {MaxLength} caracteres.");
 
         RuleFor(x => x.Amount)
             .GreaterThan(0)
-            .WithMessage("O valor da transação deve ser positivo.");
+            .WithMessage("O valor da transação deve ser positivo.")
+            .PrecisionScale(18, 2, ignoreTrailingZeros: true)
+            .WithMessage("Informe um valor com até duas casas decimais dentro do limite permitido.");
 
         RuleFor(x => x.Type)
             .Must(type => type is Enums.TransactionType.Expense or Enums.TransactionType.Income)

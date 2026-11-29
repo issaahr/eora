@@ -9,19 +9,21 @@ const accountId = z
   .regex(/^[1-9]\d*$/, 'Selecione uma conta.')
   .transform(Number);
 
+export const decimalAmountSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+([,.]\d{1,2})?$/, 'Informe o valor com até duas casas decimais.')
+  .transform((value) => {
+    const [whole, fraction = ''] = value.replace(',', '.').split('.');
+    return `${whole.replace(/^0+(?=\d)/, '')}.${fraction.padEnd(2, '0')}`;
+  })
+  .refine((value) => value !== '0.00', 'Informe um valor positivo.')
+  .refine((value) => value.length <= 19, 'Use até 16 algarismos antes dos centavos.');
+
 const entrySchema = z.object({
   accountId,
   description: z.string().trim().min(1, 'Informe a descrição.').max(250, 'Use até 250 caracteres.'),
-  amount: z
-    .string()
-    .trim()
-    .regex(/^\d+([,.]\d{1,2})?$/, 'Informe o valor com até duas casas decimais.')
-    .transform((value) => {
-      const [whole, fraction = ''] = value.replace(',', '.').split('.');
-      return `${whole.replace(/^0+(?=\d)/, '')}.${fraction.padEnd(2, '0')}`;
-    })
-    .refine((value) => value !== '0.00', 'Informe um valor positivo.')
-    .refine((value) => value.length <= 19, 'Use até 16 algarismos antes dos centavos.'),
+  amount: decimalAmountSchema,
   transactionDate: z.iso.date({ error: 'Informe a data da movimentação.' }),
 });
 

@@ -87,6 +87,8 @@ Com a aplicação rodando, o Swagger fica disponível em `/swagger`.
 
 ### Conta manual e histórico mensal
 
+Na rota legada `POST /api/Transaction`, crie antes uma pessoa fictícia e use o ID retornado. Envie, por exemplo, `{"personId":1,"description":"Mercado de teste","amount":"89.50","type":0}`. A resposta é `201`. Valores com mais de duas casas significativas, como `"1.005"`, ou acima de `"9999999999999999.99"` retornam `400`.
+
 Pelo Livro-caixa, crie uma conta manual, registre uma despesa com a data da movimentação e confira o mês. Para exercitar o mesmo fluxo pelo Swagger, use dados fictícios.
 
 | Operação | Requisição | Resultado esperado |

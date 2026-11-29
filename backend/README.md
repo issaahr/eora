@@ -147,6 +147,25 @@ No histórico paginado, `type` aceita `Expense`, `Income` ou `Transfer` (respect
 
 Os filtros são combinados antes da contagem, dos totais e da paginação. Uma consulta válida sem correspondências retorna `200` com lista vazia e totais zerados. Tipos inválidos, IDs menores que 1 e a combinação de `categoryId` com `uncategorized=true` retornam `400`.
 
+### Consultar totais mensais e comparação por categoria
+
+Use `GET /api/Transaction/history/insights?month=2026-10-01` para consultar todas as contas no mês da movimentação. O parâmetro `month` é obrigatório e aceita o primeiro dia do mês. Uma data inválida ou fora do primeiro dia retorna `400`.
+
+Em uma base descartável, crie uma conta e uma categoria fictícia chamada Mercado de teste. Use o ID da conta no corpo dos lançamentos. Atribua as duas despesas à categoria com `PUT /api/Transaction/{id}/category`.
+
+| Rota de criação | Data da movimentação | Descrição | Valor |
+| --- | --- | --- | --- |
+| `POST /api/Transaction/manual-expense` | `2026-09-30` | Mercado de setembro | `"20.10"` |
+| `POST /api/Transaction/manual-expense` | `2026-10-01` | Mercado de outubro | `"30.35"` |
+| `POST /api/Transaction/manual-expense` | `2026-10-31` | Despesa sem categoria | `"5.10"` |
+| `POST /api/Transaction/manual-income` | `2026-10-10` | Receita de outubro | `"100.00"` |
+
+A consulta de outubro retorna `200`, com `incomeDecimal: "100.00"`, `expenseDecimal: "35.45"`, `netMovementDecimal: "64.55"` e `uncategorizedExpenseDecimal: "5.10"`. A categoria Mercado soma `"30.35"` no mês e aparece em `comparison.largestIncreases` com `changeDecimal: "10.25"`. Consulte `GET /api/Transaction/history/paged?month=2026-10-01` para conferir os totais consolidados. Filtre por `type=Expense` e pelo `categoryId` ou por `uncategorized=true` para conferir os subtotais.
+
+Valores monetários são textos decimais em BRL. A movimentação líquida representa receitas menos despesas. Transferências próprias ficam fora desse cálculo. Um mês vazio retorna totais zerados e uma lista de categorias vazia.
+
+A comparação existe quando ambos os meses têm receita ou despesa. Uma categoria presente em só um deles usa zero no outro. `categoryChanges` inclui altas, quedas e categorias estáveis. `largestIncreases` traz até três aumentos, do maior para o menor, com empate resolvido pelo identificador da categoria. Despesas sem categoria aparecem no total próprio. Quando falta base de comparação, `comparison` é `null`.
+
 ### Catálogo de categorias
 
 O catálogo começa vazio. Use `POST /api/Category` pelo Swagger com um nome fictício.

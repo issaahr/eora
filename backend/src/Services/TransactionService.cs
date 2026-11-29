@@ -113,6 +113,108 @@ public sealed class TransactionService(AppDbContext context)
     }
 
     /// <inheritdoc />
+    public async Task<MonthlyInsightsResponse> GetMonthlyInsightsAsync(DateOnly month, CancellationToken cancellationToken)
+    {
+        DateOnly previousMonth = month == DateOnly.MinValue ? month : month.AddMonths(-1);
+        List<MonthlyLedgerTotal> monthlyTotals = await QueryMonthlyLedgerTotalsAsync(previousMonth, month, cancellationToken);
+        ILookup<bool, MonthlyLedgerTotal> totalsByPeriod = monthlyTotals
+            .ToLookup(total => total.Year == month.Year && total.Month == month.Month);
+        IEnumerable<MonthlyLedgerTotal> totals = totalsByPeriod[true];
+        decimal income = totals.Where(total => total.Type == TransactionType.Income).Sum(total => total.Amount);
+        List<MonthlyLedgerTotal> expenses = totals.Where(total => total.Type == TransactionType.Expense).ToList();
+        decimal expense = expenses.Sum(total => total.Amount);
+        decimal uncategorizedExpense = expenses.Where(total => total.CategoryId == null).Sum(total => total.Amount);
+
+        return new MonthlyInsightsResponse(
+            month,
+            FormatDecimal(income),
+            FormatDecimal(expense),
+            FormatDecimal(income - expense),
+            FormatDecimal(uncategorizedExpense),
+            expenses.Where(total => total.CategoryId.HasValue)
+                .OrderBy(total => total.CategoryId)
+                .Select(total => new MonthlyCategorySpendingResponse(
+                    total.CategoryId!.Value,
+                    total.CategoryName!,
+                    FormatDecimal(total.Amount)))
+                .ToList(),
+            BuildSpendingComparison(previousMonth, totals, totalsByPeriod[false]));
+    }
+
+    private static MonthlySpendingComparisonResponse? BuildSpendingComparison(
+        DateOnly previousMonth,
+        IEnumerable<MonthlyLedgerTotal> currentTotals,
+        IEnumerable<MonthlyLedgerTotal> previousTotals)
+    {
+        if (!currentTotals.Any() || !previousTotals.Any())
+        {
+            return null;
+        }
+
+        var categoryChanges = currentTotals.Select(total => (Total: total, IsCurrentMonth: true))
+            .Concat(previousTotals.Select(total => (Total: total, IsCurrentMonth: false)))
+            .Where(entry => entry.Total.CategoryId.HasValue)
+            .GroupBy(entry => entry.Total.CategoryId!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                decimal current = group.Where(entry => entry.IsCurrentMonth).Sum(entry => entry.Total.Amount);
+                decimal previous = group.Where(entry => !entry.IsCurrentMonth).Sum(entry => entry.Total.Amount);
+                decimal change = current - previous;
+                return (Change: change, Response: new MonthlyCategoryChangeResponse(
+                    group.Key,
+                    group.First().Total.CategoryName!,
+                    FormatDecimal(current),
+                    FormatDecimal(previous),
+                    FormatDecimal(change)));
+            })
+            .ToList();
+
+        return new MonthlySpendingComparisonResponse(
+            previousMonth,
+            categoryChanges.Select(category => category.Response).ToList(),
+            categoryChanges.Where(category => category.Change > 0m)
+                .OrderByDescending(category => category.Change)
+                .ThenBy(category => category.Response.CategoryId)
+                .Take(3)
+                .Select(category => category.Response)
+                .ToList());
+    }
+
+    private Task<List<MonthlyLedgerTotal>> QueryMonthlyLedgerTotalsAsync(
+        DateOnly firstMonth,
+        DateOnly lastMonth,
+        CancellationToken cancellationToken)
+    {
+        return QueryHistoryPeriod(firstMonth, EndOfMonth(lastMonth))
+            .Where(transaction => transaction.Type == TransactionType.Income || transaction.Type == TransactionType.Expense)
+            .GroupBy(transaction => new
+            {
+                transaction.TransactionDate!.Value.Year,
+                transaction.TransactionDate.Value.Month,
+                transaction.Type,
+                CategoryId = transaction.Type == TransactionType.Expense ? transaction.CategoryId : null,
+                CategoryName = transaction.Type == TransactionType.Expense && transaction.Category != null
+                    ? transaction.Category.Name
+                    : null
+            })
+            .Select(group => new MonthlyLedgerTotal(
+                group.Key.Year, group.Key.Month, group.Key.Type, group.Key.CategoryId, group.Key.CategoryName,
+                group.Sum(transaction => transaction.Amount)))
+            .ToListAsync(cancellationToken);
+    }
+
+    private sealed record MonthlyLedgerTotal(
+        int Year,
+        int Month,
+        TransactionType Type,
+        int? CategoryId,
+        string? CategoryName,
+        decimal Amount);
+
+    private static string FormatDecimal(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
     public async Task<MonthlyHistoryResponse> GetPagedHistoryAsync(HistoryQuery query, CancellationToken cancellationToken)
     {
         IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId);
@@ -170,14 +272,20 @@ public sealed class TransactionService(AppDbContext context)
     private IQueryable<Transaction> QueryHistory(DateOnly month, int? accountId)
     {
         DateOnly start = new(month.Year, month.Month, 1);
-        DateOnly end = new(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
-
-        IQueryable<Transaction> history = context.Transactions.AsNoTracking()
-            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end);
+        IQueryable<Transaction> history = QueryHistoryPeriod(start, EndOfMonth(month));
         return accountId.HasValue
             ? history.Where(transaction => transaction.AccountId == accountId || transaction.DestinationAccountId == accountId)
             : history;
     }
+
+    private IQueryable<Transaction> QueryHistoryPeriod(DateOnly start, DateOnly end)
+    {
+        return context.Transactions.AsNoTracking()
+            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end);
+    }
+
+    private static DateOnly EndOfMonth(DateOnly month) =>
+        new(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
 
     private static IOrderedQueryable<Transaction> OrderHistory(IQueryable<Transaction> history)
     {

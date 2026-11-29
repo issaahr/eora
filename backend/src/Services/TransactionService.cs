@@ -115,7 +115,11 @@ public sealed class TransactionService(AppDbContext context)
     /// <inheritdoc />
     public async Task<MonthlyInsightsResponse> GetMonthlyInsightsAsync(DateOnly month, CancellationToken cancellationToken)
     {
-        List<MonthlyLedgerTotal> totals = await QueryMonthlyLedgerTotalsAsync(month, month, cancellationToken);
+        DateOnly previousMonth = month == DateOnly.MinValue ? month : month.AddMonths(-1);
+        List<MonthlyLedgerTotal> monthlyTotals = await QueryMonthlyLedgerTotalsAsync(previousMonth, month, cancellationToken);
+        ILookup<bool, MonthlyLedgerTotal> totalsByPeriod = monthlyTotals
+            .ToLookup(total => total.Year == month.Year && total.Month == month.Month);
+        IEnumerable<MonthlyLedgerTotal> totals = totalsByPeriod[true];
         decimal income = totals.Where(total => total.Type == TransactionType.Income).Sum(total => total.Amount);
         List<MonthlyLedgerTotal> expenses = totals.Where(total => total.Type == TransactionType.Expense).ToList();
         decimal expense = expenses.Sum(total => total.Amount);
@@ -133,6 +137,47 @@ public sealed class TransactionService(AppDbContext context)
                     total.CategoryId!.Value,
                     total.CategoryName!,
                     FormatDecimal(total.Amount)))
+                .ToList(),
+            BuildSpendingComparison(previousMonth, totals, totalsByPeriod[false]));
+    }
+
+    private static MonthlySpendingComparisonResponse? BuildSpendingComparison(
+        DateOnly previousMonth,
+        IEnumerable<MonthlyLedgerTotal> currentTotals,
+        IEnumerable<MonthlyLedgerTotal> previousTotals)
+    {
+        if (!currentTotals.Any() || !previousTotals.Any())
+        {
+            return null;
+        }
+
+        var categoryChanges = currentTotals.Select(total => (Total: total, IsCurrentMonth: true))
+            .Concat(previousTotals.Select(total => (Total: total, IsCurrentMonth: false)))
+            .Where(entry => entry.Total.CategoryId.HasValue)
+            .GroupBy(entry => entry.Total.CategoryId!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                decimal current = group.Where(entry => entry.IsCurrentMonth).Sum(entry => entry.Total.Amount);
+                decimal previous = group.Where(entry => !entry.IsCurrentMonth).Sum(entry => entry.Total.Amount);
+                decimal change = current - previous;
+                return (Change: change, Response: new MonthlyCategoryChangeResponse(
+                    group.Key,
+                    group.First().Total.CategoryName!,
+                    FormatDecimal(current),
+                    FormatDecimal(previous),
+                    FormatDecimal(change)));
+            })
+            .ToList();
+
+        return new MonthlySpendingComparisonResponse(
+            previousMonth,
+            categoryChanges.Select(category => category.Response).ToList(),
+            categoryChanges.Where(category => category.Change > 0m)
+                .OrderByDescending(category => category.Change)
+                .ThenBy(category => category.Response.CategoryId)
+                .Take(3)
+                .Select(category => category.Response)
                 .ToList());
     }
 

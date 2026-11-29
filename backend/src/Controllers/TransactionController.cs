@@ -196,6 +196,29 @@ public sealed class TransactionController(
     }
 
     /// <summary>
+    /// Consolida o Livro-caixa de todas as contas e compara gastos por categoria com o mês anterior.
+    /// </summary>
+    /// <param name="month" example="2026-10-01">Primeiro dia do mês, no formato AAAA-MM-01.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Totais e gastos por categoria, com comparação quando os dois meses têm receitas ou despesas.</returns>
+    [HttpGet("history/insights")]
+    [ProducesResponseType<MonthlyInsightsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<MonthlyInsightsResponse>> GetMonthlyInsights(
+        [FromQuery, BindRequired] DateOnly month,
+        CancellationToken cancellationToken)
+    {
+        if (month.Day != 1)
+        {
+            ModelState.AddModelError(nameof(month), "Informe o primeiro dia do mês.");
+            return ValidationProblem(ModelState);
+        }
+
+        return Ok(await service.GetMonthlyInsightsAsync(month, cancellationToken));
+    }
+
+    /// <summary>
     /// Lista uma página do mês, com filtros opcionais de conta, tipo e categoria.
     /// </summary>
     /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e filtros. Use uma categoria específica ou selecione Sem categoria.</param>

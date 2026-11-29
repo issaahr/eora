@@ -1,8 +1,8 @@
 import { Alert, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
 import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
-import type { OwnerSessionResult } from './hooks/useOwnerSession';
-import { useOwnerSession } from './hooks/useOwnerSession';
+import type { UserSessionResult } from './hooks/useUserSession';
+import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
 import { HistoryPage } from './pages/HistoryPage';
 import { SignInPage } from './pages/SignInPage';
@@ -15,12 +15,20 @@ function HistoryRoute() {
   return <HistoryPage key={search.toString()} initialFilters={historyLinkFilters(search)} />;
 }
 
-function RequireOwner({ result }: { result: OwnerSessionResult }) {
+function RequireSession({ result }: { result: UserSessionResult }) {
   const location = useLocation();
   return result.status === 'ready' ? (
-    <Outlet />
+    <Outlet key={result.user.username} />
   ) : (
-    <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
+    <Navigate
+      to="/login"
+      replace
+      state={
+        result.status === 'anonymous' && result.signedOut
+          ? undefined
+          : { returnTo: location.pathname + location.search }
+      }
+    />
   );
 }
 
@@ -32,7 +40,7 @@ function AfterSignIn() {
 }
 
 export function App() {
-  const session = useOwnerSession();
+  const session = useUserSession();
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
@@ -52,7 +60,7 @@ export function App() {
             path="/login"
             element={session.result.status === 'ready' ? <AfterSignIn /> : <SignInPage onLogin={session.login} />}
           />
-          <Route element={<RequireOwner result={session.result} />}>
+          <Route element={<RequireSession result={session.result} />}>
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
               <Route path="/history" element={<HistoryRoute />} />

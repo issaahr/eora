@@ -29,6 +29,18 @@ beforeEach(() => {
         },
       };
     }
+    if (url === '/api/transaction/history/insights') {
+      return {
+        data: {
+          incomeDecimal: '0.00',
+          expenseDecimal: '0.00',
+          netMovementDecimal: '0.00',
+          uncategorizedExpenseDecimal: '0.00',
+          categories: [],
+          comparison: null,
+        },
+      };
+    }
     return { data: [] };
   });
 });
@@ -36,7 +48,7 @@ beforeEach(() => {
 it('pede login e retoma a rota interna com o filtro do Livro-caixa', async () => {
   vi.mocked(sessionService.get).mockResolvedValue(null);
   vi.mocked(sessionService.login).mockResolvedValue({
-    username: 'titular fictício',
+    username: 'usuário fictício',
     expiresAt: new Date(Date.now() + 600_000).toISOString(),
   });
   const user = userEvent.setup();
@@ -49,7 +61,7 @@ it('pede login e retoma a rota interna com o filtro do Livro-caixa', async () =>
   expect(await screen.findByRole('heading', { name: 'Entrar no Eora' })).toBeVisible();
   expect(api.get).not.toHaveBeenCalled();
   const typedPassword = crypto.randomUUID();
-  await user.type(screen.getByLabelText('Usuário'), 'titular fictício');
+  await user.type(screen.getByLabelText('Usuário'), 'usuário fictício');
   await user.type(screen.getByLabelText('Senha'), typedPassword);
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
@@ -57,7 +69,7 @@ it('pede login e retoma a rota interna com o filtro do Livro-caixa', async () =>
   expect(screen.getByLabelText('Mês')).toHaveValue('2026-11');
   expect(sessionService.login).toHaveBeenCalledOnce();
   const submittedRequest = vi.mocked(sessionService.login).mock.calls[0][0];
-  expect(submittedRequest.username).toBe('titular fictício');
+  expect(submittedRequest.username).toBe('usuário fictício');
   expect(submittedRequest.password).toBe(typedPassword);
 });
 
@@ -71,7 +83,7 @@ it('exibe erro genérico em login inválido e mantém o formulário de entrada',
     </MemoryRouter>,
   );
 
-  await user.type(await screen.findByLabelText('Usuário'), 'titular fictício');
+  await user.type(await screen.findByLabelText('Usuário'), 'usuário fictício');
   await user.type(screen.getByLabelText('Senha'), crypto.randomUUID());
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
@@ -83,8 +95,8 @@ it('oculta o Livro-caixa quando o prazo da sessão termina sem uma nova requisi�
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   try {
     vi.mocked(sessionService.get).mockResolvedValue({
-      username: 'titular fictício',
-      expiresAt: new Date(Date.now() + 1000).toISOString(),
+      username: 'usuário fictício',
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
     });
     await act(async () => {
       render(
@@ -96,7 +108,11 @@ it('oculta o Livro-caixa quando o prazo da sessão termina sem uma nova requisi�
 
     expect(screen.getByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
     act(() => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(25 * 86_400_000);
+    });
+    expect(screen.getByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
+    act(() => {
+      vi.advanceTimersByTime(5 * 86_400_000);
     });
     expect(screen.getByRole('heading', { name: 'Entrar no Eora' })).toBeVisible();
   } finally {
@@ -106,7 +122,7 @@ it('oculta o Livro-caixa quando o prazo da sessão termina sem uma nova requisi�
 
 it.each(['logout', 'sessão expirada'])('oculta o Livro-caixa após %s', async (mode) => {
   vi.mocked(sessionService.get).mockResolvedValue({
-    username: 'titular fictício',
+    username: 'usuário fictício',
     expiresAt: new Date(Date.now() + 600_000).toISOString(),
   });
   vi.mocked(sessionService.logout).mockResolvedValue(undefined);
@@ -128,5 +144,27 @@ it.each(['logout', 'sessão expirada'])('oculta o Livro-caixa após %s', async (
   }
 
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Entrar no Eora' })).toBeVisible());
+  expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
+});
+
+it('abre o Resumo ao trocar de usuário depois de sair do Livro-caixa', async () => {
+  const expiresAt = new Date(Date.now() + 600_000).toISOString();
+  vi.mocked(sessionService.get).mockResolvedValue({ username: 'ana', expiresAt });
+  vi.mocked(sessionService.login).mockResolvedValue({ username: 'bruno', expiresAt });
+  vi.mocked(sessionService.logout).mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={['/history?accountId=123']}>
+      <App />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Sair' }));
+  await user.type(await screen.findByLabelText('Usuário'), 'bruno');
+  await user.type(screen.getByLabelText('Senha'), crypto.randomUUID());
+  await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+  expect(await screen.findByRole('heading', { name: /Balanço de/ })).toBeVisible();
   expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
 });

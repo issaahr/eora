@@ -1,4 +1,4 @@
-export interface OwnerSession {
+export interface UserSession {
   username: string;
   expiresAt: string;
 }

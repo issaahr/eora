@@ -1,6 +1,9 @@
 using System.Data;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.Data.Configurations;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Enums;
@@ -9,6 +12,7 @@ using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HouseholdExpenseManager.Api.Services;
 
@@ -21,9 +25,9 @@ public sealed class TransactionService(AppDbContext context)
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> CreateManualExpenseAsync(
         ManualTransactionRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? idempotencyKey = null)
     {
-        return await CreateManualTransactionAsync(request, TransactionType.Expense, null, cancellationToken);
+        return await CreateManualTransactionAsync(request, TransactionType.Expense, idempotencyKey, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -44,9 +48,9 @@ public sealed class TransactionService(AppDbContext context)
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> CreateManualIncomeAsync(
         ManualTransactionRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? idempotencyKey = null)
     {
-        return await CreateManualTransactionAsync(request, TransactionType.Income, null, cancellationToken);
+        return await CreateManualTransactionAsync(request, TransactionType.Income, idempotencyKey, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -66,10 +70,9 @@ public sealed class TransactionService(AppDbContext context)
 
     /// <inheritdoc />
     public async Task<AccountTransactionResponse> CreateManualTransferAsync(
-        ManualTransferRequest request, CancellationToken cancellationToken)
+        ManualTransferRequest request, CancellationToken cancellationToken, Guid? idempotencyKey = null)
     {
-        Account destination = await GetTransferDestinationAsync(request, cancellationToken);
-        return await CreateManualTransactionAsync(request, TransactionType.Transfer, destination, cancellationToken);
+        return await CreateManualTransactionAsync(request, TransactionType.Transfer, idempotencyKey, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -413,13 +416,89 @@ public sealed class TransactionService(AppDbContext context)
 
 
     private async Task<AccountTransactionResponse> CreateManualTransactionAsync(
-        ManualTransactionRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken)
+        ManualTransactionRequest request, TransactionType type, Guid? idempotencyKey, CancellationToken cancellationToken)
     {
+        if (idempotencyKey == Guid.Empty)
+        {
+            throw new BusinessException("Informe uma chave de idempotência válida.");
+        }
+
+        ManualEntryReceipt? receipt = null;
+        if (idempotencyKey is Guid key)
+        {
+            string hash = HashManualRequest(request, type);
+            AccountTransactionResponse? replay = await ReplayManualEntryAsync(key, hash, cancellationToken);
+            if (replay is not null)
+            {
+                return replay;
+            }
+
+            receipt = new ManualEntryReceipt { Id = key, RequestHash = hash };
+        }
+
+        Account? destination = request is ManualTransferRequest transfer
+            ? await GetTransferDestinationAsync(transfer, cancellationToken)
+            : null;
         Transaction transaction = new() { Description = request.Description.Trim(), Type = type, Origin = TransactionOrigin.Manual };
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
         context.Transactions.Add(transaction);
-        await context.SaveChangesAsync(cancellationToken);
+        if (receipt is not null)
+        {
+            receipt.Transaction = transaction;
+            context.ManualEntryReceipts.Add(receipt);
+        }
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (receipt is not null && exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: ManualEntryReceiptConfiguration.PrimaryKey
+        })
+        {
+            context.Entry(receipt).State = EntityState.Detached;
+            context.Entry(transaction).State = EntityState.Detached;
+            return await ReplayManualEntryAsync(receipt.Id, receipt.RequestHash, cancellationToken)
+                ?? throw new ConflictException("Não foi possível confirmar o lançamento anterior.");
+        }
+
         return MapAccountTransaction(transaction);
+    }
+
+    private static string HashManualRequest(ManualTransactionRequest request, TransactionType type)
+    {
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Type = type,
+            request.AccountId,
+            DestinationAccountId = (request as ManualTransferRequest)?.DestinationAccountId,
+            Description = request.Description.Trim(),
+            Amount = request.Amount.ToString("0.00", CultureInfo.InvariantCulture),
+            request.TransactionDate
+        });
+        return Convert.ToHexString(SHA256.HashData(payload));
+    }
+
+    private async Task<AccountTransactionResponse?> ReplayManualEntryAsync(
+        Guid key, string hash, CancellationToken cancellationToken)
+    {
+        ManualEntryReceipt? receipt = await context.ManualEntryReceipts.AsNoTracking()
+            .SingleOrDefaultAsync(entry => entry.Id == key, cancellationToken);
+        if (receipt is null)
+        {
+            return null;
+        }
+        if (receipt.RequestHash != hash)
+        {
+            throw new ConflictException("Esta chave de idempotência já foi usada com outros dados.");
+        }
+
+        return await ProjectHistory(context.Transactions.AsNoTracking()
+                .Where(transaction => transaction.Id == receipt.TransactionId))
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new ConflictException("O lançamento desta solicitação já foi excluído.");
     }
 
     private async Task<AccountTransactionResponse> UpdateManualTransactionAsync(

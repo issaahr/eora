@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
@@ -32,7 +33,7 @@ export function ManualTransactionDialog({
   onSave,
   onClose,
 }: ManualTransactionDialogProps) {
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const { control, getFieldState, register, handleSubmit, clearErrors, setValue, formState } = useForm<
     z.input<typeof manualTransactionSchema>,
     unknown,
@@ -60,7 +61,7 @@ export function ManualTransactionDialog({
   const needsAccounts = accounts.length < (isTransfer ? 2 : 1);
 
   const submit = handleSubmit(async (payload) => {
-    setSubmitError(false);
+    setSubmitError('');
     try {
       const { accountId, description, amount, transactionDate } = payload;
       const entry = { accountId, description, amount, transactionDate };
@@ -68,8 +69,12 @@ export function ManualTransactionDialog({
         payload.kind,
         payload.kind === 'transfer' ? { ...entry, destinationAccountId: payload.destinationAccountId } : entry,
       );
-    } catch {
-      setSubmitError(true);
+    } catch (error) {
+      setSubmitError(
+        !transaction && isAxiosError(error) && error.response?.status === 409
+          ? 'Confira o histórico antes de tentar criar este lançamento novamente.'
+          : 'Não foi possível salvar o lançamento. Tente novamente.',
+      );
     }
   });
 
@@ -110,7 +115,7 @@ export function ManualTransactionDialog({
             : 'Crie uma conta manual para registrar um lançamento.'}
         </Alert>
       )}
-      {submitError && <Alert severity="error">Não foi possível salvar o lançamento. Tente novamente.</Alert>}
+      {submitError && <Alert severity="error">{submitError}</Alert>}
       <Controller
         name="accountId"
         control={control}

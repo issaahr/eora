@@ -177,12 +177,16 @@ it('seleciona a conta recém-criada e envia os centavos digitados como texto dec
   await user.click(form.getByRole('button', { name: 'Lançar despesa' }));
 
   await waitFor(() =>
-    expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-expense', {
-      accountId: 3,
-      amount: '70368744177664.01',
-      description: 'Despesa de teste',
-      transactionDate: '2024-03-01',
-    }),
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/transaction/manual-expense',
+      {
+        accountId: 3,
+        amount: '70368744177664.01',
+        description: 'Despesa de teste',
+        transactionDate: '2024-03-01',
+      },
+      { headers: { 'Idempotency-Key': expect.any(String) } },
+    ),
   );
 });
 
@@ -426,13 +430,17 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
   await user.click(form.getByRole('button', { name: 'Lançar transferência' }));
   await waitFor(() =>
-    expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-transfer', {
-      accountId: 1,
-      destinationAccountId: 2,
-      description: 'Mover para reserva',
-      amount: '50.01',
-      transactionDate: '2024-03-01',
-    }),
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/transaction/manual-transfer',
+      {
+        accountId: 1,
+        destinationAccountId: 2,
+        description: 'Mover para reserva',
+        amount: '50.01',
+        transactionDate: '2024-03-01',
+      },
+      { headers: { 'Idempotency-Key': expect.any(String) } },
+    ),
   );
 }, 15000);
 
@@ -500,12 +508,19 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   await user.click(form.getByRole('button', { name: 'Lançar receita' }));
 
   const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
-  expect(api.post).toHaveBeenCalledWith('/api/transaction/manual-income', {
-    accountId: 1,
-    description: 'Salário de teste',
-    transactionDate: '2024-10-31',
-    amount: '125.40',
-  });
+  const attempts = vi.mocked(api.post).mock.calls.filter(([url]) => url === '/api/transaction/manual-income');
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0][2]).toEqual(attempts[1][2]);
+  expect(api.post).toHaveBeenCalledWith(
+    '/api/transaction/manual-income',
+    {
+      accountId: 1,
+      description: 'Salário de teste',
+      transactionDate: '2024-10-31',
+      amount: '125.40',
+    },
+    { headers: { 'Idempotency-Key': expect.any(String) } },
+  );
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*125,40/);
   expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
 

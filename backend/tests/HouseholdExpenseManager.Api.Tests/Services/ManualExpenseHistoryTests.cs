@@ -15,6 +15,25 @@ namespace HouseholdExpenseManager.Api.Tests.Services;
 public sealed class ManualExpenseHistoryTests
 {
     [Fact]
+    public async Task CreateManualExpense_ShouldReplayEquivalentRequestAndRejectDifferentPayload()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        AccountService accounts = new(context);
+        TransactionService transactions = new(context);
+        AccountResponse account = await accounts.CreateAsync(new CreateAccountRequest("Carteira"), default);
+        ManualTransactionRequest request = new(account.Id, "Mercado fictício", 12.34m, new DateOnly(2026, 2, 1));
+        Guid key = Guid.NewGuid();
+
+        AccountTransactionResponse first = await transactions.CreateManualExpenseAsync(request, default, key);
+        AccountTransactionResponse replay = await transactions.CreateManualExpenseAsync(
+            request with { Description = "  Mercado fictício  ", Amount = 12.340m }, default, key);
+        Assert.Equal(first.Id, replay.Id);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            transactions.CreateManualExpenseAsync(request with { Amount = 12.35m }, default, key));
+        Assert.Single(context.Transactions);
+    }
+
+    [Fact]
     public async Task GetHistoryAsync_ShouldUseMovementDateAndExcludeLegacyTransactions()
     {
         await using AppDbContext context = TestDbContextFactory.Create();

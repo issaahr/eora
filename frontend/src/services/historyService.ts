@@ -53,8 +53,12 @@ export const historyService = {
     return data;
   },
 
-  async createEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest): Promise<void> {
-    await api.post(`/api/transaction/manual-${kind}`, entry);
+  async createEntry(
+    kind: ManualTransactionKind,
+    entry: ManualTransactionRequest,
+    idempotencyKey: string,
+  ): Promise<void> {
+    await api.post(`/api/transaction/manual-${kind}`, entry, { headers: { 'Idempotency-Key': idempotencyKey } });
   },
 
   async updateEntry(

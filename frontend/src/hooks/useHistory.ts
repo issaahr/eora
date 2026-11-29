@@ -130,8 +130,12 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     }));
   }
 
-  async function createEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest) {
-    await historyService.createEntry(kind, entry);
+  async function createEntry(
+    kind: ManualTransactionKind,
+    entry: ManualTransactionRequest | ManualTransferRequest,
+    idempotencyKey: string,
+  ) {
+    await historyService.createEntry(kind, entry, idempotencyKey);
     showNewEntry(kind, entry);
   }
 

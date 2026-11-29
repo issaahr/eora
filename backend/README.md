@@ -108,6 +108,8 @@ Para preservar os centavos no JavaScript, envie `amount` como texto decimal com 
 
 ### Receita manual
 
+Para repetir uma criação manual após falha de comunicação, reenvie o mesmo corpo e o mesmo cabeçalho `Idempotency-Key`. Exemplo fictício para despesa, receita ou transferência: `Idempotency-Key: d8f8f641-7d63-49b0-86a5-31f6a31b5acf`. Com os mesmos dados, a API retorna `201` e o lançamento existente em seu estado atual. Se a mesma chave for usada com outros dados ou se o lançamento original já tiver sido excluído, a API retorna `409`. O cabeçalho é opcional para clientes existentes. O Livro-caixa o envia nas criações e o reutiliza em novas tentativas no mesmo formulário.
+
 No Livro-caixa, selecione **Receita** e informe conta, descrição, valor e data. O lançamento entra em **Receitas** e na movimentação líquida do mês. Use **Editar** para alterar os dados e **Excluir** para remover a receita.
 
 1. Em uma conta de teste, envie esta requisição e anote o ID retornado em HTTP 201.

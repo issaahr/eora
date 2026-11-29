@@ -9,6 +9,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
+    public DbSet<ManualEntryReceipt> ManualEntryReceipts => Set<ManualEntryReceipt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

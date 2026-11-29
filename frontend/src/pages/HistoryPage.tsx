@@ -47,6 +47,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
   const [editConflict, setEditConflict] = useState(false);
+  const createEntryKey = useRef<string | null>(null);
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const focusHistoryOnClose = useRef(false);
   const pagination = useRef<HTMLElement>(null);
@@ -130,7 +131,8 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     if (editingEntry) {
       if (!(await changeEntry(history.updateEntry(kind, editingEntry, entry)))) return;
     } else {
-      await history.createEntry(kind, entry);
+      createEntryKey.current ??= crypto.randomUUID();
+      await history.createEntry(kind, entry, createEntryKey.current);
       closeDialog();
     }
 
@@ -324,7 +326,10 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
             variant="contained"
             aria-haspopup="dialog"
             disabled={!accountsReady}
-            onClick={() => setDialog({ type: 'create-entry' })}
+            onClick={() => {
+              createEntryKey.current = null;
+              setDialog({ type: 'create-entry' });
+            }}
             startIcon={<span aria-hidden="true">+</span>}
             sx={{ ml: { sm: 'auto' } }}
           >

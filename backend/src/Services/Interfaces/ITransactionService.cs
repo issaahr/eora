@@ -13,12 +13,13 @@ public interface ITransactionService
     /// Registra uma despesa manual vinculada a uma conta.
     /// </summary>
     /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="idempotencyKey">Chave UUID opcional. Reutilize para repetir o mesmo lançamento após falha de comunicação.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <returns>A despesa registrada com os dados da conta.</returns>
     /// <exception cref="NotFoundException">A conta informada não existe.</exception>
     Task<AccountTransactionResponse> CreateManualExpenseAsync(
         ManualTransactionRequest request,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, Guid? idempotencyKey = null);
 
     /// <summary>
     /// Atualiza os dados de uma despesa manual vinculada a uma conta.
@@ -47,12 +48,13 @@ public interface ITransactionService
     /// Registra uma receita manual vinculada a uma conta.
     /// </summary>
     /// <param name="request">Conta, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="idempotencyKey">Chave UUID opcional. Reutilize para repetir o mesmo lançamento após falha de comunicação.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <returns>A receita registrada com os dados da conta.</returns>
     /// <exception cref="NotFoundException">A conta informada não existe.</exception>
     Task<AccountTransactionResponse> CreateManualIncomeAsync(
         ManualTransactionRequest request,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, Guid? idempotencyKey = null);
 
     /// <summary>
     /// Atualiza os dados de uma receita manual vinculada a uma conta.
@@ -81,11 +83,12 @@ public interface ITransactionService
     /// Registra uma transferência manual entre duas contas distintas.
     /// </summary>
     /// <param name="request">Origem, destino, descrição, valor e data.</param>
+    /// <param name="idempotencyKey">Chave UUID opcional. Reutilize para repetir o mesmo lançamento após falha de comunicação.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <returns>A transferência registrada.</returns>
     Task<AccountTransactionResponse> CreateManualTransferAsync(
         ManualTransferRequest request,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, Guid? idempotencyKey = null);
 
     /// <summary>
     /// Atualiza uma transferência manual e suas contas.

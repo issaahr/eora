@@ -21,18 +21,21 @@ public sealed class TransactionController(
     /// Lança uma despesa manual em uma conta existente.
     /// </summary>
     /// <param name="request">Conta, descrição, valor em BRL e data da movimentação. O valor aceita número ou texto decimal com ponto.</param>
+    /// <param name="idempotencyKey">Chave UUID opcional. Reutilize para repetir o mesmo lançamento após falha de comunicação.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A despesa criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-expense")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualExpense(
         ManualTransactionRequest request,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
         CancellationToken cancellationToken)
     {
-        AccountTransactionResponse response = await service.CreateManualExpenseAsync(request, cancellationToken);
+        AccountTransactionResponse response = await service.CreateManualExpenseAsync(request, cancellationToken, idempotencyKey);
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
@@ -83,18 +86,21 @@ public sealed class TransactionController(
     /// Lança uma receita manual em uma conta existente.
     /// </summary>
     /// <param name="request">Conta, descrição, valor em BRL e data da movimentação. O valor aceita número ou texto decimal com ponto.</param>
+    /// <param name="idempotencyKey">Chave UUID opcional. Reutilize para repetir o mesmo lançamento após falha de comunicação.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A receita criada com o identificador e o nome da conta.</returns>
     [HttpPost("manual-income")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualIncome(
         ManualTransactionRequest request,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
         CancellationToken cancellationToken)
     {
-        AccountTransactionResponse response = await service.CreateManualIncomeAsync(request, cancellationToken);
+        AccountTransactionResponse response = await service.CreateManualIncomeAsync(request, cancellationToken, idempotencyKey);
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
@@ -145,17 +151,21 @@ public sealed class TransactionController(
     /// Registra uma transferência entre duas contas próprias.
     /// </summary>
     /// <param name="request">Origem, destino, descrição, valor em BRL e data da movimentação.</param>
+    /// <param name="idempotencyKey">Chave UUID opcional. Reutilize para repetir o mesmo lançamento após falha de comunicação.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>A transferência registrada no histórico das duas contas.</returns>
     [HttpPost("manual-transfer")]
     [ProducesResponseType<AccountTransactionResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AccountTransactionResponse>> CreateManualTransfer(
-        ManualTransferRequest request, CancellationToken cancellationToken)
+        ManualTransferRequest request,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken cancellationToken)
     {
-        AccountTransactionResponse response = await service.CreateManualTransferAsync(request, cancellationToken);
+        AccountTransactionResponse response = await service.CreateManualTransferAsync(request, cancellationToken, idempotencyKey);
         return StatusCode(StatusCodes.Status201Created, response);
     }
 

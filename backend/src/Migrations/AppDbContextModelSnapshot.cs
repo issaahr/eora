@@ -66,6 +66,27 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Categories");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("TransactionId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id")
+                        .HasName("PK_ManualEntryReceipts");
+
+                    b.HasIndex("TransactionId");
+
+                    b.ToTable("ManualEntryReceipts");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>
                 {
                     b.Property<int>("Id")
@@ -161,6 +182,16 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                             t.HasCheckConstraint("CK_Transactions_TransferDestination", "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL AND \"AccountId\" <> \"DestinationAccountId\") OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Transaction", "Transaction")
+                        .WithMany()
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Transaction");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>

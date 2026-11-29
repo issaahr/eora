@@ -1,26 +1,245 @@
-import { Alert, CircularProgress, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Paper, Stack, TextField, Typography } from '@mui/material';
+import type { ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
-import { SummaryTable } from '../components/summary/SummaryTable';
-import { useSummary } from '../hooks/useSummary';
+import { useMonthlySummary } from '../hooks/useMonthlySummary';
+import { eoraTokens } from '../theme/eoraTokens';
+import { uncategorizedLabel } from '../types/history';
+import type { MonthlySummary } from '../types/monthlySummary';
+import { isCalendarMonth, todayInFortaleza } from '../utils/calendar';
+import { formatDecimalCurrency } from '../utils/currency';
 
-/**
- * Página responsável pela consulta
- * do resumo financeiro.s
- */
-export function SummaryPage() {
-  const { summary, loading, error } = useSummary();
+const monthFormatter = new Intl.DateTimeFormat('pt-BR', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 
-  if (loading) {
-    return <CircularProgress />;
-  }
+function monthLabel(month: string) {
+  return monthFormatter.format(new Date(`${month.slice(0, 7)}-01T00:00:00Z`));
+}
+
+function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <Paper
+      component="section"
+      aria-labelledby={id}
+      variant="outlined"
+      sx={(theme) => ({
+        minWidth: 0,
+        p: { xs: 4, sm: 5 },
+        borderColor: 'text.primary',
+        borderWidth: eoraTokens.summary.frameWidth,
+        boxShadow: `0 0 0 ${theme.spacing(eoraTokens.summary.frameInset / eoraTokens.spacingUnit)} ${theme.palette.background.paper}, 0 0 0 ${eoraTokens.summary.frameOuter}px ${theme.palette.text.primary}`,
+      })}
+    >
+      <Typography
+        component="h2"
+        variant="button"
+        id={id}
+        sx={{ display: 'block', mb: 3, pb: 2, borderBottom: eoraTokens.summary.panelRule, borderColor: 'text.primary' }}
+      >
+        {title}
+      </Typography>
+      {children}
+    </Paper>
+  );
+}
+
+function SummaryTotals({ data }: { data: MonthlySummary }) {
+  const rows = [
+    { label: 'Receitas', amount: data.incomeDecimal, color: 'success.main', symbol: '▲' },
+    { label: 'Despesas', amount: data.expenseDecimal, color: 'error.main', symbol: '▼' },
+    { label: 'Movimentação líquida do mês', amount: data.netMovementDecimal, color: 'text.primary' },
+  ];
 
   return (
-    <Stack spacing={4}>
-      <Typography variant="h4">Resumo Financeiro</Typography>
+    <Panel id="summary-totals" title="Totais do mês">
+      <Stack component="dl" spacing={2} sx={{ m: 0 }}>
+        {rows.map(({ label, amount, color, symbol }) => (
+          <Stack
+            key={label}
+            direction="row"
+            sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between' }}
+          >
+            <Typography component="dt">{label}</Typography>
+            <Box
+              aria-hidden="true"
+              sx={{ flex: 1, minWidth: 8, borderBottom: eoraTokens.summary.guideRule, borderColor: 'text.secondary' }}
+            />
+            <Typography component="dd" variant="amount" color={color} sx={{ m: 0, overflowWrap: 'anywhere' }}>
+              {symbol && (
+                <Box component="span" aria-hidden="true">
+                  {symbol}{' '}
+                </Box>
+              )}
+              {formatDecimalCurrency(amount)}
+            </Typography>
+          </Stack>
+        ))}
+      </Stack>
+    </Panel>
+  );
+}
 
-      {error && <Alert severity="error">Não foi possível carregar o resumo financeiro.</Alert>}
+function cents(amount: string) {
+  return BigInt(amount.replace('.', ''));
+}
 
-      <SummaryTable summary={summary} />
+function SpendingByCategory({ data }: { data: MonthlySummary }) {
+  const total = cents(data.expenseDecimal);
+  const ranked = data.categories
+    .map((category) => ({ ...category, cents: cents(category.expenseDecimal) }))
+    .sort((a, b) => (a.cents === b.cents ? a.categoryId - b.categoryId : a.cents > b.cents ? -1 : 1));
+  const rows = [
+    ...ranked,
+    {
+      categoryId: null,
+      categoryName: uncategorizedLabel,
+      expenseDecimal: data.uncategorizedExpenseDecimal,
+      cents: cents(data.uncategorizedExpenseDecimal),
+    },
+  ];
+
+  return (
+    <Panel id="summary-categories" title="Despesas por categoria">
+      {total === 0n ? (
+        <Typography color="text.secondary">Sem despesas no mês.</Typography>
+      ) : (
+        <Stack component="ul" spacing={3} sx={{ p: 0, m: 0, listStyle: 'none' }}>
+          {rows.map(({ categoryId, categoryName, expenseDecimal, cents: value }) => {
+            const share = Number((value * 100n + total / 2n) / total);
+
+            return (
+              <Box component="li" key={categoryId ?? 'uncategorized'} sx={{ minWidth: 0 }}>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 3 }}>
+                  <Typography sx={{ overflowWrap: 'anywhere' }}>{categoryName}</Typography>
+                  <Typography variant="amount" sx={{ overflowWrap: 'anywhere' }}>
+                    {formatDecimalCurrency(expenseDecimal)}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" sx={{ gap: 3, alignItems: 'center' }}>
+                  <Box
+                    aria-hidden="true"
+                    sx={{ height: eoraTokens.summary.shareBarHeight, flex: 1, bgcolor: 'divider' }}
+                  >
+                    <Box
+                      sx={{
+                        height: '100%',
+                        width: `${share}%`,
+                        backgroundImage:
+                          eoraTokens.ledger.categoryHatches[
+                            (categoryId ?? 0) % eoraTokens.ledger.categoryHatches.length
+                          ],
+                      }}
+                    />
+                  </Box>
+                  <Typography variant="body2" color="text.secondary">
+                    {share}%
+                  </Typography>
+                </Stack>
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
+    </Panel>
+  );
+}
+
+function SpendingIncreases({ comparison }: Pick<MonthlySummary, 'comparison'>) {
+  return (
+    <Panel id="summary-increases" title="Maiores altas de gastos">
+      {comparison === null ? (
+        <Typography color="text.secondary">Sem dados para comparar com o mês anterior.</Typography>
+      ) : (
+        <>
+          <Typography color="text.secondary" sx={{ mb: 2 }}>
+            Em relação a {monthLabel(comparison.previousMonth)}
+          </Typography>
+          {comparison.largestIncreases.length === 0 ? (
+            <Typography>Nenhuma categoria teve aumento.</Typography>
+          ) : (
+            <Stack component="ol" spacing={3} sx={{ p: 0, m: 0, listStyle: 'none' }}>
+              {comparison.largestIncreases.map((category) => (
+                <Stack
+                  key={category.categoryId}
+                  component="li"
+                  direction="row"
+                  sx={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, overflowWrap: 'anywhere' }}
+                >
+                  <Typography>{category.categoryName}</Typography>
+                  <Typography variant="amount" color="error.main">
+                    +{formatDecimalCurrency(category.changeDecimal)}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+export function SummaryPage() {
+  const [search, setSearch] = useSearchParams();
+  const requestedMonth = search.get('month');
+  const month = isCalendarMonth(requestedMonth) ? requestedMonth : todayInFortaleza().slice(0, 7);
+  const { result, retry } = useMonthlySummary(month);
+
+  return (
+    <Stack spacing={6} sx={{ px: 2 }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{ gap: 4, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+      >
+        <Typography component="h1" variant="h1">
+          Balanço de {monthLabel(month)}
+        </Typography>
+        <TextField
+          label="Mês"
+          type="month"
+          slotProps={{ inputLabel: { shrink: true } }}
+          value={month}
+          onChange={({ target: { value } }) => {
+            if (isCalendarMonth(value)) setSearch({ month: value });
+          }}
+          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, maxWidth: '100%' }}
+        />
+      </Stack>
+      {result.status === 'loading' && (
+        <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
+          <CircularProgress size={20} aria-hidden="true" />
+          <Typography>Carregando resumo do mês…</Typography>
+        </Stack>
+      )}
+      {result.status === 'error' && (
+        <Alert severity="error" action={<Button onClick={retry}>Tentar novamente</Button>}>
+          Não foi possível carregar o resumo do mês.
+        </Alert>
+      )}
+      {result.status === 'ready' && (
+        <>
+          {result.data.incomeDecimal === '0.00' && result.data.expenseDecimal === '0.00' && (
+            <Alert severity="info">Nenhuma receita ou despesa neste mês.</Alert>
+          )}
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 3fr) minmax(0, 2fr)' },
+              alignItems: 'start',
+              gap: 6,
+            }}
+          >
+            <Stack spacing={6}>
+              <SummaryTotals data={result.data} />
+              <SpendingByCategory data={result.data} />
+            </Stack>
+            <SpendingIncreases comparison={result.data.comparison} />
+          </Box>
+        </>
+      )}
     </Stack>
   );
 }

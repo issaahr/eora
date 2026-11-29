@@ -5,7 +5,10 @@ import { Link as RouterLink, NavLink, Outlet } from 'react-router-dom';
 import { eoraTokens } from '../theme/eoraTokens';
 import { EoraMark } from './EoraMark';
 
-const navigation = [{ to: '/history', label: 'Livro-caixa' }];
+const navigation = [
+  { to: '/summary', label: 'Resumo' },
+  { to: '/history', label: 'Livro-caixa' },
+];
 const bottomInset = 'env(safe-area-inset-bottom)';
 const horizontalPadding = (theme: Theme) => ({
   paddingLeft: `max(${theme.spacing(4)}, env(safe-area-inset-left))`,

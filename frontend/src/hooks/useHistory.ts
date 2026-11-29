@@ -12,6 +12,8 @@ import type {
   MonthlyHistory,
 } from '../types/history';
 import { TransactionType } from '../types/transaction';
+import { todayInFortaleza } from '../utils/calendar';
+import type { HistoryLinkFilters } from '../utils/historyLinks';
 
 export type LoadStatus = 'loading' | 'ready' | 'error';
 
@@ -21,28 +23,14 @@ const transactionTypeByKind = {
   transfer: TransactionType.Transfer,
 } satisfies Record<ManualTransactionKind, TransactionType>;
 
-function todayInFortaleza() {
-  const parts = new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Fortaleza',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts();
-  const year = parts.find(({ type }) => type === 'year')?.value;
-  const month = parts.find(({ type }) => type === 'month')?.value;
-  const day = parts.find(({ type }) => type === 'day')?.value;
-
-  return `${year}-${month}-${day}`;
-}
-
-export function useHistory() {
+export function useHistory(initialFilters: HistoryLinkFilters = {}) {
   const [today] = useState(todayInFortaleza);
   const [query, setQuery] = useState<HistoryQuery>({
-    month: today.slice(0, 7),
+    month: initialFilters.month ?? today.slice(0, 7),
     page: 1,
     accountId: null,
-    type: null,
-    category: null,
+    type: initialFilters.type ?? null,
+    category: initialFilters.category ?? null,
   });
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);

@@ -85,7 +85,7 @@ export function HistoryFilters({
         select
         label="Filtrar por categoria"
         slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-        value={query.category ?? ''}
+        value={categoriesReady ? (query.category ?? '') : ''}
         disabled={!categoriesReady}
         onChange={({ target: { value } }) => {
           if (value === 'uncategorized') onCategoryChange(value);
@@ -95,6 +95,11 @@ export function HistoryFilters({
       >
         <MenuItem value="">Todas as categorias</MenuItem>
         <MenuItem value="uncategorized">{uncategorizedLabel}</MenuItem>
+        {typeof query.category === 'number' && !categories.some((category) => category.id === query.category) && (
+          <MenuItem value={query.category} disabled>
+            Categoria indisponível
+          </MenuItem>
+        )}
         {categories.map((category) => (
           <MenuItem key={category.id} value={category.id} sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
             {categoryLabel(category.name)}

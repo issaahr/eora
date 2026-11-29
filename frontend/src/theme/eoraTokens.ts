@@ -45,6 +45,15 @@ export const eoraTokens = {
     mobileMargin: 4,
     inset: 4,
   },
+  summary: {
+    frameWidth: '2px',
+    frameInset: '4px',
+    frameOuter: '6px',
+    expenseInk: '#ff8f6b',
+    panelRule: '3px double',
+    guideRule: '2px dotted',
+    shareBarHeight: 8,
+  },
   ledger: {
     categorySwatchSize: '1em',
     categoryHatches: [

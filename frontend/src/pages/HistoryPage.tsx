@@ -19,6 +19,7 @@ import type {
   ManualTransferRequest,
 } from '../types/history';
 import { manualKindByType, manualTransactionLabels } from '../types/history';
+import type { HistoryLinkFilters } from '../utils/historyLinks';
 
 type LedgerDialog =
   | { type: 'create-entry' }
@@ -33,10 +34,10 @@ function isKeyboardActivation(event: Event) {
   return event instanceof MouseEvent && event.detail === 0;
 }
 
-export function HistoryPage() {
+export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFilters }) {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('sm'), { defaultMatches: true, noSsr: true });
-  const history = useHistory();
+  const history = useHistory(initialFilters);
   const [draft, setDraft] = useState<{ accountId: number | null; date: string }>({
     accountId: null,
     date: history.today,

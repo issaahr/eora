@@ -61,7 +61,9 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
       params: { month: `${todayInFortaleza().slice(0, 7)}-01` },
     }),
   );
-  const categoryPanel = within(screen.getByRole('region', { name: 'Despesas por categoria' }));
+  expect(screen.getByText('Saídas', { selector: 'dt' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Saídas' })).not.toBeInTheDocument();
+  const categoryPanel = within(screen.getByRole('region', { name: 'Saídas por categoria' }));
   expect(categoryPanel.getByText('86%')).toBeVisible();
   expect(categoryPanel.getByText('14%')).toBeVisible();
   expect(categoryPanel.getByRole('link', { name: 'Sem categoria' })).toBeVisible();
@@ -95,10 +97,15 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
   await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toBeVisible();
-  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-12' } });
+  await user.click(screen.getByRole('button', { name: 'Escolher mês e ano' }));
+  const picker = await screen.findByRole('dialog', { name: 'Escolher mês e ano' });
+  fireEvent.change(within(picker).getByLabelText('Mês'), { target: { value: '2026-12' } });
+  await user.click(within(picker).getByRole('button', { name: 'Aplicar mês' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('Nenhuma receita ou despesa neste mês.');
-  expect(screen.getByText('Sem dados para comparar com o mês anterior.')).toBeVisible();
+  expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/0,00/);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Saídas por categoria' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Maiores altas de gastos' })).not.toBeInTheDocument();
   expect(api.get).toHaveBeenLastCalledWith(
     '/api/transaction/history/insights',
     expect.objectContaining({
@@ -107,9 +114,26 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   );
 });
 
+it('oferece os dois meses anteriores na virada do ano', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.get).mockResolvedValue({ data: summary });
+  render(
+    <MemoryRouter initialEntries={['/summary?month=2027-01']}>
+      <App />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByRole('button', { name: 'novembro de 2026' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'dezembro de 2026' }));
+  expect(screen.getByRole('heading', { level: 1, name: /Balanço de dezembro/ })).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith(
+    '/api/transaction/history/insights',
+    expect.objectContaining({ params: { month: '2026-12-01' } }),
+  );
+});
+
 it.each([
   { link: 'Ver Livro-caixa do mês', filters: {}, label: 'Todas as categorias' },
-  { link: 'Despesas', filters: { type: TransactionType.Expense }, label: 'Todas as categorias' },
   { link: 'Mercado', filters: { type: TransactionType.Expense, categoryId: 2 }, label: 'Categoria · Mercado' },
   { link: 'Sem categoria', filters: { type: TransactionType.Expense, uncategorized: true }, label: 'Sem categoria' },
 ])('abre o Livro-caixa com o mês e os filtros do link $link', async ({ link, filters, label }) => {
@@ -145,5 +169,5 @@ it.each([
       2,
     ),
   );
-  expect(screen.getByLabelText('Mês')).toHaveValue('2026-11');
+  expect(screen.getByRole('heading', { level: 1, name: /Balanço de novembro/ })).toBeVisible();
 });

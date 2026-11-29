@@ -3,6 +3,7 @@ import { MenuItem, Paper, TextField } from '@mui/material';
 import type { Account, Category, CategoryFilter, HistoryQuery } from '../../types/history';
 import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
+import { MonthField } from '../common/MonthField';
 
 interface HistoryFiltersProps {
   query: HistoryQuery;
@@ -41,16 +42,7 @@ export function HistoryFilters({
         gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'minmax(0, 1fr)' },
       }}
     >
-      <TextField
-        label="Mês"
-        type="month"
-        slotProps={{ inputLabel: { shrink: true } }}
-        value={query.month}
-        onChange={(event) => {
-          if (/^\d{4}-\d{2}$/.test(event.target.value)) onMonthChange(event.target.value);
-        }}
-        fullWidth
-      />
+      <MonthField month={query.month} onChange={onMonthChange} />
       <TextField
         select
         label="Filtrar por conta"

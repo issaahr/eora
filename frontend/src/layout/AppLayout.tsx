@@ -10,12 +10,21 @@ const navigation = [
   { to: '/history', label: 'Livro-caixa' },
 ];
 const bottomInset = 'env(safe-area-inset-bottom)';
-const horizontalPadding = (theme: Theme) => ({
-  paddingLeft: `max(${theme.spacing(4)}, env(safe-area-inset-left))`,
-  paddingRight: `max(${theme.spacing(4)}, env(safe-area-inset-right))`,
-});
+function horizontalPadding(theme: Theme, gutter = 4) {
+  return {
+    paddingLeft: `max(${theme.spacing(gutter)}, env(safe-area-inset-left))`,
+    paddingRight: `max(${theme.spacing(gutter)}, env(safe-area-inset-right))`,
+  };
+}
 
-export function AppLayout() {
+export function AppLayout({ width = 'standard' }: { width?: 'standard' | 'wide' }) {
+  const maxWidth = width === 'wide' ? false : 'lg';
+  const containerGutters = (theme: Theme) => ({
+    ...horizontalPadding(theme),
+    ...(width === 'wide' && {
+      [theme.breakpoints.up('sm')]: horizontalPadding(theme, eoraTokens.layout.wideGutter),
+    }),
+  });
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
       <AppBar
@@ -24,7 +33,7 @@ export function AppLayout() {
         elevation={0}
         sx={{ bgcolor: 'chrome', borderBottom: `${eoraTokens.chromeBorder} solid`, borderColor: 'text.primary' }}
       >
-        <Container maxWidth="lg" disableGutters sx={horizontalPadding}>
+        <Container maxWidth={maxWidth} disableGutters sx={containerGutters}>
           <Toolbar
             disableGutters
             sx={(theme) => ({
@@ -108,11 +117,11 @@ export function AppLayout() {
 
       <Container
         component="main"
-        maxWidth="lg"
+        maxWidth={maxWidth}
         disableGutters
         sx={(theme) => ({
-          ...horizontalPadding(theme),
-          pt: { xs: 4, sm: 8 },
+          ...containerGutters(theme),
+          pt: { xs: 4, sm: width === 'wide' ? 6 : 8 },
           pb: {
             xs: `calc(${theme.spacing(4)} + ${eoraTokens.mobileNavigationHeight} + ${bottomInset})`,
             sm: 8,

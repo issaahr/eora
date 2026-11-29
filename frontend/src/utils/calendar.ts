@@ -15,3 +15,18 @@ export function todayInFortaleza() {
 export function isCalendarMonth(value: string | null): value is string {
   return value !== null && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
+
+const monthNames = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' });
+const monthWithYear = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+export function monthLabel(month: string, includeYear = true) {
+  const date = new Date(`${month.slice(0, 7)}-01T00:00:00Z`);
+  return (includeYear ? monthWithYear : monthNames).format(date);
+}
+
+export function previousMonth(month: string, distance: number) {
+  const [year, monthOfYear] = month.split('-').map(Number);
+  const index = year * 12 + monthOfYear - 1 - distance;
+  if (index < 12) return null;
+  return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
+}

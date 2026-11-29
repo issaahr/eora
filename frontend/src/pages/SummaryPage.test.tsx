@@ -10,6 +10,9 @@ import { TransactionType } from '../types/transaction';
 import { todayInFortaleza } from '../utils/calendar';
 
 vi.mock('../services/api', () => ({ api: { get: vi.fn() } }));
+vi.mock('../services/sessionService', () => ({
+  sessionService: { get: async () => ({ username: 'titular fictício' }) },
+}));
 
 const market = { categoryId: 2, categoryName: 'Mercado', expenseDecimal: '30.35' };
 const summary: MonthlySummary = {

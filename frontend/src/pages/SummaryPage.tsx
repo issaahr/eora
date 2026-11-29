@@ -1,7 +1,7 @@
-import { Alert, Box, Button, CircularProgress, Link, Paper, Stack, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
+import { Alert, Box, Button, CircularProgress, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
+import { FramedPanel } from '../components/common/FramedPanel';
 import { SummaryMonthControls } from '../components/summary/SummaryMonthControls';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
 import { eoraTokens } from '../theme/eoraTokens';
@@ -21,25 +21,6 @@ const sectionRule = {
   borderBottom: eoraTokens.summary.panelRule,
   borderColor: 'text.primary',
 };
-
-function SummaryPanel({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
-  return (
-    <Paper
-      component="section"
-      aria-labelledby={labelledBy}
-      variant="outlined"
-      sx={(theme) => ({
-        minWidth: 0,
-        p: { xs: 4, sm: 7, lg: 8 },
-        borderColor: 'text.primary',
-        borderWidth: eoraTokens.summary.frameWidth,
-        boxShadow: `0 0 0 ${eoraTokens.summary.frameInset} ${theme.palette.background.paper}, 0 0 0 ${eoraTokens.summary.frameOuter} ${theme.palette.text.primary}`,
-      })}
-    >
-      {children}
-    </Paper>
-  );
-}
 
 function SummaryTotals({ data }: { data: MonthlySummary }) {
   const rows = [
@@ -208,7 +189,7 @@ function SpendingIncreases({
   month: string;
 }) {
   return (
-    <SummaryPanel labelledBy="summary-increases">
+    <FramedPanel labelledBy="summary-increases">
       <Typography
         component="h2"
         variant="button"
@@ -241,7 +222,7 @@ function SpendingIncreases({
           ))}
         </Stack>
       )}
-    </SummaryPanel>
+    </FramedPanel>
   );
 }
 
@@ -262,7 +243,7 @@ export function SummaryPage() {
         gap: 7,
       }}
     >
-      <SummaryPanel labelledBy="summary-title">
+      <FramedPanel labelledBy="summary-title">
         <Stack spacing={4}>
           <Stack
             component="header"
@@ -302,7 +283,7 @@ export function SummaryPage() {
             </Link>
           </Box>
         </Stack>
-      </SummaryPanel>
+      </FramedPanel>
       {comparison && <SpendingIncreases comparison={comparison} month={month} />}
     </Box>
   );

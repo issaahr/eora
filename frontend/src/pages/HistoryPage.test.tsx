@@ -13,6 +13,10 @@ vi.mock('../services/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
+vi.mock('../services/sessionService', () => ({
+  sessionService: { get: async () => ({ username: 'titular fictício' }) },
+}));
+
 afterEach(() => vi.unstubAllGlobals());
 
 async function openNewEntry(user: ReturnType<typeof userEvent.setup>) {

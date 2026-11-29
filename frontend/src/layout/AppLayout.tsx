@@ -1,9 +1,10 @@
-import { AppBar, Box, Container, Link, Toolbar } from '@mui/material';
+import { Alert, AppBar, Box, Button, Container, Link, Toolbar } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
+import { useState } from 'react';
 import { Link as RouterLink, NavLink, Outlet } from 'react-router-dom';
 
 import { eoraTokens } from '../theme/eoraTokens';
-import { EoraMark } from './EoraMark';
+import { EoraBrand } from './EoraBrand';
 
 const navigation = [
   { to: '/summary', label: 'Resumo' },
@@ -17,7 +18,28 @@ function horizontalPadding(theme: Theme, gutter = 4) {
   };
 }
 
-export function AppLayout({ width = 'standard' }: { width?: 'standard' | 'wide' }) {
+export function AppLayout({
+  width = 'standard',
+  onLogout,
+}: {
+  width?: 'standard' | 'wide';
+  onLogout(): Promise<void>;
+}) {
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+
+  async function logout() {
+    setSigningOut(true);
+    setLogoutFailed(false);
+    try {
+      await onLogout();
+    } catch {
+      setLogoutFailed(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   const maxWidth = width === 'wide' ? false : 'lg';
   const containerGutters = (theme: Theme) => ({
     ...horizontalPadding(theme),
@@ -51,14 +73,7 @@ export function AppLayout({ width = 'standard' }: { width?: 'standard' | 'wide' 
               underline="none"
               sx={{ display: 'inline-flex', alignItems: 'center', gap: 2, minHeight: eoraTokens.touchTarget }}
             >
-              <EoraMark />
-              <Box component="span" aria-hidden="true">
-                e
-                <Box component="span" sx={{ color: 'primary.main' }}>
-                  o
-                </Box>
-                ra
-              </Box>
+              <EoraBrand />
             </Link>
             <Box
               component="nav"
@@ -111,6 +126,9 @@ export function AppLayout({ width = 'standard' }: { width?: 'standard' | 'wide' 
                 </Link>
               ))}
             </Box>
+            <Button color="inherit" sx={{ ml: 'auto' }} disabled={signingOut} onClick={() => void logout()}>
+              {signingOut ? 'Saindo…' : 'Sair'}
+            </Button>
           </Toolbar>
         </Container>
       </AppBar>
@@ -128,6 +146,11 @@ export function AppLayout({ width = 'standard' }: { width?: 'standard' | 'wide' 
           },
         })}
       >
+        {logoutFailed && (
+          <Alert severity="error" sx={{ mb: 4 }}>
+            Não foi possível sair. Tente novamente.
+          </Alert>
+        )}
         <Outlet />
       </Container>
     </Box>

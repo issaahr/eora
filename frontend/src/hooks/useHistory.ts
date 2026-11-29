@@ -12,6 +12,7 @@ import type {
   MonthlyHistory,
 } from '../types/history';
 import { TransactionType } from '../types/transaction';
+import { todayInFortaleza } from '../utils/calendar';
 
 export type LoadStatus = 'loading' | 'ready' | 'error';
 
@@ -20,20 +21,6 @@ const transactionTypeByKind = {
   income: TransactionType.Income,
   transfer: TransactionType.Transfer,
 } satisfies Record<ManualTransactionKind, TransactionType>;
-
-function todayInFortaleza() {
-  const parts = new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Fortaleza',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts();
-  const year = parts.find(({ type }) => type === 'year')?.value;
-  const month = parts.find(({ type }) => type === 'month')?.value;
-  const day = parts.find(({ type }) => type === 'day')?.value;
-
-  return `${year}-${month}-${day}`;
-}
 
 export function useHistory() {
   const [today] = useState(todayInFortaleza);

@@ -7,6 +7,7 @@ using HouseholdExpenseManager.Api.DTOs.Account.Request;
 using HouseholdExpenseManager.Api.DTOs.Account.Response;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -153,6 +154,8 @@ public sealed class ApiHardeningTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
+            builder.UseSetting("Owner:Username", "test-owner");
+            builder.UseSetting("Owner:PasswordHash", new PasswordHasher<string>().HashPassword("eora-owner", Guid.NewGuid().ToString("N")));
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=hem08_test");
             builder.UseSetting("Security:AllowedOrigins:0", FrontendOrigin);
             builder.UseSetting("Security:RequestLimits:MaxBodyBytes", "1024");

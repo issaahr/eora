@@ -1,14 +1,59 @@
+using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Middlewares;
 using HouseholdExpenseManager.Api.Services;
 using HouseholdExpenseManager.Api.Services.Interfaces;
+using HouseholdExpenseManager.Api.Security;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+
+if (args is ["--hash-owner-password"])
+{
+    OwnerPasswordCommand.PrintHash();
+    return;
+}
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+
+builder.Services.AddSingleton(new OwnerCredentials(builder.Configuration));
+builder.Services.AddSingleton<OwnerSessions>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddMemoryCache();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+{
+    options.Cookie.Name = "eora.session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+    options.SlidingExpiration = false;
+    options.Events.OnValidatePrincipal = context =>
+    {
+        OwnerSessions sessions = context.HttpContext.RequestServices.GetRequiredService<OwnerSessions>();
+        if (!sessions.IsActive(context.Principal?.FindFirstValue(OwnerSessions.SessionIdClaim)))
+        {
+            context.RejectPrincipal();
+        }
+
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization();
 
 ApiRequestLimits requestLimits = ApiRequestLimits.ReadOptions(builder.Configuration);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = requestLimits.MaxBodyBytes);
@@ -124,6 +169,8 @@ app.Use((context, next) => context.Request.ContentLength > requestLimits.MaxBody
     ? ApiRequestLimits.RejectOversizedBodyAsync(context)
     : next(context));
 
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health");

@@ -1,0 +1,3 @@
+namespace HouseholdExpenseManager.Api.DTOs.Session.Response;
+
+public sealed record SessionResponse(string Username);

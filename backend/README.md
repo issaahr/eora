@@ -67,6 +67,12 @@ Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o Po
 
 Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
 
+## Acesso local do titular
+
+Gere um hash de senha pelo terminal com `dotnet run --project backend/src -- --hash-owner-password`, partindo da raiz. Digite a senha no prompt e configure o resultado em `Owner__PasswordHash`, junto de `Owner__Username`, no arquivo ignorado `env/backend/.env` do Compose. Ao executar a API fora do Compose, use User Secrets no desenvolvimento ou o gerenciador de segredos do ambiente. A API exige essa configuração para iniciar.
+
+A sessão dura até oito horas. Sair revoga a sessão atual. As sessões são mantidas em memória e terminam ao reiniciar a API. O fluxo atende uma instância da API por instalação.
+
 ## Limites da API
 
 As rotas de negócio têm limites separados por IP e grupo de operação. Por padrão, são 120 leituras e 60 gravações por janela de 60 segundos. Configure `Security__RequestLimits__ReadsPerWindow`, `Security__RequestLimits__WritesPerWindow` e `Security__RequestLimits__WindowSeconds` conforme o ambiente. Quando a janela se esgota, a API retorna `429` com `Retry-After` em segundos. O health check usa uma rota de monitoramento separada.

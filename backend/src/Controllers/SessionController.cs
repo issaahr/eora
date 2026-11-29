@@ -1,0 +1,70 @@
+using System.Security.Claims;
+using HouseholdExpenseManager.Api.DTOs.Session.Request;
+using HouseholdExpenseManager.Api.DTOs.Session.Response;
+using HouseholdExpenseManager.Api.Security;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HouseholdExpenseManager.Api.Controllers;
+
+[ApiController]
+[Route("api/session")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+public sealed class SessionController(OwnerCredentials owner, OwnerSessions sessions) : ControllerBase
+{
+    /// <summary>Autentica o titular e inicia uma sessão privada.</summary>
+    /// <param name="request">Credenciais do titular configurado no servidor.</param>
+    /// <returns>Identidade autenticada e cookie de sessão.</returns>
+    [HttpPost("login")]
+    [AllowAnonymous]
+    [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<SessionResponse>> Login(LoginRequest request)
+    {
+        if (!owner.Matches(request.Username, request.Password))
+        {
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Usuário ou senha inválidos.");
+        }
+
+        sessions.End(User.FindFirstValue(OwnerSessions.SessionIdClaim));
+        (string id, DateTimeOffset expiresAt) = sessions.Create();
+        ClaimsIdentity identity = new(
+            [
+                new(ClaimTypes.NameIdentifier, OwnerCredentials.Subject),
+                new(ClaimTypes.Name, owner.Username),
+                new(OwnerSessions.SessionIdClaim, id)
+            ],
+            CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties { ExpiresUtc = expiresAt });
+        return Ok(new SessionResponse(owner.Username));
+    }
+
+    /// <summary>Consulta a identidade da sessão atual.</summary>
+    /// <returns>Titular autenticado.</returns>
+    [HttpGet]
+    [Authorize]
+    [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public ActionResult<SessionResponse> Get() => Ok(new SessionResponse(User.Identity!.Name!));
+
+    /// <summary>Encerra a sessão atual e revoga seu identificador.</summary>
+    /// <returns>Resposta sem conteúdo após remover o cookie.</returns>
+    [HttpPost("logout")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Logout()
+    {
+        sessions.End(User.FindFirstValue(OwnerSessions.SessionIdClaim));
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return NoContent();
+    }
+}

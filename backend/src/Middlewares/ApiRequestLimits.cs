@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
+using HouseholdExpenseManager.Api.Controllers;
+using Microsoft.AspNetCore.Mvc.Controllers;
 
 namespace HouseholdExpenseManager.Api.Middlewares;
 
@@ -12,11 +14,15 @@ internal sealed class ApiRequestLimits
     public int ReadsPerWindow { get; init; } = 120;
     public int WritesPerWindow { get; init; } = 60;
     public int WindowSeconds { get; init; } = 60;
+    public int LoginAttemptsPerWindow { get; init; } = 5;
+
+    public enum Group { Read, Write, Login }
 
     public static ApiRequestLimits ReadOptions(IConfiguration configuration)
     {
         ApiRequestLimits limits = configuration.GetSection("Security:RequestLimits").Get<ApiRequestLimits>() ?? new();
-        if (limits.MaxBodyBytes <= 0 || limits.ReadsPerWindow <= 0 || limits.WritesPerWindow <= 0 || limits.WindowSeconds <= 0)
+        if (limits.MaxBodyBytes <= 0 || limits.ReadsPerWindow <= 0 || limits.WritesPerWindow <= 0
+            || limits.WindowSeconds <= 0 || limits.LoginAttemptsPerWindow <= 0)
         {
             throw new InvalidOperationException("Security:RequestLimits deve conter valores positivos.");
         }
@@ -24,7 +30,7 @@ internal sealed class ApiRequestLimits
         return limits;
     }
 
-    public RateLimitPartition<(IPAddress? Client, bool IsRead)> Partition(HttpContext context)
+    public RateLimitPartition<(IPAddress? Client, Group Kind)> Partition(HttpContext context)
     {
         IPAddress? client = context.Connection.RemoteIpAddress;
         if (client is { IsIPv4MappedToIPv6: true })
@@ -32,10 +38,20 @@ internal sealed class ApiRequestLimits
             client = client.MapToIPv4();
         }
 
-        bool isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
-        return RateLimitPartition.GetFixedWindowLimiter((Client: client, IsRead: isRead), key => new FixedWindowRateLimiterOptions
+        ControllerActionDescriptor? endpoint = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
+        Group kind = endpoint?.ControllerTypeInfo.AsType() == typeof(SessionController)
+            && endpoint.ActionName == nameof(SessionController.Login)
+            ? Group.Login
+            : HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method) ? Group.Read : Group.Write;
+
+        return RateLimitPartition.GetFixedWindowLimiter((Client: client, Kind: kind), key => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = key.IsRead ? ReadsPerWindow : WritesPerWindow,
+            PermitLimit = key.Kind switch
+            {
+                Group.Login => LoginAttemptsPerWindow,
+                Group.Read => ReadsPerWindow,
+                _ => WritesPerWindow
+            },
             Window = TimeSpan.FromSeconds(WindowSeconds),
             QueueLimit = 0,
             AutoReplenishment = true

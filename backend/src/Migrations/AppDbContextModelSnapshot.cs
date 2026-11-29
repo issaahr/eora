@@ -66,6 +66,38 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Categories");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.EoraUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NormalizedUsername")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedUsername")
+                        .IsUnique();
+
+                    b.ToTable("Users");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -109,6 +141,23 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("People");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("PersonalWorkspaces");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
@@ -194,6 +243,15 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Navigation("Transaction");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.EoraUser", null)
+                        .WithOne("Workspace")
+                        .HasForeignKey("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
                 {
                     b.HasOne("HouseholdExpenseManager.Api.Entities.Account", "Account")
@@ -223,6 +281,12 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Navigation("DestinationAccount");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.EoraUser", b =>
+                {
+                    b.Navigation("Workspace")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>

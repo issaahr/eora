@@ -5,6 +5,8 @@ namespace HouseholdExpenseManager.Api.Data;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<EoraUser> Users => Set<EoraUser>();
+    public DbSet<PersonalWorkspace> PersonalWorkspaces => Set<PersonalWorkspace>();
     public DbSet<Person> People => Set<Person>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();

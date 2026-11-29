@@ -16,11 +16,12 @@ if (args is ["--hash-owner-password"])
     return;
 }
 
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+bool provisionUser = args is ["--create-user", _];
+WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser ? [] : args);
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
-builder.Services.AddSingleton(new OwnerCredentials(builder.Configuration));
+if (!provisionUser) builder.Services.AddSingleton(new OwnerCredentials(builder.Configuration));
 builder.Services.AddSingleton<OwnerSessions>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
@@ -153,6 +154,13 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (provisionUser)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await UserProvisioningCommand.RunAsync(
+        scope.ServiceProvider.GetRequiredService<AppDbContext>(), args[1]);
+    return;
+}
 
 if (trustedForwarding is not null)
 {

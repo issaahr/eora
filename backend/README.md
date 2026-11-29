@@ -73,6 +73,12 @@ As rotas de negócio têm limites separados por IP e grupo de operação. Por pa
 
 O corpo da requisição tem limite padrão de 64 KiB. Configure o valor em bytes com `Security__RequestLimits__MaxBodyBytes`. Um corpo acima do limite retorna `413`.
 
+## Logs e respostas de erro
+
+Os erros internos da API retornam `500` com informação genérica e `traceId`. Use esse identificador para correlacionar o erro com o tipo da exceção registrado no servidor. Os logs da API omitem SQL, parâmetros de banco e URLs de requisição. No Compose local, a retenção é de até três arquivos de 10 MB por serviço.
+
+No proxy do ambiente de uso, configure logs com status e duração. Exclua URLs brutas, parâmetros, cabeçalhos, corpos e credenciais. Defina a retenção no coletor desse ambiente.
+
 ## Migrations
 
 Criar migration:

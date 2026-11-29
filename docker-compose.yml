@@ -1,6 +1,21 @@
+x-local-logging: &local-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
+    logging: *local-logging
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length_on_error=0
     environment:
       - POSTGRES_DB=${POSTGRES_DB:?Set POSTGRES_DB in .env}
       - POSTGRES_USER=${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -17,6 +32,7 @@ services:
       start_period: 10s
 
   backend:
+    logging: *local-logging
     build:
       context: ./backend
     environment:
@@ -32,6 +48,7 @@ services:
         condition: service_healthy
 
   frontend:
+    logging: *local-logging
     build:
       context: ./frontend
     environment:

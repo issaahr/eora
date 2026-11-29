@@ -47,8 +47,14 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // Persistência
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseNpgsql(connectionString)
+    .EnableSensitiveDataLogging(false));
+
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks", LogLevel.None);
+builder.Logging.AddFilter("Npgsql", LogLevel.None);
 
 // Serviços da aplicação
 builder.Services.AddScoped<IPersonService, PersonService>();

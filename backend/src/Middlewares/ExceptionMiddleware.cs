@@ -10,8 +10,7 @@ namespace HouseholdExpenseManager.Api.Middlewares;
 /// </summary>
 public sealed class ExceptionMiddleware(
     RequestDelegate next,
-    ILogger<ExceptionMiddleware> logger,
-    IHostEnvironment environment)
+    ILogger<ExceptionMiddleware> logger)
 {
     /// <summary>
     /// Executa o próximo middleware da pipeline e trata exceções não capturadas.
@@ -57,17 +56,16 @@ public sealed class ExceptionMiddleware(
         catch (Exception exception)
         {
             logger.LogError(
-                exception,
-                "Ocorreu uma exceção não tratada durante o processamento da requisição."
+                "Falha interna {ExceptionType}. Rastreamento {TraceId}.",
+                exception.GetType().Name,
+                context.TraceIdentifier
             );
 
             await HandleExceptionAsync(
                 context,
                 HttpStatusCode.InternalServerError,
                 "Erro interno do servidor.",
-                environment.IsDevelopment()
-                    ? exception.Message
-                    : null
+                detail: null
             );
         }
     }
@@ -79,8 +77,6 @@ public sealed class ExceptionMiddleware(
         string? detail)
     {
         context.Response.StatusCode = (int)statusCode;
-        context.Response.ContentType = "application/problem+json";
-
         ProblemDetails problem = new()
         {
             Status = (int)statusCode,
@@ -91,6 +87,6 @@ public sealed class ExceptionMiddleware(
 
         problem.Extensions["traceId"] = context.TraceIdentifier;
 
-        await context.Response.WriteAsJsonAsync(problem);
+        await context.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
     }
 }

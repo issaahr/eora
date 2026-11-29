@@ -26,19 +26,21 @@ As entregas e os critérios de aceite são acompanhados no [GitHub Project](http
 ├── backend/      API ASP.NET Core
 ├── frontend/     Aplicação React
 ├── docs/         Documentação do projeto
-├── docker-compose.yml
-└── .env.example
+├── env/          Modelos de ambiente por serviço
+└── docker-compose.yml
 ```
 
 ## Executando com Docker
 
-Crie o arquivo de ambiente para o desenvolvimento local com dados fictícios. O Compose publica os serviços apenas em loopback e repassa a cada serviço sua própria configuração.
+Crie os arquivos de ambiente locais a partir dos modelos. O Compose publica os serviços apenas em loopback e cada serviço lê seu próprio arquivo.
 
 ```bash
-cp .env.example .env
+cp env/frontend/.env.example env/frontend/.env
+cp env/backend/.env.example env/backend/.env
+cp env/backend/postgres/.env.example env/backend/postgres/.env
 ```
 
-Preencha `POSTGRES_PASSWORD` com uma senha local e `ConnectionStrings__DefaultConnection` com a conexão da API. Use o host `postgres` e os mesmos banco, usuário e senha configurados para o PostgreSQL.
+Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e os mesmos banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API. Se você já usava um `.env` na raiz, copie os valores existentes para os arquivos correspondentes antes de subir o Compose.
 
 Suba a aplicação:
 

@@ -6,9 +6,8 @@
 **/node_modules/
 **/dist/
 
-# Environment files
+# Local environment files. Commit only their .env.example templates.
 .env
-!/.env.example
 
 # IDEs and OS
 .vs/

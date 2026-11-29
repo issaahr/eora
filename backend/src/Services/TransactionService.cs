@@ -277,9 +277,13 @@ public sealed class TransactionService(AppDbContext context)
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<AccountTransactionResponse>> GetHistoryAsync(
-        DateOnly month, CancellationToken cancellationToken)
+        DateOnly month, CancellationToken cancellationToken, TransactionPageQuery? query = null)
     {
-        return await ProjectHistory(OrderHistory(QueryHistory(month, null))).ToListAsync(cancellationToken);
+        query ??= new();
+        return await ProjectHistory(OrderHistory(QueryHistory(month, null))
+            .Skip(query.GetOffset())
+            .Take(query.PageSize))
+            .ToListAsync(cancellationToken);
     }
 
     private IQueryable<Transaction> QueryHistory(DateOnly month, int? accountId)
@@ -361,57 +365,40 @@ public sealed class TransactionService(AppDbContext context)
     }
 
 
-    /// <summary>
-    /// Lista todas as transações cadastradas.
-    /// </summary>
-    /// <returns>Lista de transações cadastradas.</returns>
-    public async Task<IReadOnlyList<TransactionResponse>> GetAllAsync()
+    /// <inheritdoc />
+    public Task<IReadOnlyList<TransactionResponse>> GetAllAsync(
+        TransactionPageQuery? query = null, CancellationToken cancellationToken = default)
     {
-        List<Transaction> transactions = await context.Transactions
-            .AsNoTracking()
-            .Where(transaction => transaction.PersonId != null)
-            .Include(transaction => transaction.Person)
-            .OrderByDescending(transaction => transaction.CreatedAt)
-            .ToListAsync();
-
-
-        return transactions
-            .Select(MapToResponse)
-            .ToList();
+        return ListLegacyAsync(context.Transactions.Where(transaction => transaction.PersonId != null),
+            query ?? new(), cancellationToken);
     }
 
-
-    /// <summary>
-    /// Lista todas as transações vinculadas a uma pessoa específica.
-    /// </summary>
-    /// <param name="personId">Identificador da pessoa.</param>
-    /// <returns>Lista de transações da pessoa.</returns>
+    /// <inheritdoc />
     public async Task<IReadOnlyList<TransactionResponse>> GetByPersonAsync(
-        int personId)
+        int personId, TransactionPageQuery? query = null, CancellationToken cancellationToken = default)
     {
-        bool exists = await context.People
-            .AnyAsync(person => person.Id == personId);
-
-
+        bool exists = await context.People.AnyAsync(person => person.Id == personId, cancellationToken);
         if (!exists)
         {
-            throw new NotFoundException(
-                "Pessoa não encontrada."
-            );
+            throw new NotFoundException("Pessoa não encontrada.");
         }
 
+        return await ListLegacyAsync(context.Transactions.Where(transaction => transaction.PersonId == personId),
+            query ?? new(), cancellationToken);
+    }
 
-        List<Transaction> transactions = await context.Transactions
+    private static async Task<IReadOnlyList<TransactionResponse>> ListLegacyAsync(
+        IQueryable<Transaction> transactions, TransactionPageQuery query, CancellationToken cancellationToken)
+    {
+        List<Transaction> page = await transactions
             .AsNoTracking()
             .Include(transaction => transaction.Person)
-            .Where(transaction => transaction.PersonId == personId)
             .OrderByDescending(transaction => transaction.CreatedAt)
-            .ToListAsync();
-
-
-        return transactions
-            .Select(MapToResponse)
-            .ToList();
+            .ThenByDescending(transaction => transaction.Id)
+            .Skip(query.GetOffset())
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+        return page.Select(MapToResponse).ToList();
     }
 
 

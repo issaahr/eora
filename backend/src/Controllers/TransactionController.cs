@@ -279,17 +279,19 @@ public sealed class TransactionController(
     }
 
     /// <summary>
-    /// Lista os lançamentos por conta no mês da movimentação.
+    /// Lista uma página de lançamentos por conta no mês da movimentação.
     /// </summary>
     /// <param name="month" example="2026-10-01">Primeiro dia do mês, no formato AAAA-MM-01.</param>
+    /// <param name="query">Página a partir de 1 e tamanho de 1 a 100.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
-    /// <returns>Lançamentos mais recentes primeiro. Retorna uma lista vazia quando o mês não tem lançamentos.</returns>
+    /// <returns>Os lançamentos da página em ordem decrescente de data e identificador, ou uma lista vazia.</returns>
     [HttpGet("history")]
     [ProducesResponseType<IReadOnlyList<AccountTransactionResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<IReadOnlyList<AccountTransactionResponse>>> GetHistory(
         [FromQuery, BindRequired] DateOnly month,
+        [FromQuery] TransactionPageQuery query,
         CancellationToken cancellationToken)
     {
         if (month.Day != 1)
@@ -298,7 +300,7 @@ public sealed class TransactionController(
             return ValidationProblem(ModelState);
         }
 
-        return Ok(await service.GetHistoryAsync(month, cancellationToken));
+        return Ok(await service.GetHistoryAsync(month, cancellationToken, query));
     }
 
     /// <summary>
@@ -328,41 +330,47 @@ public sealed class TransactionController(
 
 
     /// <summary>
-    /// Lista todas as transações cadastradas.
+    /// Lista uma página de transações legadas.
     /// </summary>
-    /// <returns>Lista de transações.</returns>
+    /// <param name="query">Página a partir de 1 e tamanho de 1 a 100.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Transações da página em ordem decrescente de criação.</returns>
     [HttpGet]
     [ProducesResponseType(
         typeof(IReadOnlyList<TransactionResponse>),
         StatusCodes.Status200OK
     )]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] TransactionPageQuery query, CancellationToken cancellationToken)
     {
         IReadOnlyList<TransactionResponse> response =
-            await service.GetAllAsync();
+            await service.GetAllAsync(query, cancellationToken);
 
         return Ok(response);
     }
 
 
     /// <summary>
-    /// Lista todas as transações de uma pessoa específica.
+    /// Lista uma página das transações legadas de uma pessoa.
     /// </summary>
     /// <param name="personId">Identificador da pessoa.</param>
-    /// <returns>Lista de transações vinculadas à pessoa.</returns>
+    /// <param name="query">Página a partir de 1 e tamanho de 1 a 100.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Transações da pessoa na página em ordem decrescente de criação.</returns>
     [HttpGet("person/{personId:int}")]
     [ProducesResponseType(
         typeof(IReadOnlyList<TransactionResponse>),
         StatusCodes.Status200OK
     )]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetByPerson(
-        int personId)
+        int personId, [FromQuery] TransactionPageQuery query, CancellationToken cancellationToken)
     {
         IReadOnlyList<TransactionResponse> response =
-            await service.GetByPersonAsync(personId);
+            await service.GetByPersonAsync(personId, query, cancellationToken);
 
         return Ok(response);
     }

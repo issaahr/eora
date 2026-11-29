@@ -67,6 +67,25 @@ public sealed class ManualExpenseHistoryTests
     }
 
     [Fact]
+    public async Task GetHistoryAsync_ShouldPageSameDayEntriesByDescendingId()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        AccountService accounts = new(context);
+        TransactionService transactions = new(context);
+        AccountResponse account = await accounts.CreateAsync(new CreateAccountRequest("Carteira fictícia"), default);
+        DateOnly month = new(2026, 2, 1);
+        ManualTransactionRequest request = new(account.Id, "Despesa fictícia", 5.50m, month);
+        AccountTransactionResponse first = await transactions.CreateManualExpenseAsync(request, default);
+        AccountTransactionResponse latest = await transactions.CreateManualExpenseAsync(request, default);
+
+        var firstPage = await transactions.GetHistoryAsync(month, default, new TransactionPageQuery { PageSize = 1 });
+        var secondPage = await transactions.GetHistoryAsync(month, default, new TransactionPageQuery { Page = 2, PageSize = 1 });
+
+        Assert.Equal(latest.Id, Assert.Single(firstPage).Id);
+        Assert.Equal(first.Id, Assert.Single(secondPage).Id);
+    }
+
+    [Fact]
     public async Task ManualExpenseChanges_ShouldMoveBetweenMonthsAndRemoveTheEntry()
     {
         await using AppDbContext context = TestDbContextFactory.Create();

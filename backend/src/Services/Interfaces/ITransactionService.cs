@@ -150,10 +150,11 @@ public interface ITransactionService
     /// </summary>
     /// <param name="month">Data que identifica o mês a consultar.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
-    /// <returns>Lançamentos do mês em ordem decrescente de data ou uma lista vazia.</returns>
+    /// <param name="query">Página e tamanho da lista.</param>
+    /// <returns>Uma página do mês em ordem decrescente de data ou uma lista vazia.</returns>
     Task<IReadOnlyList<AccountTransactionResponse>> GetHistoryAsync(
         DateOnly month,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, TransactionPageQuery? query = null);
 
     /// <summary>
     /// Cria uma nova transação.
@@ -161,13 +162,21 @@ public interface ITransactionService
     Task<TransactionResponse> CreateAsync(CreateTransactionRequest request);
 
     /// <summary>
-    /// Lista todas as transações cadastradas.
+    /// Consulta uma página de transações legadas.
     /// </summary>
-    Task<IReadOnlyList<TransactionResponse>> GetAllAsync();
-
+    /// <param name="query">Página e tamanho da lista.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Transações da página em ordem decrescente de criação.</returns>
+    Task<IReadOnlyList<TransactionResponse>> GetAllAsync(
+        TransactionPageQuery? query = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Lista todas as transações de uma pessoa.
+    /// Consulta uma página de transações legadas de uma pessoa.
     /// </summary>
-    Task<IReadOnlyList<TransactionResponse>> GetByPersonAsync(int personId);
+    /// <param name="personId">Identificador da pessoa.</param>
+    /// <param name="query">Página e tamanho da lista.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Transações da pessoa na página em ordem decrescente de criação.</returns>
+    Task<IReadOnlyList<TransactionResponse>> GetByPersonAsync(
+        int personId, TransactionPageQuery? query = null, CancellationToken cancellationToken = default);
 }

@@ -140,6 +140,8 @@ A edição e a exclusão retornam 404 quando o ID não identifica uma receita ma
 
 O histórico paginado aplica o filtro antes de paginar e ordena por data e ID em ordem decrescente. A resposta traz `items`, `page`, `pageSize`, `totalCount` e os totais de todo o conjunto filtrado. A página 1 é o padrão e o tamanho padrão é 20, com máximo de 100. Se a página solicitada ficar além da última disponível, a API retorna a última página válida.
 
+As rotas que devolvem uma lista simples também aceitam `page` e `pageSize`. Sem os parâmetros, retornam a primeira página com até 100 itens. Uma página fora do intervalo retorna uma lista vazia. Parâmetros inválidos retornam `400`. Exemplos com dados fictícios incluem `GET /api/Transaction/history?month=2026-10-01&page=2&pageSize=20`, `GET /api/Transaction?page=2&pageSize=20` e `GET /api/Transaction/person/1?page=2&pageSize=20`. Para filtros, contagem e totais do Livro-caixa, use `GET /api/Transaction/history/paged`.
+
 A transferência aparece uma vez no histórico consolidado. Ela fica fora de receitas e despesas, reduz a movimentação líquida da origem e aumenta a do destino. Edite pelo `PUT /api/Transaction/manual-transfer/{id}` com os mesmos campos. Exclua pelo `DELETE /api/Transaction/manual-transfer/{id}`, que retorna `204`. Na interface, ambas as ações estão na linha da transferência.
 
 ### Filtrar o histórico por tipo e categoria

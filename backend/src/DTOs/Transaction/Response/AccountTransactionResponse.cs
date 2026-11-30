@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using HouseholdExpenseManager.Api.Enums;
 
 namespace HouseholdExpenseManager.Api.DTOs.Transaction.Response;
@@ -19,7 +20,8 @@ public sealed record AccountTransactionResponse(
     int? CategoryId = null,
     string? CategoryName = null,
     bool CategoryManuallySet = false,
-    uint Version = 0
+    uint Version = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BillingDueDate = null
 )
 {
     /// <summary>

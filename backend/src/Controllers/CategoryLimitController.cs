@@ -26,6 +26,7 @@ public sealed class CategoryLimitController(ICategoryLimitService service) : Con
     }
 
     /// <summary>Lista o consumo dos tetos recorrentes do espaço no mês selecionado.</summary>
+    /// <remarks>Despesas com fatura confirmada usam o mês do vencimento. As demais usam a data da movimentação.</remarks>
     /// <param name="query">Mês de referência, informado como o primeiro dia do mês.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Tetos, despesas agrupadas, valores restantes e excedentes.</returns>

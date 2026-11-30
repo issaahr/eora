@@ -31,11 +31,12 @@ export function CategoryLimitFormDialog({ limit, categories, onClose, onSave }: 
     try {
       await onSave(request);
     } catch (cause) {
-      setError(
-        isAxiosError(cause) && cause.response?.status === 409
-          ? 'Esta categoria já tem um teto mensal.'
-          : 'Não foi possível salvar o teto mensal. Tente novamente.',
-      );
+      const status = isAxiosError(cause) ? cause.response?.status : undefined;
+      if (status === 409 && !limit) {
+        setError('Esta categoria já tem um teto mensal.');
+      } else {
+        setError('Não foi possível salvar o teto mensal. Tente novamente.');
+      }
     }
   });
 

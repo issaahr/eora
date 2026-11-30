@@ -13,6 +13,59 @@ namespace HouseholdExpenseManager.Api.Tests.Services;
 public sealed class MonthlyInsightsTests
 {
     [Fact]
+    public async Task CardChargesFollowTheirOwnBillInLimitsInsightsAndHistory()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        Account card = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Cartão fictício" };
+        Account bank = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Conta fictícia" };
+        Category market = CreateCategory("Mercado");
+        DateOnly purchaseDate = new(2026, 12, 30);
+        DateOnly january = new(2027, 1, 1);
+        context.CategoryLimits.Add(new CategoryLimit { WorkspaceId = market.WorkspaceId, Category = market, Amount = 500m });
+        Transaction purchase = Entry(card, purchaseDate, 50.25m, market);
+        purchase.BillingDueDate = january.AddDays(9);
+        purchase.Origin = null;
+        context.Transactions.Add(purchase);
+        foreach (int installment in Enumerable.Range(0, 3))
+        {
+            Transaction charge = Entry(card, purchaseDate, 300m, market);
+            charge.BillingDueDate = january.AddMonths(installment).AddDays(9);
+            charge.Origin = null;
+            context.Transactions.Add(charge);
+        }
+        context.Transactions.Add(Entry(bank, january.AddDays(9), 350.25m, market, TransactionType.Transfer, card));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        CategoryLimitService limits = new(context);
+        TransactionService transactions = new(context);
+        foreach ((DateOnly month, string expected) in new[]
+        {
+            (january.AddMonths(-1), "0.00"), (january, "350.25"),
+            (january.AddMonths(1), "300.00"), (january.AddMonths(2), "300.00"), (january.AddMonths(3), "0.00")
+        })
+        {
+            var limit = Assert.Single((await limits.GetMonthlyUsageAsync(month, default)).Items);
+            var insights = await transactions.GetMonthlyInsightsAsync(month, default);
+            var history = await transactions.GetPagedHistoryAsync(
+                new HistoryQuery { Month = month, AccountId = card.Id, Type = TransactionType.Expense }, default);
+            Assert.Equal(expected, limit.SpentDecimal);
+            Assert.Equal(expected, insights.ExpenseDecimal);
+            Assert.Equal(expected, history.ExpenseDecimal);
+            if (expected == "0.00") Assert.Empty(history.Items);
+            Assert.All(history.Items, item =>
+            {
+                Assert.Equal(purchaseDate, item.TransactionDate);
+                Assert.Equal(month.AddDays(9), item.BillingDueDate);
+            });
+        }
+
+        var february = await transactions.GetMonthlyInsightsAsync(january.AddMonths(1), default);
+        Assert.Equal(january, february.Comparison?.PreviousMonth);
+        Assert.Equal("350.25", Assert.Single(february.Comparison!.CategoryChanges).PreviousExpenseDecimal);
+    }
+
+    [Fact]
     public async Task LimitUsageMatchesMonthlyInsightsAndFollowsRecategorization()
     {
         await using AppDbContext context = TestDbContextFactory.Create();

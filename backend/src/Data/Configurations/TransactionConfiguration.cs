@@ -54,6 +54,13 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(t => new { t.WorkspaceId, t.TransactionDate, t.Id });
+        builder.HasIndex(t => new { t.WorkspaceId, t.BillingDueDate })
+            .HasFilter("\"BillingDueDate\" IS NOT NULL");
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_Transactions_BillingDueDate",
+            "\"BillingDueDate\" IS NULL OR (\"AccountId\" IS NOT NULL AND \"Type\" = 'Expense')"
+        ));
 
         // Os registros do desafio ficam separados do histórico por conta.
         builder.ToTable(table => table.HasCheckConstraint(

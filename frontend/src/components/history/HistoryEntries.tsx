@@ -121,6 +121,14 @@ function EntryDate({ date, short = false }: { date: string; short?: boolean }) {
   );
 }
 
+function BillingDate({ date }: { date: string }) {
+  return (
+    <Typography component="div" variant="body2" color="text.secondary">
+      Fatura de <EntryDate date={date} />
+    </Typography>
+  );
+}
+
 function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
   const isIncome = transaction.type === TransactionType.Income;
   const isExpense = transaction.type === TransactionType.Expense;
@@ -179,6 +187,7 @@ export function HistoryEntries({
             <EntryDate date={transaction.transactionDate} short />
             <Box sx={{ overflowWrap: 'anywhere' }}>
               <Typography>{transaction.description}</Typography>
+              {transaction.billingDueDate && <BillingDate date={transaction.billingDueDate} />}
               <Typography variant="body2" color="text.secondary">
                 {transactionTypeLabels[transaction.type]} · {accountLabel(transaction)}
               </Typography>
@@ -245,6 +254,7 @@ export function HistoryEntries({
               </TableCell>
               <TableCell>
                 <Typography>{transaction.description}</Typography>
+                {transaction.billingDueDate && <BillingDate date={transaction.billingDueDate} />}
                 {transaction.type === TransactionType.Transfer && (
                   <Typography component="div" variant="body2" color="text.secondary">
                     Transferência · <EntryAmount transaction={transaction} />

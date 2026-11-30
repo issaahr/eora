@@ -289,7 +289,8 @@ public sealed class TransactionService(AppDbContext context)
                 transaction.CategoryId,
                 transaction.Category != null ? transaction.Category.Name : null,
                 transaction.CategoryManuallySet,
-                transaction.Version
+                transaction.Version,
+                transaction.BillingDueDate
             ));
     }
 

@@ -312,3 +312,30 @@ Para reproduzir com dados fictícios, cadastre um teto de R$ 500 para **Mercado*
 ```
 
 Acrescente uma despesa de R$ 100 à mesma categoria. Consulte de novo e confira `spentDecimal: "550.00"`, `remainingDecimal: "0.00"` e `exceededDecimal: "50.00"`. Mova essa despesa para outra categoria para conferir o recálculo na consulta seguinte. Em um mês sem despesas de Mercado, o teto continua em R$ 500 e o gasto volta a zero. A consulta usa a mesma agregação do Resumo e soma apenas despesas categorizadas do espaço, de todas as contas e origens registradas.
+
+### Verificação relacional de faturas
+
+Use um PostgreSQL descartável com as migrations aplicadas. Crie uma conta fictícia para o cartão e uma categoria com teto de R$ 500. Substitua os IDs `1` pela conta e pela categoria retornadas pela API. A carga deve gravar quatro despesas já normalizadas no mesmo espaço pessoal. A data original é 30/11/2026, e cada cobrança tem seu próprio vencimento.
+
+```sql
+WITH fixture(description, amount, due_date) AS (
+    VALUES ('Compra à vista fictícia', 50.25, DATE '2026-12-10'),
+           ('Parcela fictícia 1/3', 300.00, DATE '2026-12-10'),
+           ('Parcela fictícia 2/3', 300.00, DATE '2027-01-10'),
+           ('Parcela fictícia 3/3', 300.00, DATE '2027-02-10')
+)
+INSERT INTO "Transactions" (
+    "AccountId", "WorkspaceId", "CategoryId", "Description", "Type", "Amount",
+    "TransactionDate", "BillingDueDate", "CreatedAt"
+)
+SELECT account."Id", account."WorkspaceId", category."Id", fixture.description,
+       'Expense', fixture.amount, DATE '2026-11-30', fixture.due_date, NOW()
+FROM "Accounts" AS account
+JOIN "Categories" AS category ON category."WorkspaceId" = account."WorkspaceId"
+CROSS JOIN fixture
+WHERE account."Id" = 1 AND category."Id" = 1;
+```
+
+Confira gastos de R$ 0 em novembro, R$ 350,25 em dezembro, R$ 300 em janeiro e R$ 300 em fevereiro. Compare `/api/category-limits/usage`, `/api/transaction/history/insights` e `/api/transaction/history/paged` com o filtro do mesmo mês. O histórico retorna a data original em `transactionDate` e o vencimento em `billingDueDate`. Registre o pagamento fictício de R$ 350,25 como transferência para a conta do cartão em dezembro. Os gastos permanecem iguais.
+
+A carga simula a saída da ingestão para validar o cálculo local. O preenchimento do vencimento e a identificação do pagamento na ingestão pertencem às entregas do contrato e dos adaptadores.

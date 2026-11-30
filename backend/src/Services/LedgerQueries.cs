@@ -1,0 +1,60 @@
+using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace HouseholdExpenseManager.Api.Services;
+
+internal static class LedgerQueries
+{
+    /// <summary>Seleciona os lançamentos do espaço pessoal no intervalo de meses informado.</summary>
+    /// <param name="context">Contexto com o espaço pessoal da operação.</param>
+    /// <param name="firstMonth">Primeiro mês incluído.</param>
+    /// <param name="lastMonth">Último mês incluído.</param>
+    /// <returns>Consulta ao Livro-caixa no intervalo inclusive.</returns>
+    public static IQueryable<Transaction> ForMonths(AppDbContext context, DateOnly firstMonth, DateOnly lastMonth)
+    {
+        DateOnly start = new(firstMonth.Year, firstMonth.Month, 1);
+        DateOnly end = new(lastMonth.Year, lastMonth.Month, DateTime.DaysInMonth(lastMonth.Year, lastMonth.Month));
+        return context.PersonalTransactions.AsNoTracking()
+            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end);
+    }
+
+    /// <summary>Agrupa receitas e despesas por mês e detalha as despesas por categoria.</summary>
+    /// <param name="history">Consulta ao histórico já filtrado para a operação.</param>
+    /// <returns>Consulta aos agregados mensais em valores decimais.</returns>
+    public static IQueryable<MonthlyLedgerTotal> MonthlyTotals(IQueryable<Transaction> history)
+    {
+        return history
+            .Where(transaction => transaction.Type == TransactionType.Income || transaction.Type == TransactionType.Expense)
+            .GroupBy(transaction => new
+            {
+                transaction.TransactionDate!.Value.Year,
+                transaction.TransactionDate.Value.Month,
+                transaction.Type,
+                CategoryId = transaction.Type == TransactionType.Expense ? transaction.CategoryId : null,
+                CategoryName = transaction.Type == TransactionType.Expense && transaction.Category != null
+                    ? transaction.Category.Name
+                    : null
+            })
+            .Select(group => new MonthlyLedgerTotal
+            {
+                Year = group.Key.Year,
+                Month = group.Key.Month,
+                Type = group.Key.Type,
+                CategoryId = group.Key.CategoryId,
+                CategoryName = group.Key.CategoryName,
+                Amount = group.Sum(transaction => transaction.Amount)
+            });
+    }
+}
+
+internal sealed class MonthlyLedgerTotal
+{
+    public int Year { get; init; }
+    public int Month { get; init; }
+    public TransactionType Type { get; init; }
+    public int? CategoryId { get; init; }
+    public string? CategoryName { get; init; }
+    public decimal Amount { get; init; }
+}

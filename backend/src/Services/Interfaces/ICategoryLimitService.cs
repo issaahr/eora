@@ -11,6 +11,12 @@ public interface ICategoryLimitService
     /// <returns>Limites recorrentes cadastrados no espaço.</returns>
     Task<IReadOnlyList<CategoryLimitResponse>> GetAllAsync(CancellationToken cancellationToken);
 
+    /// <summary>Calcula o consumo mensal dos limites recorrentes do espaço pessoal.</summary>
+    /// <param name="month">Primeiro dia do mês consultado.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>Gasto, valor restante e excedente de cada categoria com teto.</returns>
+    Task<CategoryLimitUsageResponse> GetMonthlyUsageAsync(DateOnly month, CancellationToken cancellationToken);
+
     /// <summary>Consulta o limite recorrente de uma categoria do espaço.</summary>
     /// <param name="categoryId">Identificador interno da categoria.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>

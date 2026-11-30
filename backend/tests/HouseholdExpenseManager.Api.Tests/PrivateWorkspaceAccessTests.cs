@@ -25,6 +25,7 @@ public sealed class PrivateWorkspaceAccessTests
     [InlineData("/api/Account")]
     [InlineData("/api/Category")]
     [InlineData("/api/category-limits")]
+    [InlineData("/api/category-limits/usage?month=2026-11-01")]
     [InlineData("/api/Person")]
     [InlineData("/api/Transaction")]
     [InlineData("/api/Transaction/history/paged?month=2026-11-01")]
@@ -242,6 +243,14 @@ public sealed class PrivateWorkspaceAccessTests
         Assert.Equal(HttpStatusCode.Created, secondCreated.StatusCode);
         Assert.Equal(secondCategory,
             Assert.Single((await second.GetFromJsonAsync<CategoryLimitResponse[]>(path))!).CategoryId);
+        using HttpResponseMessage missingMonth = await second.GetAsync(path + "/usage");
+        using HttpResponseMessage notFirstDay = await second.GetAsync(path + "/usage?month=2026-11-02");
+        Assert.Equal(HttpStatusCode.BadRequest, missingMonth.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, notFirstDay.StatusCode);
+        CategoryLimitUsageResponse? usage = await second.GetFromJsonAsync<CategoryLimitUsageResponse>(
+            path + "/usage?month=2026-11-01");
+        Assert.Equal(new CategoryLimitUsageItemResponse(secondCategory, "Mercado", "100.00", "0.00", "100.00", "0.00"),
+            Assert.Single(Assert.IsType<CategoryLimitUsageResponse>(usage).Items));
 
         using HttpResponseMessage foreignGet = await second.GetAsync(firstLimit);
         using HttpResponseMessage foreignEdit = await SendMutationAsync(second, HttpMethod.Put, firstLimit,

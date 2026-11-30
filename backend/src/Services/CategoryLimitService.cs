@@ -4,6 +4,7 @@ using HouseholdExpenseManager.Api.Data.Configurations;
 using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
 using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,35 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
             .OrderBy(limit => limit.Category.NormalizedName)
             .ToListAsync(cancellationToken);
         return limits.Select(MapResponse).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<CategoryLimitUsageResponse> GetMonthlyUsageAsync(DateOnly month, CancellationToken cancellationToken)
+    {
+        IQueryable<MonthlyLedgerTotal> expenses = LedgerQueries.MonthlyTotals(
+            LedgerQueries.ForMonths(context, month, month)
+                .Where(entry => entry.Type == TransactionType.Expense && entry.CategoryId != null));
+
+        var consumption = await (
+            from limit in context.PersonalCategoryLimits.AsNoTracking()
+            join expense in expenses on limit.CategoryId equals expense.CategoryId into categoryExpenses
+            from expense in categoryExpenses.DefaultIfEmpty()
+            orderby limit.Category.NormalizedName
+            select new
+            {
+                limit.CategoryId,
+                CategoryName = limit.Category.Name,
+                limit.Amount,
+                Spent = (decimal?)expense!.Amount ?? 0m
+            }).ToListAsync(cancellationToken);
+
+        return new(month, consumption.Select(item => new CategoryLimitUsageItemResponse(
+            item.CategoryId,
+            item.CategoryName,
+            FormatDecimal(item.Amount),
+            FormatDecimal(item.Spent),
+            FormatDecimal(Math.Max(item.Amount - item.Spent, 0m)),
+            FormatDecimal(Math.Max(item.Spent - item.Amount, 0m)))).ToList());
     }
 
     /// <inheritdoc />
@@ -114,6 +144,8 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
         return new(
             limit.CategoryId,
             limit.Category.Name,
-            limit.Amount.ToString("0.00", CultureInfo.InvariantCulture));
+            FormatDecimal(limit.Amount));
     }
+
+    private static string FormatDecimal(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 }

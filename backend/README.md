@@ -288,3 +288,27 @@ Use uma sessão autenticada e obtenha o token CSRF para cada gravação, conform
 | Remover | `DELETE /api/category-limits/1` | `204`. Uma nova consulta ao item retorna `404`. |
 
 Cada categoria aceita um único limite por espaço pessoal. Repetir a criação retorna `409`. Acesso a um limite ou categoria de outro espaço retorna `404`, como ocorre para um registro inexistente. A API aceita um número JSON ou texto decimal com ponto, até duas casas decimais e até dezesseis dígitos antes do ponto. Um valor inválido retorna `400`. O teto vigente é recorrente e o cadastro independe do mês. A remoção do teto preserva a categoria e seus lançamentos.
+
+### Consumo mensal dos limites
+
+Com uma sessão autenticada, consulte `GET /api/category-limits/usage?month=2026-10-01`. Informe o primeiro dia do mês. A API retorna `400` se a data estiver ausente, inválida ou apontar para outro dia do mês. A resposta `200` usa o teto recorrente vigente e contém uma lista vazia quando o espaço não tem limites.
+
+Para reproduzir com dados fictícios, cadastre um teto de R$ 500 para **Mercado**. Lance uma despesa de R$ 450 em outubro e classifique-a nessa categoria usando o [fluxo acima](#classificar-um-lançamento). A consulta retorna o seguinte item, com o ID da categoria usada.
+
+```json
+{
+  "month": "2026-10-01",
+  "items": [
+    {
+      "categoryId": 1,
+      "categoryName": "Mercado",
+      "amountDecimal": "500.00",
+      "spentDecimal": "450.00",
+      "remainingDecimal": "50.00",
+      "exceededDecimal": "0.00"
+    }
+  ]
+}
+```
+
+Acrescente uma despesa de R$ 100 à mesma categoria. Consulte de novo e confira `spentDecimal: "550.00"`, `remainingDecimal: "0.00"` e `exceededDecimal: "50.00"`. Mova essa despesa para outra categoria para conferir o recálculo na consulta seguinte. Em um mês sem despesas de Mercado, o teto continua em R$ 500 e o gasto volta a zero. A consulta usa a mesma agregação do Resumo e soma apenas despesas categorizadas do espaço, de todas as contas e origens registradas.

@@ -122,7 +122,9 @@ public sealed class TransactionService(AppDbContext context)
     public async Task<MonthlyInsightsResponse> GetMonthlyInsightsAsync(DateOnly month, CancellationToken cancellationToken)
     {
         DateOnly previousMonth = month == DateOnly.MinValue ? month : month.AddMonths(-1);
-        List<MonthlyLedgerTotal> monthlyTotals = await QueryMonthlyLedgerTotalsAsync(previousMonth, month, cancellationToken);
+        List<MonthlyLedgerTotal> monthlyTotals = await LedgerQueries
+            .MonthlyTotals(LedgerQueries.ForMonths(context, previousMonth, month))
+            .ToListAsync(cancellationToken);
         ILookup<bool, MonthlyLedgerTotal> totalsByPeriod = monthlyTotals
             .ToLookup(total => total.Year == month.Year && total.Month == month.Month);
         IEnumerable<MonthlyLedgerTotal> totals = totalsByPeriod[true];
@@ -186,37 +188,6 @@ public sealed class TransactionService(AppDbContext context)
                 .Select(category => category.Response)
                 .ToList());
     }
-
-    private Task<List<MonthlyLedgerTotal>> QueryMonthlyLedgerTotalsAsync(
-        DateOnly firstMonth,
-        DateOnly lastMonth,
-        CancellationToken cancellationToken)
-    {
-        return QueryHistoryPeriod(firstMonth, EndOfMonth(lastMonth))
-            .Where(transaction => transaction.Type == TransactionType.Income || transaction.Type == TransactionType.Expense)
-            .GroupBy(transaction => new
-            {
-                transaction.TransactionDate!.Value.Year,
-                transaction.TransactionDate.Value.Month,
-                transaction.Type,
-                CategoryId = transaction.Type == TransactionType.Expense ? transaction.CategoryId : null,
-                CategoryName = transaction.Type == TransactionType.Expense && transaction.Category != null
-                    ? transaction.Category.Name
-                    : null
-            })
-            .Select(group => new MonthlyLedgerTotal(
-                group.Key.Year, group.Key.Month, group.Key.Type, group.Key.CategoryId, group.Key.CategoryName,
-                group.Sum(transaction => transaction.Amount)))
-            .ToListAsync(cancellationToken);
-    }
-
-    private sealed record MonthlyLedgerTotal(
-        int Year,
-        int Month,
-        TransactionType Type,
-        int? CategoryId,
-        string? CategoryName,
-        decimal Amount);
 
     private static string FormatDecimal(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 
@@ -288,21 +259,11 @@ public sealed class TransactionService(AppDbContext context)
 
     private IQueryable<Transaction> QueryHistory(DateOnly month, int? accountId)
     {
-        DateOnly start = new(month.Year, month.Month, 1);
-        IQueryable<Transaction> history = QueryHistoryPeriod(start, EndOfMonth(month));
+        IQueryable<Transaction> history = LedgerQueries.ForMonths(context, month, month);
         return accountId.HasValue
             ? history.Where(transaction => transaction.AccountId == accountId || transaction.DestinationAccountId == accountId)
             : history;
     }
-
-    private IQueryable<Transaction> QueryHistoryPeriod(DateOnly start, DateOnly end)
-    {
-        return context.PersonalTransactions.AsNoTracking()
-            .Where(transaction => transaction.TransactionDate >= start && transaction.TransactionDate <= end);
-    }
-
-    private static DateOnly EndOfMonth(DateOnly month) =>
-        new(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
 
     private static IOrderedQueryable<Transaction> OrderHistory(IQueryable<Transaction> history)
     {

@@ -25,6 +25,19 @@ public sealed class CategoryLimitController(ICategoryLimitService service) : Con
         return Ok(await service.GetAllAsync(cancellationToken));
     }
 
+    /// <summary>Lista o consumo dos tetos recorrentes do espaço no mês selecionado.</summary>
+    /// <param name="query">Mês de referência, informado como o primeiro dia do mês.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Tetos, despesas agrupadas, valores restantes e excedentes.</returns>
+    [HttpGet("usage")]
+    [ProducesResponseType<CategoryLimitUsageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<ActionResult<CategoryLimitUsageResponse>> GetMonthlyUsage(
+        [FromQuery] CategoryLimitUsageQuery query, CancellationToken cancellationToken)
+    {
+        return Ok(await service.GetMonthlyUsageAsync(query.Month, cancellationToken));
+    }
+
     /// <summary>Consulta o teto recorrente de uma categoria.</summary>
     /// <param name="categoryId">Identificador interno da categoria.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>

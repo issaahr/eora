@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Entities;
@@ -11,6 +12,64 @@ namespace HouseholdExpenseManager.Api.Tests.Services;
 
 public sealed class MonthlyInsightsTests
 {
+    [Fact]
+    public async Task LimitUsageMatchesMonthlyInsightsAndFollowsRecategorization()
+    {
+        await using AppDbContext context = TestDbContextFactory.Create();
+        Account wallet = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Carteira" };
+        Account reserve = new() { WorkspaceId = TestDbContextFactory.WorkspaceId, Name = "Reserva" };
+        Category market = CreateCategory("Mercado");
+        Category transport = CreateCategory("Transporte");
+        DateOnly month = new(2027, 1, 1);
+        context.CategoryLimits.AddRange(
+            new CategoryLimit { WorkspaceId = market.WorkspaceId, Category = market, Amount = 500m },
+            new CategoryLimit { WorkspaceId = transport.WorkspaceId, Category = transport, Amount = 200m });
+        context.Transactions.AddRange(
+            Entry(wallet, month.AddDays(-1), 90m, market),
+            Entry(wallet, month.AddDays(30), 450.01m, market),
+            Entry(wallet, month, 10m),
+            Entry(wallet, month, 60m, market, TransactionType.Income),
+            Entry(wallet, month, 70m, market, TransactionType.Transfer, reserve));
+        await context.SaveChangesAsync();
+
+        CategoryLimitService limits = new(context);
+        TransactionService transactions = new(context);
+        CategoryLimitUsageResponse initial = await limits.GetMonthlyUsageAsync(month, default);
+        Assert.Equal(month, initial.Month);
+        Assert.Collection(initial.Items,
+            item => Assert.Equal(new CategoryLimitUsageItemResponse(
+                market.Id, "Mercado", "500.00", "450.01", "49.99", "0.00"), item),
+            item => Assert.Equal(new CategoryLimitUsageItemResponse(
+                transport.Id, "Transporte", "200.00", "0.00", "200.00", "0.00"), item));
+
+        Transaction imported = Entry(reserve, month, 100.02m, market);
+        imported.Origin = null;
+        context.Transactions.Add(imported);
+        await context.SaveChangesAsync();
+        CategoryLimitUsageItemResponse exceeded = (await limits.GetMonthlyUsageAsync(month, default)).Items[0];
+        Assert.Equal(new CategoryLimitUsageItemResponse(market.Id, "Mercado", "500.00", "550.03", "0.00", "50.03"),
+            exceeded);
+
+        await transactions.SetCategoryAsync(imported.Id, new SetTransactionCategoryRequest(transport.Id), default);
+        CategoryLimitUsageResponse moved = await limits.GetMonthlyUsageAsync(month, default);
+        MonthlyInsightsResponse insights = await transactions.GetMonthlyInsightsAsync(month, default);
+        Assert.Equal("450.01", moved.Items[0].SpentDecimal);
+        Assert.Equal("100.02", moved.Items[1].SpentDecimal);
+        foreach (CategoryLimitUsageItemResponse item in moved.Items)
+        {
+            Assert.Equal(Assert.Single(insights.Categories, category => category.CategoryId == item.CategoryId).ExpenseDecimal,
+                item.SpentDecimal);
+        }
+
+        CategoryLimitUsageResponse nextMonth = await limits.GetMonthlyUsageAsync(month.AddMonths(1), default);
+        Assert.All(nextMonth.Items, item =>
+        {
+            Assert.Equal("0.00", item.SpentDecimal);
+            Assert.Equal(item.AmountDecimal, item.RemainingDecimal);
+            Assert.Equal("0.00", item.ExceededDecimal);
+        });
+    }
+
     [Fact]
     public async Task InsightsMatchConsolidatedHistoryAndFollowRecategorization()
     {

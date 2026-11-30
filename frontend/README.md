@@ -67,6 +67,12 @@ Use uma instância local com PostgreSQL e dados fictícios. Para incluir um regi
 3. Use a categoria exibida na linha para classificar um lançamento manual e o registro que simula a importação. Confira se cada lançamento sai de **Sem categoria**, aparece na categoria escolhida e altera os totais dos filtros correspondentes. Troque a categoria e depois salve como **Sem categoria** para limpar.
 4. Simule uma falha de rede na consulta ao histórico e use **Tentar novamente** após restaurar a conexão. Confira se o histórico mantém filtro e página. Se apenas o catálogo falhar, o histórico continua disponível. Ao repetir a consulta do catálogo por teclado, o foco segue para **Nova categoria** quando ela volta a ficar disponível.
 
+### Limites mensais por categoria
+
+Com uma sessão ativa, abra `/limits`. O seletor começa no mês atual em Fortaleza e atualiza a consulta ao trocar de período. Também é possível abrir um mês diretamente, por exemplo `/limits?month=2026-10`. A entrada pelo Resumo será integrada na HEM-06.
+
+Use **Novo limite** para escolher uma categoria sem teto e informar o valor em reais. O teto é recorrente. O mês selecionado determina o gasto, o restante e o excedente exibidos na tabela do desktop ou na lista do celular. Use **Editar** para mudar o valor e **Excluir** para remover o teto de todos os meses.
+
 ## Executando sem Docker
 
 Instale as dependências:

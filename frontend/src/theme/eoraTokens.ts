@@ -47,6 +47,7 @@ export const eoraTokens = {
   },
   layout: { wideGutter: 9 },
   frame: { width: '2px', inset: '4px', outer: '6px' },
+  limits: { monthFieldWidth: '12rem' },
   summary: {
     columns: 'minmax(0, 58fr) minmax(0, 42fr)',
     expenseInk: '#ff8f6b',

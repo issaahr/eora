@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'r
 import type { UserSessionResult } from './hooks/useUserSession';
 import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
+import { CategoryLimitsPage } from './pages/CategoryLimitsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { SignInPage } from './pages/SignInPage';
 import { SummaryPage } from './pages/SummaryPage';
@@ -70,6 +71,7 @@ export function App() {
             </Route>
             <Route element={<AppLayout width="wide" onLogout={session.logout} />}>
               <Route path="/summary" element={<SummaryPage />} />
+              <Route path="/limits" element={<CategoryLimitsPage />} />
             </Route>
           </Route>
         </Routes>

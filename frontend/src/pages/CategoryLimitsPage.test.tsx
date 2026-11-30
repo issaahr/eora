@@ -1,0 +1,145 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { App } from '../App';
+import { api } from '../services/api';
+import type { CreateCategoryLimitRequest, UpdateCategoryLimitRequest } from '../types/categoryLimit';
+
+vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
+vi.mock('../services/sessionService', () => ({
+  sessionService: {
+    get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
+  },
+}));
+
+function renderLimits() {
+  render(
+    <MemoryRouter initialEntries={['/limits?month=2026-10']}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+it.each([
+  { desktop: true, role: 'table' },
+  { desktop: false, role: 'list' },
+])(
+  'mantém o teto entre meses e permite criar, editar e excluir em $role',
+  async ({ desktop, role }) => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((media: string) => ({
+        media,
+        matches: desktop && media.includes('min-width'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    let amount: string | undefined;
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url === '/api/category') return { data: [{ id: 2, name: 'Mercado' }] };
+      const month = (config?.params as { month: string } | undefined)?.month;
+      const october = month === '2026-10-01';
+      const items = amount
+        ? [
+            {
+              categoryId: 2,
+              categoryName: 'Mercado',
+              amountDecimal: amount,
+              spentDecimal: october ? '52.31' : '0.00',
+              remainingDecimal: '0.00',
+              exceededDecimal: '0.00',
+            },
+          ]
+        : [];
+      return { data: { month, items } };
+    });
+    vi.mocked(api.post).mockImplementation(async (_url, request) => {
+      amount = (request as CreateCategoryLimitRequest).amount;
+      return { data: null };
+    });
+    vi.mocked(api.put).mockImplementation(async (_url, request) => {
+      amount = (request as UpdateCategoryLimitRequest).amount;
+      return { data: null };
+    });
+    vi.mocked(api.delete).mockImplementation(async () => {
+      amount = undefined;
+      return { data: null };
+    });
+
+    try {
+      renderLimits();
+      expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
+      const create = screen.getByRole('button', { name: 'Novo limite' });
+      await waitFor(() => expect(create).toBeEnabled());
+      await user.click(create);
+      const form = within(await screen.findByRole('dialog'));
+      await user.click(form.getByRole('combobox', { name: 'Categoria' }));
+      await user.click(await screen.findByRole('option', { name: 'Mercado' }));
+      fireEvent.change(form.getByRole('textbox', { name: 'Teto mensal (R$)' }), {
+        target: { value: '70368744177664,01' },
+      });
+      await user.click(form.getByRole('button', { name: 'Salvar limite' }));
+
+      const october = await screen.findByRole(role, { name: 'Limites por categoria' });
+      expect(october).toHaveTextContent(/70\.368\.744\.177\.664,01/);
+      expect(october).toHaveTextContent(/52,31/);
+      expect(api.post).toHaveBeenCalledWith('/api/category-limits', { categoryId: 2, amount: '70368744177664.01' });
+
+      fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } });
+      const november = await screen.findByRole(role, { name: 'Limites por categoria' });
+      expect(november).toHaveTextContent(/70\.368\.744\.177\.664,01/);
+      expect(november).not.toHaveTextContent(/52,31/);
+      expect(api.get).toHaveBeenCalledWith(
+        '/api/category-limits/usage',
+        expect.objectContaining({ params: { month: '2026-11-01' } }),
+      );
+
+      await user.click(within(november).getByRole('button', { name: 'Editar limite de Mercado' }));
+      const edit = within(await screen.findByRole('dialog'));
+      const input = edit.getByRole('textbox', { name: 'Teto mensal (R$)' });
+      expect(input).toHaveValue('70368744177664,01');
+      fireEvent.change(input, { target: { value: '55,10' } });
+      await user.click(edit.getByRole('button', { name: 'Salvar limite' }));
+      expect(await screen.findByText(/55,10/)).toBeVisible();
+      expect(api.put).toHaveBeenCalledWith('/api/category-limits/2', { amount: '55.10' });
+
+      await user.click(screen.getByRole('button', { name: 'Excluir limite de Mercado' }));
+      let confirmation = within(await screen.findByRole('dialog'));
+      expect(confirmation.getByText(/A exclusão vale para todos os meses/)).toBeVisible();
+      await user.click(confirmation.getByRole('button', { name: 'Cancelar' }));
+      expect(api.delete).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Excluir limite de Mercado' }));
+      confirmation = within(await screen.findByRole('dialog'));
+      await user.click(confirmation.getByRole('button', { name: 'Excluir limite' }));
+      expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
+      expect(api.delete).toHaveBeenCalledWith('/api/category-limits/2');
+      expect(screen.getByRole('heading', { name: 'Limites mensais' })).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+  15000,
+);
+
+it('recupera a consulta de limites após um erro sem perder o mês', async () => {
+  let failUsage = true;
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/category') return { data: [] };
+    if (failUsage) throw new Error('falha fictícia');
+    return { data: { month: '2026-10-01', items: [] } };
+  });
+
+  renderLimits();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os limites do mês.');
+  failUsage = false;
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
+  expect(screen.getByLabelText('Mês')).toHaveValue('2026-10');
+  expect(screen.getByRole('button', { name: 'Novo limite' })).toBeDisabled();
+});

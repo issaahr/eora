@@ -168,6 +168,27 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Categories");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.CategoryLimit", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("WorkspaceId", "CategoryId")
+                        .HasName("PK_CategoryLimits");
+
+                    b.ToTable("CategoryLimits", t =>
+                        {
+                            t.HasCheckConstraint("CK_CategoryLimits_PositiveAmount", " \"Amount\" > 0 AND \"Amount\" <> 'NaN'::numeric ");
+                        });
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.EoraUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -403,6 +424,19 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.CategoryLimit", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CategoryLimits_Categories_WorkspaceId_CategoryId");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>

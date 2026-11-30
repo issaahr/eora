@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using Microsoft.EntityFrameworkCore;
 using HouseholdExpenseManager.Api.DTOs.Session.Response;
 using HouseholdExpenseManager.Api.Tests.Fixtures;
@@ -23,6 +24,7 @@ public sealed class PrivateWorkspaceAccessTests
     [Theory]
     [InlineData("/api/Account")]
     [InlineData("/api/Category")]
+    [InlineData("/api/category-limits")]
     [InlineData("/api/Person")]
     [InlineData("/api/Transaction")]
     [InlineData("/api/Transaction/history/paged?month=2026-11-01")]
@@ -203,6 +205,62 @@ public sealed class PrivateWorkspaceAccessTests
         using HttpResponseMessage unaffected = await second.GetAsync("/api/session");
         Assert.Equal(HttpStatusCode.Unauthorized, disabled.StatusCode);
         Assert.Equal(HttpStatusCode.OK, unaffected.StatusCode);
+    }
+
+    [Fact]
+    public async Task CategoryLimitsKeepTheirPrecisionAndCannotCrossWorkspaces()
+    {
+        const string path = "/api/category-limits";
+        await using WebApplicationFactory<Program> factory = CreateFactory();
+        using HttpClient first = CreateClient(factory);
+        using HttpClient second = CreateClient(factory);
+        using HttpResponseMessage firstLogin = await TestSession.LoginAsync(first);
+        using HttpResponseMessage secondLogin = await TestSession.LoginAsync(second, username: TestSession.OtherUsername);
+        int firstCategory = await CreateAsync(first, "/api/category", new { name = "Mercado" });
+        int secondCategory = await CreateAsync(second, "/api/category", new { name = "Mercado" });
+
+        using HttpResponseMessage missingCsrf = await first.PostAsJsonAsync(path,
+            new { categoryId = firstCategory, amount = "100.00" });
+        Assert.Equal(HttpStatusCode.BadRequest, missingCsrf.StatusCode);
+        using HttpResponseMessage invalid = await SendMutationAsync(first, HttpMethod.Post, path,
+            new { categoryId = firstCategory, amount = "19.001" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using HttpResponseMessage foreignCreate = await SendMutationAsync(second, HttpMethod.Post, path,
+            new { categoryId = firstCategory, amount = "100.00" });
+        Assert.Equal(HttpStatusCode.NotFound, foreignCreate.StatusCode);
+        Assert.Empty((await first.GetFromJsonAsync<CategoryLimitResponse[]>(path))!);
+
+        using HttpResponseMessage firstCreated = await SendMutationAsync(first, HttpMethod.Post, path,
+            new { categoryId = firstCategory, amount = "9999999999999999.99" });
+        string firstLimit = $"{path}/{firstCategory}";
+        Assert.Equal(HttpStatusCode.Created, firstCreated.StatusCode);
+        Assert.Equal(firstLimit, firstCreated.Headers.Location?.AbsolutePath);
+        Assert.Equal(new CategoryLimitResponse(firstCategory, "Mercado", "9999999999999999.99"),
+            await first.GetFromJsonAsync<CategoryLimitResponse>(firstLimit));
+        using HttpResponseMessage secondCreated = await SendMutationAsync(second, HttpMethod.Post, path,
+            new { categoryId = secondCategory, amount = 100m });
+        Assert.Equal(HttpStatusCode.Created, secondCreated.StatusCode);
+        Assert.Equal(secondCategory,
+            Assert.Single((await second.GetFromJsonAsync<CategoryLimitResponse[]>(path))!).CategoryId);
+
+        using HttpResponseMessage foreignGet = await second.GetAsync(firstLimit);
+        using HttpResponseMessage foreignEdit = await SendMutationAsync(second, HttpMethod.Put, firstLimit,
+            new { amount = "1.00" });
+        using HttpResponseMessage foreignDelete = await SendMutationAsync(second, HttpMethod.Delete, firstLimit);
+        Assert.Equal(HttpStatusCode.NotFound, foreignGet.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, foreignEdit.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, foreignDelete.StatusCode);
+
+        using HttpResponseMessage updated = await SendMutationAsync(first, HttpMethod.Put, firstLimit,
+            new { amount = "550.75" });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal("550.75", (await updated.Content.ReadFromJsonAsync<CategoryLimitResponse>())?.AmountDecimal);
+        using HttpResponseMessage deleted = await SendMutationAsync(first, HttpMethod.Delete, firstLimit);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty((await first.GetFromJsonAsync<CategoryLimitResponse[]>(path))!);
+        Assert.Equal(firstCategory,
+            Assert.Single((await first.GetFromJsonAsync<JsonElement[]>("/api/category"))!).GetProperty("id").GetInt32());
+        Assert.Equal("100.00", Assert.Single((await second.GetFromJsonAsync<CategoryLimitResponse[]>(path))!).AmountDecimal);
     }
 
     private static async Task<int> CreateAsync(HttpClient client, string path, object body, Guid? key = null)

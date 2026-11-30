@@ -274,3 +274,17 @@ WHERE account."Id" = 1;
 ```
 
 Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.
+
+### Limites recorrentes por categoria
+
+Use uma sessão autenticada e obtenha o token CSRF para cada gravação, conforme o [fluxo de acesso individual](#acesso-individual). Crie a categoria fictícia **Mercado** com `POST /api/Category` e use o ID retornado. O exemplo usa o ID `1`.
+
+| Operação | Requisição | Resultado esperado |
+| --- | --- | --- |
+| Criar | `POST /api/category-limits` com `{"categoryId":1,"amount":"500.25"}` | `201` com `Location` apontando para a consulta do limite. |
+| Listar | `GET /api/category-limits` | `200` e lista dos limites do espaço, ordenada por categoria. |
+| Consultar | `GET /api/category-limits/1` | `200` com `{"categoryId":1,"categoryName":"Mercado","amountDecimal":"500.25"}`. |
+| Editar | `PUT /api/category-limits/1` com `{"amount":"550.75"}` | `200` com o valor atualizado em `amountDecimal`. |
+| Remover | `DELETE /api/category-limits/1` | `204`. Uma nova consulta ao item retorna `404`. |
+
+Cada categoria aceita um único limite por espaço pessoal. Repetir a criação retorna `409`. Acesso a um limite ou categoria de outro espaço retorna `404`, como ocorre para um registro inexistente. A API aceita um número JSON ou texto decimal com ponto, até duas casas decimais e até dezesseis dígitos antes do ponto. Um valor inválido retorna `400`. O teto vigente é recorrente e o cadastro independe do mês. A remoção do teto preserva a categoria e seus lançamentos.

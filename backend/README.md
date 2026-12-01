@@ -342,3 +342,26 @@ WHERE account."Id" = 1 AND category."Id" = 1;
 Confira gastos de R$ 0 em novembro, R$ 350,25 em dezembro, R$ 300 em janeiro e R$ 300 em fevereiro. Compare `/api/category-limits/usage`, `/api/transaction/history/insights` e `/api/transaction/history/paged` com o filtro do mesmo mês. O histórico retorna a data original em `transactionDate` e o vencimento em `billingDueDate`. Registre o pagamento fictício de R$ 350,25 como transferência para a conta do cartão em dezembro. Os gastos permanecem iguais.
 
 A carga simula a saída da ingestão para validar o cálculo local. O preenchimento do vencimento e a identificação do pagamento na ingestão pertencem às entregas do contrato e dos adaptadores.
+
+### Monitorar e reprocessar importações
+
+Um adaptador autorizado usa `IImportService.RecordAsync` para registrar de 1 a 100 movimentos de uma origem do espaço. O registro devolve o ID do lote. A execução sob demanda usa `ProcessAsync` com esse ID. A API autenticada permite operar os lotes já registrados. Para gravações, use o cookie de sessão e o token [CSRF](#acesso-individual).
+
+| Operação | Requisição | Resultado esperado |
+| --- | --- | --- |
+| Listar | `GET /api/imports` | `200` com até 50 lotes recentes e contagens por resultado. |
+| Consultar | `GET /api/imports/{batchId}` | `200` com itens, tentativas, motivos e correspondências atuais. |
+| Processar | `POST /api/imports/{batchId}/retry` | `200` com o resultado da execução. Os itens concluídos mantêm os IDs. |
+| Confirmar duplicata | `POST /api/imports/{batchId}/items/1/resolve` com `{"decision":"MatchExisting","transactionId":42}` | `200` e referência vinculada ao lançamento 42, que precisa constar nas correspondências atuais. |
+| Manter distinto | Mesma rota com `{"decision":"KeepSeparate"}` | `200` e lançamento novo com ID próprio. |
+
+Lotes de outro espaço retornam `404`. Uma decisão sobre item já resolvido ou uma correspondência que mudou retorna `409`. Os resultados preservam os motivos por item, inclusive operações alteradas na origem e pagamentos que aguardam a cobertura da fatura.
+
+Para reproduzir o aceite com dados fictícios, aponte a aplicação para um PostgreSQL descartável, execute as migrations e rode a suíte abaixo. A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
+
+```powershell
+dotnet ef database update --project backend/src
+$env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
+dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter FullyQualifiedName~ImportReconciliationTests
+Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
+```

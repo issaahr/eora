@@ -1,17 +1,42 @@
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { useId, useState } from 'react';
 
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
 import { GoalProgress } from '../components/goals/GoalProgress';
 import { SavingsContributionForm } from '../components/goals/SavingsContributionForm';
 import { SavingsGoalForm } from '../components/goals/SavingsGoalForm';
 import { useSavingsContributions, useSavingsGoals } from '../hooks/useSavingsGoals';
+import { savingsGoalConflict } from '../services/savingsGoalService';
 import type { SavingsContribution, SavingsGoal } from '../types/savingsGoal';
 import { formatDecimalCurrency } from '../utils/currency';
 
-function Contributions({ goal, onSaved }: { goal: SavingsGoal; onSaved(): void }) {
-  const { result, retry, saveContribution } = useSavingsContributions(goal.id);
+function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notice: string): void }) {
+  const { result, retry, saveContribution, cancelContribution } = useSavingsContributions(goal.id);
   const [dialog, setDialog] = useState<{ contribution?: SavingsContribution }>();
+  const [pendingCancellation, setPendingCancellation] = useState<SavingsContribution>();
+  const [cancelling, setCancelling] = useState(false);
+  const [cancellationError, setCancellationError] = useState('');
+
+  async function confirmCancellation() {
+    if (!pendingCancellation || cancelling) return;
+    setCancellationError('');
+    setCancelling(true);
+    try {
+      await cancelContribution(pendingCancellation);
+      setPendingCancellation(undefined);
+      onChanged('Aporte cancelado.');
+    } catch (error) {
+      setCancellationError(
+        savingsGoalConflict(error)
+          ? 'O aporte mudou. Feche a confirmação e confira a lista.'
+          : 'Não foi possível cancelar o aporte. Tente novamente.',
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   return (
     <Stack spacing={2}>
       <Stack direction="row" useFlexGap sx={{ gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -47,7 +72,22 @@ function Contributions({ goal, onSaved }: { goal: SavingsGoal; onSaved(): void }
                     <Typography>Transferência vinculada: {contribution.transfer.description}</Typography>
                   )}
                 </Box>
-                <Button onClick={() => setDialog({ contribution })}>Corrigir aporte</Button>
+                {contribution.cancelledAt ? (
+                  <Typography color="text.secondary">Cancelado</Typography>
+                ) : (
+                  <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
+                    <Button onClick={() => setDialog({ contribution })}>Corrigir aporte</Button>
+                    <Button
+                      color="error"
+                      onClick={() => {
+                        setCancellationError('');
+                        setPendingCancellation(contribution);
+                      }}
+                    >
+                      Cancelar aporte
+                    </Button>
+                  </Stack>
+                )}
               </Stack>
             ))}
           </Stack>
@@ -59,8 +99,20 @@ function Contributions({ goal, onSaved }: { goal: SavingsGoal; onSaved(): void }
           onSave={async (id, request, version) => {
             await saveContribution(id, request, version);
             setDialog(undefined);
-            onSaved();
+            onChanged('Aporte salvo.');
           }}
+        />
+      )}
+      {pendingCancellation && (
+        <ConfirmDialog
+          open
+          title="Cancelar aporte"
+          message={`O aporte de ${formatDecimalCurrency(pendingCancellation.amountDecimal)} deixará de contar para a meta.`}
+          confirmLabel="Confirmar cancelamento"
+          error={cancellationError}
+          isConfirming={cancelling}
+          onConfirm={() => void confirmCancellation()}
+          onCancel={() => setPendingCancellation(undefined)}
         />
       )}
     </Stack>
@@ -70,11 +122,11 @@ function Contributions({ goal, onSaved }: { goal: SavingsGoal; onSaved(): void }
 function GoalCard({
   goal,
   onEdit,
-  onContributionSaved,
+  onContributionChanged,
 }: {
   goal: SavingsGoal;
   onEdit(): void;
-  onContributionSaved(): void;
+  onContributionChanged(notice: string): void;
 }) {
   const heading = useId();
   const [expanded, setExpanded] = useState(false);
@@ -94,7 +146,7 @@ function GoalCard({
             {expanded ? 'Ocultar aportes' : 'Ver aportes'}
           </Button>
         </Stack>
-        {expanded && <Contributions goal={goal} onSaved={onContributionSaved} />}
+        {expanded && <Contributions goal={goal} onChanged={onContributionChanged} />}
       </Stack>
     </FramedPanel>
   );
@@ -147,8 +199,8 @@ export function SavingsGoalsPage() {
                 setNotice('');
                 setDialog({ goal });
               }}
-              onContributionSaved={() => {
-                setNotice('Aporte salvo.');
+              onContributionChanged={(message) => {
+                setNotice(message);
                 retry();
               }}
             />

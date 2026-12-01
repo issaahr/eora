@@ -62,6 +62,11 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
 
         if (contribution is not null)
         {
+            if (contribution.CancelledAt is not null)
+            {
+                throw ContributionCancelled();
+            }
+
             if ((version is null || version == contribution.Version) && Matches(contribution, request))
             {
                 return Map(contribution);
@@ -119,6 +124,10 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
             {
                 var persisted = await ForGoal(goalId).AsNoTracking().Include(item => item.Transfer)
                     .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+                if (persisted?.CancelledAt is not null)
+                {
+                    throw ContributionCancelled();
+                }
                 if (persisted is not null && Matches(persisted, request))
                 {
                     return Map(persisted);
@@ -138,6 +147,38 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
         return Map(contribution);
     }
 
+    /// <summary>Cancela um aporte, preserva o registro e libera a transferência vinculada.</summary>
+    /// <param name="goalId">Identificador interno da meta.</param>
+    /// <param name="id">Identificador interno do aporte.</param>
+    /// <param name="version">Versão retornada pela última consulta.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Operação concluída quando o aporte está cancelado.</returns>
+    public async Task CancelAsync(int goalId, Guid id, Guid version, CancellationToken cancellationToken)
+    {
+        var contribution = await ForGoal(goalId).SingleOrDefaultAsync(item => item.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Aporte não encontrado.");
+        if (contribution.CancelledAt is not null)
+        {
+            return;
+        }
+        if (contribution.Version != version)
+        {
+            throw ContributionChanged();
+        }
+
+        contribution.CancelledAt = clock.GetUtcNow();
+        contribution.TransferId = null;
+        contribution.Version = Guid.NewGuid();
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw ContributionChanged();
+        }
+    }
+
     private IQueryable<SavingsContribution> ForGoal(int goalId) =>
         context.PersonalSavingsContributions.Where(contribution => contribution.GoalId == goalId);
 
@@ -154,11 +195,13 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
 
     private static ConflictException ContributionChanged() => new("O aporte foi alterado. Consulte os dados atuais.");
 
+    private static ConflictException ContributionCancelled() => new("O aporte foi cancelado.");
+
     private static ConflictException TransferInUse() => new("A transferência já está vinculada a outro aporte.");
 
     private static SavingsContributionResponse Map(SavingsContribution contribution) =>
         new(contribution.Id, SavingsGoalService.FormatAmount(contribution.Amount),
-            contribution.Transfer is { } transfer ? MapTransfer(transfer) : null, contribution.Version);
+            contribution.Transfer is { } transfer ? MapTransfer(transfer) : null, contribution.Version, contribution.CancelledAt);
 
     private static SavingsTransferResponse MapTransfer(Transaction transfer) =>
         new(transfer.Id, transfer.Description, transfer.TransactionDate!.Value, SavingsGoalService.FormatAmount(transfer.Amount));

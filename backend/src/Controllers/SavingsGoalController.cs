@@ -123,4 +123,23 @@ public sealed class SavingsGoalController(SavingsGoalService service, SavingsCon
 
         return Ok(await contributions.SaveAsync(id, contributionId, request, version, cancellationToken));
     }
+
+    /// <summary>Cancela um aporte e libera a transferência vinculada.</summary>
+    /// <param name="id">Identificador interno da meta.</param>
+    /// <param name="contributionId">UUID do aporte.</param>
+    /// <param name="version">Versão do aporte retornada pela última consulta.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Resposta sem conteúdo quando o aporte está cancelado.</returns>
+    [HttpPut("{id:int}/contributions/{contributionId:guid}/cancellation")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    public async Task<IActionResult> CancelContribution(int id, Guid contributionId,
+        [FromHeader(Name = VersionHeader), Required] Guid? version, CancellationToken cancellationToken)
+    {
+        await contributions.CancelAsync(id, contributionId, version!.Value, cancellationToken);
+        return NoContent();
+    }
 }

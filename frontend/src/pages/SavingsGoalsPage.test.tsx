@@ -68,11 +68,20 @@ it('abre Metas pela navegação e registra um aporte vinculado com centavos', as
     throw new Error('Caminho inesperado');
   });
   vi.mocked(api.put).mockImplementation(async (url) => {
+    if (url.endsWith('/cancellation') && contribution) {
+      contribution = { ...contribution, transfer: null, cancelledAt: '2026-12-01T17:00:00Z' };
+      goal.reservedAmountDecimal = '0.00';
+      goal.remainingAmountDecimal = '1200.00';
+      goal.progressPercent = 0;
+      goal.monthlyAmountDecimal = '400.00';
+      return { data: null };
+    }
     contribution = {
       id: url.slice(url.lastIndexOf('/') + 1),
       transfer,
       amountDecimal: '300.01',
       version: 'contribution-version',
+      cancelledAt: null,
     };
     goal.reservedAmountDecimal = '300.01';
     goal.remainingAmountDecimal = '899.99';
@@ -105,5 +114,16 @@ it('abre Metas pela navegação e registra um aporte vinculado com centavos', as
     expect.stringMatching(/^\/api\/savings-goals\/18\/contributions\/[\da-f-]+$/),
     { amount: '300.01', transferId: 42 },
     undefined,
+  );
+  await user.click(screen.getByRole('button', { name: 'Cancelar aporte' }));
+  const confirmation = within(await screen.findByRole('dialog'));
+  await user.click(confirmation.getByRole('button', { name: 'Confirmar cancelamento' }));
+  expect(await screen.findByText('Aporte cancelado.')).toBeVisible();
+  expect(await screen.findByText(/1\.200,00 restantes/)).toBeVisible();
+  expect(await screen.findByText('Cancelado', { exact: true })).toBeVisible();
+  expect(api.put).toHaveBeenLastCalledWith(
+    expect.stringMatching(/\/contributions\/[\da-f-]+\/cancellation$/),
+    undefined,
+    { headers: { 'X-Savings-Goal-Version': 'contribution-version' } },
   );
 });

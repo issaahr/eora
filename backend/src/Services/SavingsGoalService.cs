@@ -128,7 +128,8 @@ public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
     }
 
     private static IQueryable<GoalWithProgress> WithProgress(IQueryable<SavingsGoal> goals) => goals.AsNoTracking()
-        .Select(goal => new GoalWithProgress(goal, goal.Contributions.Sum(contribution => contribution.Amount)));
+        .Select(goal => new GoalWithProgress(goal, goal.Contributions
+            .Where(contribution => contribution.CancelledAt == null).Sum(contribution => contribution.Amount)));
 
     private sealed record GoalWithProgress(SavingsGoal Goal, decimal Reserved);
 

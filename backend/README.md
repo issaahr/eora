@@ -416,6 +416,10 @@ O ritmo mensal inclui o mês corrente em America/Fortaleza e o mês do prazo e a
 3. Consulte `GET /api/savings-goals/{id}` para verificar R$ 300,00 reservados, 25% do alvo e R$ 900,00 restantes. Consulte `GET /api/savings-goals/{id}/contributions` para recuperar a versão de cada aporte.
 4. Corrija o aporte com `PUT` na mesma URL, usando `X-Savings-Goal-Version` com a versão do aporte. Envie `transferId: null` para desvinculá-lo. A exclusão de uma transferência vinculada retorna `409` até que o aporte seja desvinculado.
 5. Compare entradas e saídas com o Livro-caixa. O aporte é uma reserva explícita e a transferência própria segue fora desses totais.
+6. Para retirar o aporte do progresso, envie `PUT /api/savings-goals/{id}/contributions/{uuid}/cancellation`
+   sem corpo e com `X-Savings-Goal-Version` da última consulta do aporte. A resposta `204` confirma o
+   cancelamento. O aporte continua na lista com `cancelledAt`, e a transferência volta a ficar disponível.
+   Reenviar o registro original do aporte cancelado retorna `409`.
 
 ### Verificar reconciliação no PostgreSQL
 

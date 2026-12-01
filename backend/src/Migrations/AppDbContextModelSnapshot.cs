@@ -392,6 +392,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -414,6 +417,8 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.ToTable("SavingsContributions", t =>
                         {
+                            t.HasCheckConstraint("CK_SavingsContributions_CancelledWithoutTransfer", " \"CancelledAt\" IS NULL OR \"TransferId\" IS NULL ");
+
                             t.HasCheckConstraint("CK_SavingsContributions_PositiveAmount", " \"Amount\" > 0 AND \"Amount\" <> 'NaN'::numeric ");
                         });
                 });

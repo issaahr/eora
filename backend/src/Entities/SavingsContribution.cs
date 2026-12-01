@@ -10,4 +10,5 @@ public sealed class SavingsContribution
     public Transaction? Transfer { get; set; }
     public Guid Version { get; set; } = Guid.NewGuid();
     public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? CancelledAt { get; set; }
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { savingsGoalConflict, savingsGoalService } from '../services/savingsGoalService';
-import type { ContributionRequest, SavingsGoal, SavingsGoalRequest } from '../types/savingsGoal';
+import type { ContributionRequest, SavingsContribution, SavingsGoal, SavingsGoalRequest } from '../types/savingsGoal';
 
 const loading = { status: 'loading' } as const;
 type Result<T> = { status: 'ready'; data: T } | { status: 'error' };
@@ -51,18 +51,23 @@ export function useSavingsGoals() {
 export function useSavingsContributions(goalId: number) {
   const load = useCallback((signal: AbortSignal) => savingsGoalService.listContributions(goalId, signal), [goalId]);
   const { result, retry } = useSavingsQuery(load);
+  async function changeContribution(action: Promise<void>) {
+    try {
+      await action;
+    } catch (error) {
+      if (savingsGoalConflict(error)) retry();
+      throw error;
+    }
+    retry();
+  }
+
   return {
     result,
     retry,
-    async saveContribution(id: string, request: ContributionRequest, version?: string) {
-      try {
-        await savingsGoalService.saveContribution(goalId, id, request, version);
-      } catch (error) {
-        if (savingsGoalConflict(error)) retry();
-        throw error;
-      }
-      retry();
-    },
+    saveContribution: (id: string, request: ContributionRequest, version?: string) =>
+      changeContribution(savingsGoalService.saveContribution(goalId, id, request, version)),
+    cancelContribution: (contribution: SavingsContribution) =>
+      changeContribution(savingsGoalService.cancelContribution(goalId, contribution.id, contribution.version)),
   };
 }
 

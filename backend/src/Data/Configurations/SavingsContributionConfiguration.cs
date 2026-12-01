@@ -28,7 +28,12 @@ public sealed class SavingsContributionConfiguration : IEntityTypeConfiguration<
             .HasDatabaseName(TransferIndexName).IsUnique().HasFilter(""" "TransferId" IS NOT NULL """);
         builder.Property(contribution => contribution.Amount).HasPrecision(Transaction.AmountPrecision, Transaction.AmountScale);
         builder.Property(contribution => contribution.Version).IsConcurrencyToken();
-        builder.ToTable(table => table.HasCheckConstraint(
-            "CK_SavingsContributions_PositiveAmount", """ "Amount" > 0 AND "Amount" <> 'NaN'::numeric """));
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_SavingsContributions_PositiveAmount", """ "Amount" > 0 AND "Amount" <> 'NaN'::numeric """);
+            table.HasCheckConstraint(
+                "CK_SavingsContributions_CancelledWithoutTransfer", """ "CancelledAt" IS NULL OR "TransferId" IS NULL """);
+        });
     }
 }

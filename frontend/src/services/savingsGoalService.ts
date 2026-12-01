@@ -43,6 +43,10 @@ export const savingsGoalService = {
     await api.put(url, request, version === undefined ? undefined : versionHeader(version));
   },
 
+  async cancelContribution(goalId: number, id: string, version: string) {
+    await api.put(`${path}/${goalId}/contributions/${id}/cancellation`, undefined, versionHeader(version));
+  },
+
   async listTransfers(page: number, signal: AbortSignal) {
     const { data } = await api.get<SavingsTransferPage>(`${path}/available-transfers`, {
       params: { page },

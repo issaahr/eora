@@ -1022,13 +1022,49 @@ public sealed class ImportReconciliationTests
         delete.Headers.Add("X-Transaction-Version", transfer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         using var blocked = await client.SendAsync(delete);
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
-        using var corrected = await SaveContributionAsync(client, contributionPath, new(1200.01m, null), contribution.Version);
+        using var corrected = await SaveContributionAsync(client, contributionPath, new(1200.01m, transfer.Id), contribution.Version);
         corrected.EnsureSuccessStatusCode();
+        var updated = (await corrected.Content.ReadFromJsonAsync<SavingsContributionResponse>())!;
         var reached = (await client.GetFromJsonAsync<SavingsGoalResponse>(path))!;
         Assert.Equal(SavingsGoalStatus.Reached, reached.Status);
         Assert.Equal("1200.01", reached.ReservedAmountDecimal);
         Assert.Equal("0.00", reached.MonthlyAmountDecimal);
         Assert.Equal("0.00", reached.RemainingAmountDecimal);
+
+        using var foreignCancellation = await CancelContributionAsync(otherClient, contributionPath, updated.Version);
+        Assert.Equal(HttpStatusCode.NotFound, foreignCancellation.StatusCode);
+        using var staleCancellation = await CancelContributionAsync(client, contributionPath, contribution.Version);
+        Assert.Equal(HttpStatusCode.Conflict, staleCancellation.StatusCode);
+        using var cancellation = await CancelContributionAsync(client, contributionPath, updated.Version);
+        Assert.Equal(HttpStatusCode.NoContent, cancellation.StatusCode);
+        using var repeatedCancellation = await CancelContributionAsync(client, contributionPath, updated.Version);
+        Assert.Equal(HttpStatusCode.NoContent, repeatedCancellation.StatusCode);
+        using var restore = await SaveContributionAsync(client, contributionPath, new(300m, transfer.Id));
+        Assert.Equal(HttpStatusCode.Conflict, restore.StatusCode);
+
+        var cancelled = Assert.Single((await client.GetFromJsonAsync<SavingsContributionResponse[]>($"{path}/contributions"))!);
+        Assert.NotNull(cancelled.CancelledAt);
+        Assert.Null(cancelled.Transfer);
+        Assert.Equal("1200.01", cancelled.AmountDecimal);
+        var reopened = (await client.GetFromJsonAsync<SavingsGoalResponse>(path))!;
+        Assert.Equal("0.00", reopened.ReservedAmountDecimal);
+        Assert.Equal("1200.00", reopened.RemainingAmountDecimal);
+        Assert.Equal(goal.MonthlyAmountDecimal, reopened.MonthlyAmountDecimal);
+        var reusable = (await client.GetFromJsonAsync<SavingsTransferPage>("/api/savings-goals/available-transfers"))!;
+        Assert.Equal(transfer.Id, Assert.Single(reusable.Items).Id);
+        using var deleteAfterCancellation = new HttpRequestMessage(HttpMethod.Delete, delete.RequestUri);
+        deleteAfterCancellation.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        deleteAfterCancellation.Headers.Add("X-Transaction-Version", transfer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var deleted = await client.SendAsync(deleteAfterCancellation);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> CancelContributionAsync(HttpClient client, string path, Guid version)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"{path}/cancellation");
+        request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        request.Headers.Add("X-Savings-Goal-Version", version.ToString());
+        return await client.SendAsync(request);
     }
 
     private static async Task<HttpResponseMessage> SaveContributionAsync(

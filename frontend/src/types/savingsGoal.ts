@@ -29,6 +29,7 @@ export interface SavingsContribution {
   amountDecimal: string;
   transfer: SavingsTransfer | null;
   version: string;
+  cancelledAt: string | null;
 }
 
 export interface ContributionRequest {

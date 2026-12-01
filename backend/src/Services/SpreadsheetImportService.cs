@@ -53,6 +53,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         Guid? id = null;
         await store.InTransactionAsync(async () =>
         {
+            await EnsureAccountKindsAsync(prepared.Bindings, cancellationToken);
             id = await store.FindSpreadsheetAsync(prepared.Key, cancellationToken);
             if (id is not null)
             {
@@ -97,6 +98,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         {
             throw new BusinessException("Uma conta de destino não está disponível no espaço atual.");
         }
+        await EnsureAccountKindsAsync(mapping.Accounts, cancellationToken);
         var bindings = mapping.Accounts.ToDictionary(binding => binding.Label ?? "", StringComparer.Ordinal);
         List<SpreadsheetRowPreview> rows = [];
         List<IngestionMovementInput> movements = [];
@@ -204,6 +206,16 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
     private static string ReadCell(SpreadsheetRow row, string field) => row.Cells.GetValueOrDefault(field) ?? "";
+
+    private async Task EnsureAccountKindsAsync(IReadOnlyList<SpreadsheetAccountMapping> bindings, CancellationToken cancellationToken)
+    {
+        var requested = bindings.ToLookup(binding => binding.AccountId, binding => binding.Kind);
+        var known = await store.ListAccountKindsAsync(requested.Select(group => group.Key).ToArray(), cancellationToken);
+        if (known.Any(binding => !requested[binding.AccountId].Contains(binding.Kind)))
+        {
+            throw new ConflictException("O tipo selecionado conflita com um vínculo já confirmado para a conta. Confira o tipo da conta de destino.");
+        }
+    }
     private static string AccountReference(int id) => $"conta-{id.ToString(CultureInfo.InvariantCulture)}";
     private string PreviewIdentity(byte[] key) => $"{store.WorkspaceId:D}:{Convert.ToBase64String(key)}";
 

@@ -41,6 +41,7 @@ public sealed class SpreadsheetImportController(ISpreadsheetImportService servic
     /// <returns>Linhas, erros e token quando a prévia pode ser confirmada.</returns>
     [HttpPost("preview")]
     [ProducesResponseType<SpreadsheetPreview>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<ActionResult<SpreadsheetPreview>> Preview([FromForm] SpreadsheetPreviewUpload upload, CancellationToken cancellationToken) =>
         Ok(await service.PreviewAsync(await ReadFileAsync(upload.File, cancellationToken), Path.GetExtension(upload.File.FileName),
             upload.Sheet, ParseMapping(upload.Mapping), cancellationToken));

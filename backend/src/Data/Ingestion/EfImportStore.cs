@@ -2,6 +2,7 @@ using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
+using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,11 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     public Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken) =>
         context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.Id == id)
             .ExecuteUpdateAsync(update => update.SetProperty(batch => batch.SpreadsheetKey, key), cancellationToken);
+
+    public async Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken) =>
+        await context.IngestionAccountLinks.Where(link => link.WorkspaceId == WorkspaceId && ids.Contains(link.AccountId) &&
+                link.Kind != IngestionAccountKind.Unclassified)
+            .Select(link => new IngestionAccountBinding(link.AccountId, link.Kind)).Distinct().ToArrayAsync(cancellationToken);
 
     public async Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken) =>
         await context.ImportBatchItems.SingleOrDefaultAsync(item =>

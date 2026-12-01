@@ -1,6 +1,7 @@
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
+using HouseholdExpenseManager.Api.Enums;
 
 namespace HouseholdExpenseManager.Api.Services.Interfaces;
 
@@ -14,6 +15,7 @@ internal interface IImportStore
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
     Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
     Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);
+    Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken);
     Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken);
     Task MarkAttemptAsync(Guid batchId, DateTimeOffset time, CancellationToken cancellationToken);
     Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken);

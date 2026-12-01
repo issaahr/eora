@@ -121,6 +121,43 @@ public sealed class ImportReconciliationTests
         var charge = Assert.Single(november.Items);
         Assert.Equal(October.AddDays(28), charge.TransactionDate);
         Assert.Equal(November.AddDays(9), charge.BillingDueDate);
+
+        string bankMappingForCard = JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId = cardId, kind = "BankAccount" } }
+        });
+        using var incompatible = await SendSpreadsheetAsync(client, "preview", "movimentos.csv", csv, token, bankMappingForCard);
+        Assert.Equal(HttpStatusCode.Conflict, incompatible.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentSpreadsheetConfirmationsCannotAssignOppositeKindsToAnAccount()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var account = await InWorkspaceAsync(factory, user.Workspace.Id, services =>
+            services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default));
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        byte[] file = Encoding.UTF8.GetBytes("data;valor;descricao;tipo\n02/10/2026;4,50;Compra fictícia;debito");
+        var mappings = new[] { "BankAccount", "CreditCard" }.Select(kind => JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId = account.Id, kind } }
+        })).ToArray();
+        string[] tokens = await Task.WhenAll(mappings.Select(async mapping =>
+        {
+            using var response = await SendSpreadsheetAsync(client, "preview", "conta.csv", file, csrf, mapping);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<SpreadsheetPreview>())!.PreviewToken!;
+        }));
+        var statuses = await Task.WhenAll(mappings.Select(async (mapping, index) =>
+        {
+            using var response = await SendSpreadsheetAsync(client, "confirm", "conta.csv", file, csrf, mapping, tokens[index]);
+            return response.StatusCode;
+        }));
+        Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, statuses.Order());
+        Assert.Single((await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
     }
 
     [PostgresFact]

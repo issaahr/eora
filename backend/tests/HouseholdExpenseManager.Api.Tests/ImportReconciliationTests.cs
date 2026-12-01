@@ -26,6 +26,54 @@ public sealed class ImportReconciliationTests
     private static readonly DateOnly November = new(2026, 11, 1);
 
     [PostgresFact]
+    public async Task SpreadsheetBillPaymentsStayOutOfLedgerWhileCoverageIsUnconfirmed()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var (bank, card) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            return (await accounts.CreateAsync(new("Conta fictícia"), default),
+                await accounts.CreateAsync(new("Cartão fictício"), default));
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        string mapping = JsonSerializer.Serialize(new
+        {
+            mode = "AccountColumn", accounts = new[]
+            {
+                new { label = "Banco", accountId = bank.Id, kind = "BankAccount" },
+                new { label = "Cartão", accountId = card.Id, kind = "CreditCard" }
+            }
+        });
+        byte[] file = Encoding.UTF8.GetBytes("""
+            data;valor;descricao;tipo;conta;operacao
+            10/11/2026;50,25;Pagamento na conta;debito;Banco;pagamento_fatura
+            10/11/2026;50,25;Pagamento no cartão;credito;Cartão;pagamento_fatura
+            10/11/2026;50,25;Direção incorreta;debito;Cartão;pagamento_fatura
+            """);
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "faturas.csv", file, csrf, mapping);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(2, preview.AcceptedCount);
+        Assert.All(preview.Rows.Take(2), row => Assert.Contains("Pagamento de fatura", row.Warning));
+        Assert.Contains("operacao", preview.Rows[2].Errors.Keys);
+        using var response = await SendSpreadsheetAsync(client, "confirm", "faturas.csv", file, csrf, mapping, preview.PreviewToken);
+        response.EnsureSuccessStatusCode();
+        var detail = (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        Assert.All(detail.Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.NeedsReview, item.Status);
+            Assert.Equal("BillCoverageIncomplete", item.Reason);
+            Assert.False(item.CanConfirmBillingDate);
+        });
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Empty(history.Items);
+        Assert.Equal("0.00", history.ExpenseDecimal);
+    }
+
+    [PostgresFact]
     public async Task SpreadsheetPreviewAndConfirmationUseTheSameLedgerAndKeepBatchesIsolated()
     {
         await using var factory = CreateFactory();

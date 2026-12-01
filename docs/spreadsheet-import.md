@@ -10,6 +10,9 @@ Prepare um arquivo `.xlsx` ou `.csv` com os cabeçalhos abaixo na primeira linha
 | `tipo` | `debito` para uma saída ou `credito` para uma entrada, da perspectiva da conta. |
 | `conta` | Opcional. Use um nome por conta de origem e associe cada nome a uma conta do Eora na prévia. Para um arquivo de conta única, escolha a conta de destino na interface. |
 | `vencimento_fatura` | Opcional. Para débito de cartão, use a data confirmada da fatura que contém a cobrança. Com o campo vazio, a cobrança segue para revisão e fica fora do consolidado. |
+| `operacao` | Opcional. Use `pagamento_fatura` para o débito da conta pagadora ou o crédito no cartão. Deixe `vencimento_fatura` vazio nessas linhas. O pagamento segue para revisão e fica fora das despesas. |
+
+Exclua transferências entre contas próprias do arquivo de importação. Para pagamentos de fatura, preencha `operacao` antes de importar o extrato. Por exemplo, `10/11/2026;50,25;Pagamento fictício;debito;Conta corrente;;pagamento_fatura` indica a saída na conta pagadora.
 
 O limite é de 100 linhas de movimentação e 60 KiB por arquivo. Linhas vazias são ignoradas. Se um campo importado no Excel contém fórmula, cole o resultado como valor antes de enviar. Uma data inválida ou um valor fora da precisão do Livro-caixa aparece na prévia com o motivo. A confirmação informa quantas linhas válidas serão enviadas.
 

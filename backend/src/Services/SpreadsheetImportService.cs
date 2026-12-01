@@ -133,12 +133,13 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
                 usedBindings.TryAdd(binding.AccountId, binding);
             }
 
-            string? warning = errors.Count == 0 && binding?.Kind == IngestionAccountKind.CreditCard ? movement.Card switch
+            string? warning = errors.Count != 0 ? null : movement switch
             {
-                { BillingStatus: IngestionBillingStatus.Unknown } => "Cobrança sem vencimento confirmado. O lote a encaminhará para revisão.",
-                null => "Crédito em cartão. O lote o encaminhará para revisão.",
+                { OperationHint: IngestionOperationHint.CardBillPayment } => "Pagamento de fatura sem cobertura identificada. O lote o encaminhará para revisão.",
+                { Card.BillingStatus: IngestionBillingStatus.Unknown } => "Cobrança sem vencimento confirmado. O lote a encaminhará para revisão.",
+                { Card: null } when binding?.Kind == IngestionAccountKind.CreditCard => "Crédito em cartão. O lote o encaminhará para revisão.",
                 _ => null
-            } : null;
+            };
             rows.Add(new(row.Number, row.Cells, errors, errors.ContainsKey(SpreadsheetReader.Amount) ? null :
                 movement.Amount.ToString($"F{Transaction.AmountScale}", CultureInfo.InvariantCulture),
                 binding is null ? null : names[binding.AccountId], warning));
@@ -184,9 +185,21 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
             errors.TryAdd(SpreadsheetReader.Type, "Use debito ou credito.");
         }
 
+        string operation = ReadCell(row, SpreadsheetReader.Operation);
+        bool isPayment = string.Equals(operation, SpreadsheetReader.BillPayment, StringComparison.OrdinalIgnoreCase);
+        if (operation.Length > 0 && !isPayment)
+        {
+            errors.TryAdd(SpreadsheetReader.Operation, "Use pagamento_fatura ou deixe o campo vazio.");
+        }
+        else if (isPayment && binding is not null && direction.HasValue &&
+            (direction == IngestionDirection.Credit) != (binding.Kind == IngestionAccountKind.CreditCard))
+        {
+            errors.TryAdd(SpreadsheetReader.Operation, "Use débito na conta pagadora ou crédito no cartão para pagamento de fatura.");
+        }
+
         DateOnly? due = null;
         string dueCell = ReadCell(row, SpreadsheetReader.DueDate);
-        bool isCharge = binding?.Kind == IngestionAccountKind.CreditCard && direction == IngestionDirection.Debit;
+        bool isCharge = !isPayment && binding?.Kind == IngestionAccountKind.CreditCard && direction == IngestionDirection.Debit;
         if (dueCell.Length > 0)
         {
             if (!isCharge || !SpreadsheetValues.TryDate(dueCell, out DateOnly parsedDue) || parsedDue < date)
@@ -202,7 +215,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         return new(source, binding is null ? SpreadsheetReader.Account : AccountReference(binding.AccountId),
             $"linha-{row.Number.ToString(CultureInfo.InvariantCulture)}", date, ReadCell(row, SpreadsheetReader.Description),
             direction ?? default, amount, IngestionMovementRules.LedgerCurrency,
-            OperationHint: isCharge ? IngestionOperationHint.CardCharge : null,
+            OperationHint: isPayment ? IngestionOperationHint.CardBillPayment : isCharge ? IngestionOperationHint.CardCharge : null,
             Card: isCharge ? new(due.HasValue ? IngestionBillingStatus.Confirmed : IngestionBillingStatus.Unknown,
                 date, BillingDueDate: due) : null);
     }

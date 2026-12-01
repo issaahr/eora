@@ -20,6 +20,7 @@ const labels: Record<string, string> = {
   tipo: 'Tipo',
   conta: 'Conta',
   vencimento_fatura: 'Vencimento da fatura',
+  operacao: 'Operação',
 };
 
 const progressLabel = {
@@ -141,6 +142,10 @@ export function SpreadsheetImportForm({
           Baixar modelo CSV
         </Button>
       </Stack>
+      <Typography color="text.secondary">
+        Marque pagamentos de fatura como pagamento_fatura na coluna operacao. Exclua transferências entre contas
+        próprias.
+      </Typography>
 
       <Stack component="fieldset" disabled={busy} spacing={2} sx={{ border: 0, minWidth: 0, p: 0, m: 0 }}>
         <Typography component="label" htmlFor={`${id}-file`}>

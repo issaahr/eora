@@ -26,14 +26,16 @@ public sealed class SpreadsheetReader
     public const string Type = "tipo";
     public const string Account = "conta";
     public const string DueDate = "vencimento_fatura";
+    public const string Operation = "operacao";
     internal const string Line = "linha";
     internal const string DateFormat = "dd/MM/yyyy";
     internal const string Debit = "debito";
     internal const string Credit = "credito";
+    internal const string BillPayment = "pagamento_fatura";
     internal const char CsvSeparator = ';';
 
     private static readonly string[] RequiredColumns = [Date, Amount, Description, Type];
-    private static readonly HashSet<string> Columns = [.. RequiredColumns, Account, DueDate];
+    private static readonly HashSet<string> Columns = [.. RequiredColumns, Account, DueDate, Operation];
 
     /// <summary>Lê um CSV ou a aba selecionada de um XLSX.</summary>
     /// <param name="file">Conteúdo completo, já limitado durante a leitura do upload.</param>

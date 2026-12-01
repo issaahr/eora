@@ -1,4 +1,3 @@
-using System.Text;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Data.Configurations;
 using HouseholdExpenseManager.Api.DTOs.Category.Request;
@@ -22,7 +21,7 @@ public sealed class CategoryService(AppDbContext context) : ICategoryService
         {
             WorkspaceId = context.WorkspaceId,
             Name = name,
-            NormalizedName = name.Normalize(NormalizationForm.FormC).ToUpperInvariant()
+            NormalizedName = Category.NormalizeName(name)
         };
 
         context.Categories.Add(category);

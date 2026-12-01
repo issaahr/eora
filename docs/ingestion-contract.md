@@ -50,6 +50,8 @@ O adaptador Pluggy usa `purchaseDate` quando disponível e consulta o `dueDate` 
 
 Se o pagamento da fatura for identificado, a reconciliação verifica a cobertura das cobranças e o vínculo com a conta pagadora antes de tratá-lo como transferência própria. Se só chegar o pagamento, sinalize cobertura incompleta e encaminhe para revisão. O pagamento fica fora das despesas e não consome o limite. [Escopo do MVP](project-scope.md)
 
+Em um crédito de cartão com `operationHint: CardBillPayment`, o adaptador pode enviar `billPayment` com `payerExternalAccountRef` (conta pagadora da mesma origem), `billingDueDate` (vencimento confirmado) e `chargeReferences` (referências únicas das cobranças cobertas da conta do cartão). A reconciliação confere o vínculo da conta pagadora e exige que todas as referências correspondam a cobranças confirmadas desse cartão para o vencimento e que a soma corresponda ao pagamento. Com cobertura incompleta, o item fica em revisão e pode ser reprocessado quando as cobranças chegarem.
+
 ## Resultado da validação e encaminhamento
 
 A porta `IIngestionNormalizer` recebe um `IngestionMovementInput` por vez, já traduzido pelo adaptador. As datas civis entram como `DateOnly`. O mês previsto usa o primeiro dia do mês como representação interna. O validador usa os mesmos limites de descrição, precisão e escala dos lançamentos manuais. Valores com casas decimais significativas além da escala são rejeitados antes da normalização.

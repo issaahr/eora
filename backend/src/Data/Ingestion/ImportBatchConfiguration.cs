@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.Entities.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

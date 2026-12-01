@@ -13,6 +13,9 @@ public sealed record IngestionCardInput(
     DateOnly? BillingDueDate = null,
     DateOnly? ForecastBillingMonth = null);
 
+public sealed record IngestionBillPaymentInput(
+    string PayerExternalAccountRef, DateOnly BillingDueDate, IReadOnlyList<string> ChargeReferences);
+
 /// <summary>Movimento que o adaptador já traduziu para o vocabulário do Eora.</summary>
 public sealed record IngestionMovementInput(
     Guid SourceRef,
@@ -26,4 +29,5 @@ public sealed record IngestionMovementInput(
     IngestionSettlementStatus? SettlementStatus = null,
     string? SuggestedCategory = null,
     IngestionOperationHint? OperationHint = null,
-    IngestionCardInput? Card = null);
+    IngestionCardInput? Card = null,
+    IngestionBillPaymentInput? BillPayment = null);

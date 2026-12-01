@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Entities.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Rules;
 using Microsoft.EntityFrameworkCore;

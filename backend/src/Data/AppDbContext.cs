@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using HouseholdExpenseManager.Api.Data.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Entities.Ingestion;
 using HouseholdExpenseManager.Api.Security;
 
 namespace HouseholdExpenseManager.Api.Data;

@@ -6,6 +6,8 @@ namespace HouseholdExpenseManager.Api.Validators.Ingestion;
 
 public sealed class IngestionMovementInputValidator : AbstractValidator<IngestionMovementInput>
 {
+    private const int MaxBillChargeReferences = 500;
+
     public IngestionMovementInputValidator()
     {
         RuleFor(item => item.SourceRef).NotEmpty()
@@ -47,6 +49,14 @@ public sealed class IngestionMovementInputValidator : AbstractValidator<Ingestio
                 (card.InstallmentNumber is not <= 0 && card.TotalInstallments is not <= 0 &&
                  !(card.InstallmentNumber > card.TotalInstallments)))
             .WithErrorCode(nameof(IngestionIssueCode.InvalidInstallments));
+        RuleFor(item => item.BillPayment).Must((item, payment) => payment is null ||
+            (item.OperationHint == IngestionOperationHint.CardBillPayment && item.Direction == IngestionDirection.Credit &&
+             IngestionReferenceRules.IsValid(payment.PayerExternalAccountRef) &&
+             payment.BillingDueDate != DateOnly.MinValue &&
+             payment.ChargeReferences is { Count: > 0 and <= MaxBillChargeReferences } references &&
+             references.All(IngestionReferenceRules.IsValid) &&
+             references.Distinct(StringComparer.Ordinal).Count() == references.Count))
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidBillPaymentEvidence));
     }
 
     private static bool HasValidBillingDates(IngestionCardInput? card) =>

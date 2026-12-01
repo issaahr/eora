@@ -1,6 +1,6 @@
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 
-namespace HouseholdExpenseManager.Api.Data.Ingestion;
+namespace HouseholdExpenseManager.Api.Entities.Ingestion;
 
 internal sealed class ImportBatch
 {

@@ -25,7 +25,7 @@ namespace HouseholdExpenseManager.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.ImportBatch", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
@@ -51,7 +51,7 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("ImportBatches");
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.ImportBatchItem", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
@@ -126,7 +126,7 @@ namespace HouseholdExpenseManager.Api.Migrations
                         });
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionMovementReference", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
@@ -461,7 +461,7 @@ namespace HouseholdExpenseManager.Api.Migrations
                         });
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.ImportBatch", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
                 {
                     b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", null)
                         .WithMany()
@@ -471,9 +471,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.ImportBatchItem", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
                 {
-                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.ImportBatch", null)
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", null)
                         .WithMany("Items")
                         .HasForeignKey("WorkspaceId", "BatchId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -497,7 +497,7 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionMovementReference", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>
                 {
                     b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", null)
                         .WithMany()
@@ -616,7 +616,7 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Navigation("Person");
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.ImportBatch", b =>
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
                 {
                     b.Navigation("Items");
                 });

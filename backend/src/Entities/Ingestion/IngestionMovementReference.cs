@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Data.Ingestion;
+namespace HouseholdExpenseManager.Api.Entities.Ingestion;
 
 internal sealed class IngestionMovementReference
 {

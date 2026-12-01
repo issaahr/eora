@@ -1,8 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
 
 public enum IngestionNormalizationStatus { Ready = 1, NeedsReview = 2, Invalid = 3 }
 public enum IngestionReferenceStatus { Unbound = 1, New = 2, Existing = 3 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<IngestionIssueCode>))]
 public enum IngestionIssueCode
 {
     InvalidSourceReference,
@@ -25,7 +28,8 @@ public enum IngestionIssueCode
     UnclassifiedAccount,
     MissingCardDetails,
     AccountKindMismatch,
-    InvalidSuggestedCategory
+    InvalidSuggestedCategory,
+    InvalidBillPaymentEvidence
 }
 
 public sealed record IngestionIssue(string Field, IngestionIssueCode Code);

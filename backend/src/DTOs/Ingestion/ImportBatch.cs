@@ -1,5 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
 
+[JsonConverter(typeof(JsonStringEnumConverter<ImportItemStatus>))]
 public enum ImportItemStatus
 {
     Pending = 1,
@@ -21,6 +24,7 @@ public enum ImportItemReason
     ProcessingFailed
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ImportReviewDecision>))]
 public enum ImportReviewDecision
 {
     MatchExisting = 1,
@@ -34,7 +38,7 @@ public sealed record ImportBatchSummary(
 public sealed record ImportMatch(int Id, string Description, string AmountDecimal, DateOnly? Date);
 
 public sealed record ImportItemResult(
-    int Number, string Description, string AmountDecimal, DateOnly Date, DateOnly? ForecastBillingMonth,
+    int Number, string Description, string AmountDecimal, string Currency, DateOnly Date, DateOnly? ForecastBillingMonth,
     ImportItemStatus Status, int Attempts, int? TransactionId, string? Reason,
     IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches);
 

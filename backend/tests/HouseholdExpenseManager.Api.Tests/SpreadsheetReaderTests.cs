@@ -4,6 +4,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
 using HouseholdExpenseManager.Api.Exceptions;
+using HouseholdExpenseManager.Api.Tests.Fixtures;
 using Xunit;
 
 namespace HouseholdExpenseManager.Api.Tests;
@@ -150,6 +151,32 @@ public sealed class SpreadsheetReaderTests
         Assert.Empty(table.Rows[2].Errors);
         Assert.Equal("05/10/2026", table.Rows[2].Cells[SpreadsheetReader.Date]);
         Assert.Equal("50,25", table.Rows[2].Cells[SpreadsheetReader.Amount]);
+    }
+
+    [Theory]
+    [InlineData("0;dd/mm/yyyy", "47000", false, null)]
+    [InlineData("dd/mm/yyyy;0", "47000", false, "04/09/2028")]
+    [InlineData("dd/mm/yyyy\"; vencimento\";0", "47000", false, "04/09/2028")]
+    [InlineData("[>50000]dd/mm/yyyy;0", "47000", false, null)]
+    [InlineData("dd/mm/yyyy;0;0", "0", true, null)]
+    [InlineData("0;0;dd/mm/yyyy", "0", true, "01/01/1904")]
+    public void ExcelUsesOnlyTheActiveCalendarSection(string format, string serial, bool date1904, string? expected)
+    {
+        byte[] file = SpreadsheetBillingDateFixture.Create(format, serial, date1904);
+        var table = new SpreadsheetReader().Read(file, ".xlsx", null);
+        var numeric = table.Rows[0];
+        if (expected is null)
+        {
+            Assert.Contains(SpreadsheetReader.DueDate, numeric.Errors.Keys);
+            Assert.Null(numeric.BillingDueDate);
+        }
+        else
+        {
+            Assert.Empty(numeric.Errors);
+            Assert.Equal(expected, numeric.Cells[SpreadsheetReader.DueDate]);
+        }
+        Assert.Equal(new DateOnly(2026, 11, 10), table.Rows[1].BillingDueDate);
+        Assert.Empty(table.Rows[1].Errors);
     }
 
     private static Cell TextCell(string value) => new(new InlineString(new Text(value))) { DataType = CellValues.InlineString };

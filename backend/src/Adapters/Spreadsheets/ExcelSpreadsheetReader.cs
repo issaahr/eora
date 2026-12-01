@@ -18,7 +18,7 @@ internal static class ExcelSpreadsheetReader
     private const int MaxSheetNameCharacters = 31;
     private const int ExcelLeapBugSerial = 60;
     private const int MaxDateSerialDigits = 7;
-    private static readonly Regex FormatLiterals = new("\"[^\"]*\"|\\[[^\\]]*\\]|[\\\\_*].",
+    private static readonly Regex FormatLiterals = new("\"[^\"]*\"|\\[(?<annotation>[^\\]]*)\\]|[\\\\_*].",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly DateOnly Epoch1900 = new(1899, 12, 31);
     private static readonly DateOnly Epoch1904 = new(1904, 1, 1);
@@ -85,34 +85,62 @@ internal static class ExcelSpreadsheetReader
         stream.Position = 0;
     }
 
-    private static HashSet<uint> FindDateStyles(Stylesheet? stylesheet)
+    [Flags]
+    internal enum CalendarSections { None = 0, Positive = 1, Zero = 2 }
+
+    private static Dictionary<uint, CalendarSections> FindDateStyles(Stylesheet? stylesheet)
     {
-        var customDates = stylesheet?.NumberingFormats?.Elements<NumberingFormat>()
-            .Where(format => format.FormatCode?.Value is { } code && IsDateFormat(code))
-            .Select(format => format.NumberFormatId?.Value).ToHashSet() ?? [];
-        HashSet<uint> result = [];
+        Dictionary<uint, CalendarSections> customDates = [];
+        foreach (var format in stylesheet?.NumberingFormats?.Elements<NumberingFormat>() ?? [])
+        {
+            if (format.NumberFormatId?.Value is uint id && format.FormatCode?.Value is { } code &&
+                !customDates.TryAdd(id, GetCalendarSections(code)))
+            {
+                throw new BusinessException("O XLSX contém formatos numéricos com identificadores repetidos.");
+            }
+        }
+
+        Dictionary<uint, CalendarSections> result = [];
+        var baseFormats = stylesheet?.CellStyleFormats?.Elements<CellFormat>().ToArray() ?? [];
         uint index = 0;
         foreach (var format in stylesheet?.CellFormats?.Elements<CellFormat>() ?? [])
         {
-            uint id = format.NumberFormatId?.Value ?? 0;
+            uint? baseId = format.FormatId?.Value is uint baseIndex && baseIndex < baseFormats.Length
+                ? baseFormats[baseIndex].NumberFormatId?.Value : null;
+            uint id = (format.ApplyNumberFormat?.Value == false ? baseId : format.NumberFormatId?.Value ?? baseId) ?? 0;
             // ECMA-376 built-in calendar date formats, including the date-and-time format.
-            if (id is >= 14 and <= 17 or 22 or >= 27 and <= 31 or >= 34 and <= 36 or >= 50 and <= 58 || customDates.Contains(id))
+            var sections = id is >= 14 and <= 17 or 22 or >= 27 and <= 31 or >= 34 and <= 36 or >= 50 and <= 58
+                ? CalendarSections.Positive | CalendarSections.Zero : customDates.GetValueOrDefault(id);
+            if (sections != CalendarSections.None)
             {
-                result.Add(index);
+                result.Add(index, sections);
             }
             index++;
         }
         return result;
     }
 
-    private static bool IsDateFormat(string code)
+    private static CalendarSections GetCalendarSections(string code)
     {
-        string tokens = FormatLiterals.Replace(code, "").ToLowerInvariant();
-        return tokens.Contains('y') || tokens.Contains('d');
+        bool conditional = false;
+        string tokens = FormatLiterals.Replace(code, match =>
+        {
+            string annotation = match.Groups["annotation"].Value.TrimStart();
+            conditional |= annotation.Length > 0 && annotation[0] is '<' or '>' or '=';
+            return "";
+        }).ToLowerInvariant();
+        string[] sections = tokens.Split(';');
+        if (conditional || sections.Length > 4) return CalendarSections.None;
+
+        // Excel uses section one for positive numbers and section three for zero when present.
+        static bool HasDateTokens(string section) => section.Contains('y') || section.Contains('d');
+        var positive = HasDateTokens(sections[0]) ? CalendarSections.Positive : CalendarSections.None;
+        var zero = HasDateTokens(sections.Length >= 3 ? sections[2] : sections[0]) ? CalendarSections.Zero : CalendarSections.None;
+        return positive | zero;
     }
 
     private static IEnumerable<RawRow> ReadRows(WorksheetPart worksheet, string[] sharedStrings, bool date1904,
-        HashSet<uint> dateStyles)
+        IReadOnlyDictionary<uint, CalendarSections> dateStyles)
     {
         using var reader = OpenXmlReader.Create(worksheet);
         int number = 0;
@@ -174,7 +202,7 @@ internal static class ExcelSpreadsheetReader
         return column;
     }
 
-    private static RawCell ReadCell(Cell cell, string[] sharedStrings, HashSet<uint> dateStyles)
+    private static RawCell ReadCell(Cell cell, string[] sharedStrings, IReadOnlyDictionary<uint, CalendarSections> dateStyles)
     {
         if (cell.CellFormula is not null)
         {
@@ -204,14 +232,15 @@ internal static class ExcelSpreadsheetReader
             return new("", Error: "Informe um valor válido para esta coluna.");
         }
         return new(value, Numeric: type is null || type == CellValues.Number,
-            ExcelDate: dateStyles.Contains(cell.StyleIndex?.Value ?? 0));
+            CalendarSections: dateStyles.GetValueOrDefault(cell.StyleIndex?.Value ?? 0));
     }
 
-    public static bool TryReadDate(string value, bool date1904, out DateOnly date)
+    public static bool TryReadDate(string value, bool date1904, CalendarSections sections, out DateOnly date)
     {
         date = default;
-        if (!SpreadsheetValues.TryExactExcelNumber(value, MaxDateSerialDigits, 0, out decimal serial) ||
-            serial < 0 || (!date1904 && serial is 0 or ExcelLeapBugSerial))
+        if (sections == CalendarSections.None || !SpreadsheetValues.TryExactExcelNumber(value, MaxDateSerialDigits, 0, out decimal serial) ||
+            serial < 0 || (!date1904 && serial is 0 or ExcelLeapBugSerial) ||
+            (sections & (serial == 0 ? CalendarSections.Zero : CalendarSections.Positive)) == CalendarSections.None)
         {
             return false;
         }

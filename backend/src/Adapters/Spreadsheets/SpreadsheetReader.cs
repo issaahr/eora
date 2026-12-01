@@ -122,7 +122,7 @@ public sealed class SpreadsheetReader
                 }
                 else if (cell.Numeric && name is Date or DueDate)
                 {
-                    if (cell.ExcelDate && ExcelSpreadsheetReader.TryReadDate(cell.Text, row.Date1904, out DateOnly date))
+                    if (ExcelSpreadsheetReader.TryReadDate(cell.Text, row.Date1904, cell.CalendarSections, out DateOnly date))
                     {
                         cells[name] = date.ToString(DateFormat, CultureInfo.InvariantCulture);
                     }
@@ -258,5 +258,6 @@ public sealed class SpreadsheetReader
     internal sealed record RawRow(int Number, IReadOnlyDictionary<int, RawCell> Cells,
         bool Date1904 = false, bool Malformed = false, bool Incomplete = false);
 
-    internal sealed record RawCell(string Text, bool Numeric = false, string? Error = null, bool ExcelDate = false);
+    internal sealed record RawCell(string Text, bool Numeric = false, string? Error = null,
+        ExcelSpreadsheetReader.CalendarSections CalendarSections = ExcelSpreadsheetReader.CalendarSections.None);
 }

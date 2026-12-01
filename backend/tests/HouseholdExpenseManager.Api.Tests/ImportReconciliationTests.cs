@@ -28,6 +28,37 @@ public sealed class ImportReconciliationTests
     private static readonly DateOnly November = new(2026, 11, 1);
 
     [PostgresFact]
+    public async Task ExcelSpreadsheetRejectsInactiveDateFormatsBeforePostingCardCharges()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var account = await InWorkspaceAsync(factory, user.Workspace.Id, services =>
+            services.GetRequiredService<IAccountService>().CreateAsync(new("Cartão fictício"), default));
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        string mapping = SerializeSpreadsheetMapping(new(SpreadsheetMappingMode.SingleAccount,
+            [new(null, account.Id, IngestionAccountKind.CreditCard)]));
+        byte[] file = SpreadsheetBillingDateFixture.Create("0;dd/mm/yyyy", "47000");
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "fatura.xlsx", file, csrf, mapping);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(1, preview.AcceptedCount);
+        Assert.Contains("vencimento_fatura", preview.Rows[0].Errors.Keys);
+        using var confirmation = await SendSpreadsheetAsync(client, "confirm", "fatura.xlsx", file, csrf, mapping, preview.PreviewToken);
+        confirmation.EnsureSuccessStatusCode();
+        var item = Assert.Single((await confirmation.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items);
+        Assert.Equal("Compra com vencimento em texto", item.Description);
+
+        var invalidMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2028-09-01"))!;
+        Assert.Empty(invalidMonth.Items);
+        Assert.Equal("0.00", invalidMonth.ExpenseDecimal);
+        var confirmedMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Single(confirmedMonth.Items);
+        Assert.Equal("8.40", confirmedMonth.ExpenseDecimal);
+    }
+
+    [PostgresFact]
     public async Task SpreadsheetBillPaymentsStayOutOfLedgerWhileCoverageIsUnconfirmed()
     {
         await using var factory = CreateFactory();

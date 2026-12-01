@@ -35,6 +35,9 @@ export function SummaryGoals() {
                   <Typography component="h3" variant="h6" sx={{ mb: 2 }}>
                     {goal.name}
                   </Typography>
+                  <Typography color="text.secondary" sx={{ mb: 2 }}>
+                    Prazo em {goal.targetDate.split('-').reverse().join('/')}
+                  </Typography>
                   <GoalProgress goal={goal} />
                 </Box>
               ))}

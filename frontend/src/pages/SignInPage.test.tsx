@@ -16,6 +16,7 @@ vi.mock('../services/sessionService', () => ({
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/category-limits/usage') return { data: { items: [] } };
     if (url === '/api/transaction/history/paged') {
       return {
         data: {

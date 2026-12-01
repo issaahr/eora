@@ -49,6 +49,7 @@ export interface HistoryQuery {
   accountId: number | null;
   type: TransactionType | null;
   category: CategoryFilter;
+  pendingCategoryReview: boolean;
 }
 
 export interface MonthlyHistory {

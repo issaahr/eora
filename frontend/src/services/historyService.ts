@@ -43,10 +43,14 @@ export const historyService = {
         month: `${query.month}-01`,
         page: query.page,
         accountId: query.accountId,
-        ...(query.type !== null && { type: query.type }),
-        ...(query.category === 'uncategorized'
-          ? { uncategorized: true }
-          : query.category !== null && { categoryId: query.category }),
+        ...(query.pendingCategoryReview
+          ? { pendingCategoryReview: true }
+          : {
+              ...(query.type !== null && { type: query.type }),
+              ...(query.category === 'uncategorized'
+                ? { uncategorized: true }
+                : query.category !== null && { categoryId: query.category }),
+            }),
       },
       signal,
     });

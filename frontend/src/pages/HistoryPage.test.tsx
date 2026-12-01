@@ -64,6 +64,86 @@ function setDesktop(desktop: boolean) {
   );
 }
 
+it.each([true, false])('revisa classificações, com desktop=%s', async (desktop) => {
+  setDesktop(desktop);
+  const user = userEvent.setup();
+  const expense: AccountTransaction = {
+    ...noCategory,
+    id: 16,
+    accountId: 1,
+    accountName: 'Carteira fictícia',
+    description: 'Mercado fictício',
+    transactionDate: '2026-10-05',
+    amount: 83.42,
+    amountDecimal: '83.42',
+    type: TransactionType.Expense,
+    isManualIncome: false,
+    isManualExpense: false,
+    categoryId: 5,
+    categoryName: 'Mercado',
+  };
+  const uncategorized = { ...expense, ...noCategory, id: 17, description: 'Padaria fictícia' };
+  const pending = [expense, uncategorized];
+  let rejectQueue!: (reason: Error) => void;
+  let firstRequest = true;
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/category') return { data: [{ id: 5, name: 'Mercado' }] };
+    if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira fictícia' }] };
+    const params = config?.params as Pick<HistoryQuery, 'pendingCategoryReview'> | undefined;
+    if (!params?.pendingCategoryReview) return { data: historyPage() };
+    expect(params).toEqual({ month: '2026-10-01', page: 1, accountId: null, pendingCategoryReview: true });
+    if (firstRequest) {
+      firstRequest = false;
+      return new Promise((_, reject) => {
+        rejectQueue = reject;
+      });
+    }
+    return { data: historyPage(pending) };
+  });
+  vi.mocked(api.put).mockImplementation(async () => {
+    pending.shift();
+    return { data: {} };
+  });
+
+  render(<HistoryPage initialFilters={{ month: '2026-10', type: TransactionType.Income, category: 5 }} />);
+  const review = screen.getByRole('button', { name: 'Revisar classificações' });
+  await user.click(review);
+  expect(review).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByRole('progressbar', { name: 'Carregando classificações' })).toBeVisible();
+  await act(async () => rejectQueue(new Error('Falha fictícia')));
+  expect(await screen.findByText('Não foi possível carregar as classificações.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+
+  const entries = within(await screen.findByRole(desktop ? 'table' : 'list', { name: 'Lançamentos do mês' }));
+  await user.click(entries.getByRole('button', { name: 'Sugestão · Mercado · Classificar Mercado fictício' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Classificar lançamento' }));
+  expect(dialog.getByRole('combobox', { name: 'Categoria' })).toHaveTextContent('Mercado');
+  await user.click(dialog.getByRole('button', { name: 'Salvar categoria' }));
+  expect(await screen.findByText('Classificação revisada.')).toBeVisible();
+  expect(api.put).toHaveBeenCalledWith(
+    '/api/transaction/16/category',
+    { categoryId: 5 },
+    {
+      headers: { 'X-Transaction-Version': 17 },
+    },
+  );
+  expect(screen.queryByText('Mercado fictício')).not.toBeInTheDocument();
+
+  await user.click(await screen.findByRole('button', { name: 'Sem categoria · Classificar Padaria fictícia' }));
+  await user.click(screen.getByRole('button', { name: 'Salvar categoria' }));
+  expect(await screen.findByText('Nenhuma classificação pendente neste mês.')).toBeVisible();
+  expect(api.put).toHaveBeenCalledWith(
+    '/api/transaction/17/category',
+    { categoryId: null },
+    {
+      headers: { 'X-Transaction-Version': 17 },
+    },
+  );
+  await user.click(review);
+  expect(review).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('combobox', { name: 'Filtrar por tipo' })).toHaveTextContent('Receita');
+});
+
 it('preserva os centavos ao mover uma despesa para outro mês e atualiza o histórico após excluir', async () => {
   const user = userEvent.setup();
   const largeAmount = '70368744177664.01';

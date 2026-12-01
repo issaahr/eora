@@ -22,6 +22,7 @@ interface HistoryEntriesProps {
   desktop: boolean;
   transactions: AccountTransaction[];
   hasClassificationFilters: boolean;
+  reviewingCategories: boolean;
   editDisabled: boolean;
   categoryActionsDisabled: boolean;
   onClassify(transaction: AccountTransaction): void;
@@ -33,12 +34,21 @@ type EntryActionsProps = Pick<HistoryEntriesProps, 'editDisabled' | 'onEdit' | '
   transaction: AccountTransaction;
 };
 
-type EntryCategoryProps = Pick<HistoryEntriesProps, 'categoryActionsDisabled' | 'onClassify'> & {
+type EntryCategoryProps = Pick<
+  HistoryEntriesProps,
+  'categoryActionsDisabled' | 'onClassify' | 'reviewingCategories'
+> & {
   transaction: AccountTransaction;
 };
 
-function EntryCategory({ transaction, categoryActionsDisabled, onClassify }: EntryCategoryProps) {
-  const label = transaction.categoryName === null ? uncategorizedLabel : categoryLabel(transaction.categoryName);
+function EntryCategory({ transaction, categoryActionsDisabled, onClassify, reviewingCategories }: EntryCategoryProps) {
+  const categoryName = transaction.categoryName;
+  const label =
+    categoryName === null
+      ? uncategorizedLabel
+      : reviewingCategories
+        ? 'Sugestão · ' + categoryName
+        : categoryLabel(categoryName);
   const { categoryHatches, categorySwatchSize } = eoraTokens.ledger;
 
   return (
@@ -151,14 +161,18 @@ export function HistoryEntries({
   desktop,
   transactions,
   hasClassificationFilters,
+  reviewingCategories,
   categoryActionsDisabled,
   onClassify,
   ...actions
 }: HistoryEntriesProps) {
   if (transactions.length === 0) {
+    const historyEmpty = hasClassificationFilters
+      ? 'Nenhum lançamento com estes filtros.'
+      : 'Nenhum lançamento neste mês.';
     return (
       <Typography role="status" color="text.secondary">
-        {hasClassificationFilters ? 'Nenhum lançamento com estes filtros.' : 'Nenhum lançamento neste mês.'}
+        {reviewingCategories ? 'Nenhuma classificação pendente neste mês.' : historyEmpty}
       </Typography>
     );
   }
@@ -204,6 +218,7 @@ export function HistoryEntries({
               <EntryCategory
                 transaction={transaction}
                 categoryActionsDisabled={categoryActionsDisabled}
+                reviewingCategories={reviewingCategories}
                 onClassify={onClassify}
               />
               <EntryActions transaction={transaction} {...actions} />
@@ -266,6 +281,7 @@ export function HistoryEntries({
                 <EntryCategory
                   transaction={transaction}
                   categoryActionsDisabled={categoryActionsDisabled}
+                  reviewingCategories={reviewingCategories}
                   onClassify={onClassify}
                 />
               </TableCell>

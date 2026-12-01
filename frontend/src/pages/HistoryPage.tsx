@@ -47,6 +47,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
   const [editConflict, setEditConflict] = useState(false);
+  const [categoryReviewed, setCategoryReviewed] = useState(false);
   const createEntryKey = useRef<string | null>(null);
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const focusHistoryOnClose = useRef(false);
@@ -58,6 +59,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const focusCategoriesAfterRetry = useRef(false);
   const accountsReady = history.accountsStatus === 'ready';
   const categoriesReady = history.categoriesStatus === 'ready';
+  const reviewingCategories = history.query.pendingCategoryReview;
   const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
   const pendingDelete = dialog?.type === 'delete-entry' ? dialog.entry : null;
   const entryToDelete = pendingDelete ? manualTransactionLabels[manualKindByType[pendingDelete.type]] : '';
@@ -160,6 +162,11 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           O lançamento foi alterado. Confira os dados atualizados antes de tentar novamente.
         </Alert>
       )}
+      {categoryReviewed && (
+        <Alert severity="success" role="status" onClose={() => setCategoryReviewed(false)}>
+          Classificação revisada.
+        </Alert>
+      )}
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
@@ -169,6 +176,17 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           Livro-caixa
         </Typography>
         <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          <Button
+            variant={reviewingCategories ? 'contained' : 'outlined'}
+            aria-pressed={reviewingCategories}
+            sx={{ minHeight: { xs: eoraTokens.touchTarget } }}
+            onClick={() => {
+              setCategoryReviewed(false);
+              history.setPendingCategoryReview(!reviewingCategories);
+            }}
+          >
+            Revisar classificações
+          </Button>
           <Button
             variant="outlined"
             aria-haspopup="dialog"
@@ -217,7 +235,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
 
       <Stack spacing={2} component="section" aria-labelledby="history-title">
         <Typography variant="h6" component="h2" id="history-title" tabIndex={-1} ref={historyHeading}>
-          Histórico do mês
+          {reviewingCategories ? 'Revisão de classificações' : 'Histórico do mês'}
         </Typography>
         <Box
           sx={{
@@ -247,7 +265,12 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
             onCategoryChange={history.setCategoryFilter}
           />
           <Box sx={{ gridArea: 'entries', minWidth: 0 }} aria-busy={history.historyStatus === 'loading'}>
-            {history.historyStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando histórico" />}
+            {history.historyStatus === 'loading' && (
+              <CircularProgress
+                size={24}
+                aria-label={reviewingCategories ? 'Carregando classificações' : 'Carregando histórico'}
+              />
+            )}
             {history.historyStatus === 'error' && (
               <Alert
                 severity="error"
@@ -263,7 +286,9 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
                   </Button>
                 }
               >
-                Não foi possível carregar o histórico.
+                {reviewingCategories
+                  ? 'Não foi possível carregar as classificações.'
+                  : 'Não foi possível carregar o histórico.'}
               </Alert>
             )}
             {historyReady && (
@@ -271,6 +296,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
                 desktop={desktop}
                 transactions={result.items}
                 hasClassificationFilters={history.query.type !== null || history.query.category !== null}
+                reviewingCategories={reviewingCategories}
                 editDisabled={!accountsReady}
                 categoryActionsDisabled={!categoriesReady}
                 onClassify={(entry) => setDialog({ type: 'classify-entry', entry })}
@@ -282,7 +308,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               />
             )}
           </Box>
-          {historyReady && (
+          {historyReady && !reviewingCategories && (
             <Box sx={{ gridArea: 'totals' }}>
               <HistoryTotals
                 incomeDecimal={result.incomeDecimal}
@@ -304,7 +330,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
                 Página {result.page} de {pageCount}
               </Typography>
               <Pagination
-                aria-label="Páginas do histórico"
+                aria-label={reviewingCategories ? 'Páginas da revisão' : 'Páginas do histórico'}
                 ref={pagination}
                 page={result.page}
                 count={pageCount}
@@ -322,19 +348,21 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               />
             </Stack>
           )}
-          <Button
-            variant="contained"
-            aria-haspopup="dialog"
-            disabled={!accountsReady}
-            onClick={() => {
-              createEntryKey.current = null;
-              setDialog({ type: 'create-entry' });
-            }}
-            startIcon={<span aria-hidden="true">+</span>}
-            sx={{ ml: { sm: 'auto' } }}
-          >
-            Novo lançamento
-          </Button>
+          {!reviewingCategories && (
+            <Button
+              variant="contained"
+              aria-haspopup="dialog"
+              disabled={!accountsReady}
+              onClick={() => {
+                createEntryKey.current = null;
+                setDialog({ type: 'create-entry' });
+              }}
+              startIcon={<span aria-hidden="true">+</span>}
+              sx={{ ml: { sm: 'auto' } }}
+            >
+              Novo lançamento
+            </Button>
+          )}
         </Stack>
       </Stack>
       {dialog?.type === 'create-account' && <ManualAccountDialog onCreate={createAccount} onClose={closeDialog} />}
@@ -353,7 +381,9 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           categories={history.categories}
           onClose={closeDialog}
           onSave={async (categoryId) => {
-            await changeEntry(history.setTransactionCategory(dialog.entry, categoryId));
+            setCategoryReviewed(false);
+            const saved = await changeEntry(history.setTransactionCategory(dialog.entry, categoryId));
+            if (reviewingCategories && saved) setCategoryReviewed(true);
           }}
         />
       )}

@@ -58,46 +58,50 @@ export function HistoryFilters({
           </MenuItem>
         ))}
       </TextField>
-      <TextField
-        select
-        label="Filtrar por tipo"
-        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-        value={query.type ?? ''}
-        onChange={(event) => onTypeChange(event.target.value === '' ? null : Number(event.target.value))}
-        fullWidth
-      >
-        <MenuItem value="">Todos os tipos</MenuItem>
-        {Object.entries(transactionTypeLabels).map(([type, label]) => (
-          <MenuItem key={type} value={type}>
-            {label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        select
-        label="Filtrar por categoria"
-        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-        value={categoriesReady ? (query.category ?? '') : ''}
-        disabled={!categoriesReady}
-        onChange={({ target: { value } }) => {
-          if (value === 'uncategorized') onCategoryChange(value);
-          else onCategoryChange(value === '' ? null : Number(value));
-        }}
-        fullWidth
-      >
-        <MenuItem value="">Todas as categorias</MenuItem>
-        <MenuItem value="uncategorized">{uncategorizedLabel}</MenuItem>
-        {typeof query.category === 'number' && !categories.some((category) => category.id === query.category) && (
-          <MenuItem value={query.category} disabled>
-            Categoria indisponível
-          </MenuItem>
-        )}
-        {categories.map((category) => (
-          <MenuItem key={category.id} value={category.id} sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-            {categoryLabel(category.name)}
-          </MenuItem>
-        ))}
-      </TextField>
+      {!query.pendingCategoryReview && (
+        <>
+          <TextField
+            select
+            label="Filtrar por tipo"
+            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+            value={query.type ?? ''}
+            onChange={(event) => onTypeChange(event.target.value === '' ? null : Number(event.target.value))}
+            fullWidth
+          >
+            <MenuItem value="">Todos os tipos</MenuItem>
+            {Object.entries(transactionTypeLabels).map(([type, label]) => (
+              <MenuItem key={type} value={type}>
+                {label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Filtrar por categoria"
+            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+            value={categoriesReady ? (query.category ?? '') : ''}
+            disabled={!categoriesReady}
+            onChange={({ target: { value } }) => {
+              if (value === 'uncategorized') onCategoryChange(value);
+              else onCategoryChange(value === '' ? null : Number(value));
+            }}
+            fullWidth
+          >
+            <MenuItem value="">Todas as categorias</MenuItem>
+            <MenuItem value="uncategorized">{uncategorizedLabel}</MenuItem>
+            {typeof query.category === 'number' && !categories.some((category) => category.id === query.category) && (
+              <MenuItem value={query.category} disabled>
+                Categoria indisponível
+              </MenuItem>
+            )}
+            {categories.map((category) => (
+              <MenuItem key={category.id} value={category.id} sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                {categoryLabel(category.name)}
+              </MenuItem>
+            ))}
+          </TextField>
+        </>
+      )}
     </Paper>
   );
 }

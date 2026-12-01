@@ -16,3 +16,12 @@ O limite é de 100 linhas de movimentação e 60 KiB por arquivo. Linhas vazias 
 As amostras fictícias incluem uma receita, uma despesa com centavos e duas compras no cartão. A compra com vencimento em 10/11/2026 entra em novembro. A outra fica em revisão. [Modelo CSV](../frontend/public/modelo-importacao.csv) · [Modelo Excel](../frontend/public/modelo-importacao.xlsx)
 
 Reenviar o mesmo arquivo com a mesma aba e o mesmo mapeamento no mesmo espaço reutiliza o lote. Possíveis correspondências com outra origem aparecem no resultado para revisão. Consulte o [contrato de ingestão](ingestion-contract.md) para as regras de conciliação.
+
+## Conferir o fluxo com dados fictícios
+
+1. Cadastre uma conta corrente e um cartão no Livro-caixa. Abra **Importar planilha**, envie um dos modelos e vincule os dois valores da coluna `conta`. Classifique o cartão como **Cartão de crédito** no vínculo.
+2. Gere a prévia. Confira R$ 83,42 e o aviso da compra sem vencimento. Para exercitar a validação, acrescente uma linha fictícia com uma data como `31/11/2026` e confirme que a linha incorreta fica de fora.
+3. Confirme e reenvie o mesmo arquivo com os mesmos vínculos. Confira que o resultado abre o mesmo lote. Importe o outro formato no mesmo espaço e abra as possíveis correspondências no resultado.
+4. Consulte outubro e novembro no Livro-caixa. Outubro inclui a despesa de R$ 83,42 e novembro inclui a cobrança de R$ 50,25. A cobrança sem vencimento continua em revisão.
+
+O teste `SpreadsheetPreviewAndConfirmationUseTheSameLedgerAndKeepBatchesIsolated` exercita as rotas HTTP com PostgreSQL, incluindo duas confirmações concorrentes e a tentativa de consultar o lote de outro espaço. Use a [configuração de verificação relacional](../backend/README.md#verificar-reconciliação-no-postgresql).

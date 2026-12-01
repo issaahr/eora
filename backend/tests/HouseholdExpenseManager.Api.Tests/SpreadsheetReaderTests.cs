@@ -1,4 +1,7 @@
 using System.Text;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
 using HouseholdExpenseManager.Api.Exceptions;
 using Xunit;
@@ -46,5 +49,46 @@ public sealed class SpreadsheetReaderTests
 
         Assert.Throws<BusinessException>(() => reader.Read(file, ".csv", null));
         Assert.Throws<BusinessException>(() => reader.Read(file, ".xlsx", null));
+    }
+
+    [Fact]
+    public void ExcelOffersOnlyVisibleSheetsAndPreservesFormulaErrorsAndThe1904Calendar()
+    {
+        using var file = new MemoryStream();
+        using (var document = SpreadsheetDocument.Create(file, SpreadsheetDocumentType.Workbook))
+        {
+            var workbook = document.AddWorkbookPart();
+            var sheets = new Sheets();
+            workbook.Workbook = new(new WorkbookProperties { Date1904 = true }, sheets);
+            AppendSheet(workbook, sheets, "Instruções", 1, SheetStateValues.Visible, new Row(new Cell()));
+            AppendSheet(workbook, sheets, "Interna", 2, SheetStateValues.Hidden, new Row(new Cell()));
+            AppendSheet(workbook, sheets, "Movimentos", 3, SheetStateValues.Visible,
+                new Row(SpreadsheetCells("data", "valor", "descricao", "tipo")) { RowIndex = 1 },
+                new Row(new Cell { CellValue = new("1") }, new Cell { CellFormula = new("40+0.25"), CellValue = new("40.25") },
+                    TextCell("Compra fictícia"), TextCell("debito")) { RowIndex = 4 });
+        }
+
+        var reader = new SpreadsheetReader();
+        var inspection = reader.Read(file.ToArray(), ".xlsx", null);
+        Assert.Equal(new[] { "Instruções", "Movimentos" }, inspection.Sheets);
+        Assert.Null(inspection.Sheet);
+        Assert.Empty(inspection.Rows);
+        Assert.Throws<BusinessException>(() => reader.Read(file.ToArray(), ".xlsx", "Interna"));
+
+        var table = reader.Read(file.ToArray(), ".xlsx", "Movimentos");
+        var row = Assert.Single(table.Rows);
+        Assert.Equal(4, row.Number);
+        Assert.Equal("02/01/1904", row.Cells[SpreadsheetReader.Date]);
+        Assert.Contains("fórmula", row.Errors[SpreadsheetReader.Amount]);
+    }
+
+    private static Cell TextCell(string value) => new(new InlineString(new Text(value))) { DataType = CellValues.InlineString };
+    private static IEnumerable<Cell> SpreadsheetCells(params string[] values) => values.Select(TextCell);
+
+    private static void AppendSheet(WorkbookPart workbook, Sheets sheets, string name, uint id, SheetStateValues state, params Row[] rows)
+    {
+        var worksheet = workbook.AddNewPart<WorksheetPart>();
+        worksheet.Worksheet = new(new SheetData(rows));
+        sheets.Append(new Sheet { Id = workbook.GetIdOfPart(worksheet), SheetId = id, Name = name, State = state });
     }
 }

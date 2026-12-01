@@ -25,7 +25,6 @@ public sealed class SpreadsheetReader
     public const string DueDate = "vencimento_fatura";
     internal const string Line = "linha";
     internal const string DateFormat = "dd/MM/yyyy";
-    internal const string NumberFormat = "0.00";
     internal const string Debit = "debito";
     internal const string Credit = "credito";
     internal const char CsvSeparator = ';';

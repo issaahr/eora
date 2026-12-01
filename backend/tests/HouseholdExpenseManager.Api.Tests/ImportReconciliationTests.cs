@@ -161,6 +161,48 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task EquivalentMappingsReuseTheSameSpreadsheetBatchConcurrently()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var (account, alternative) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            return (await accounts.CreateAsync(new("Conta fictícia"), default),
+                await accounts.CreateAsync(new("Outra conta fictícia"), default));
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        byte[] file = Encoding.UTF8.GetBytes("data;valor;descricao;tipo;conta\n02/10/2026;4,50;Compra fictícia;debito;Origem");
+        string Single(int id) => JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId = id, kind = "BankAccount" } }
+        });
+        string column = JsonSerializer.Serialize(new
+        {
+            mode = "AccountColumn", accounts = new[] { new { label = "Origem", accountId = account.Id, kind = "BankAccount" } }
+        });
+
+        async Task<Guid> ConfirmAsync(string mapping)
+        {
+            using var previewResponse = await SendSpreadsheetAsync(client, "preview", "conta.csv", file, csrf, mapping);
+            previewResponse.EnsureSuccessStatusCode();
+            var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+            using var result = await SendSpreadsheetAsync(client, "confirm", "conta.csv", file, csrf, mapping, preview.PreviewToken);
+            result.EnsureSuccessStatusCode();
+            return (await result.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Batch.Id;
+        }
+
+        Guid[] ids = await Task.WhenAll(ConfirmAsync(Single(account.Id)), ConfirmAsync(column));
+        Assert.Equal(ids[0], ids[1]);
+        Assert.NotEqual(ids[0], await ConfirmAsync(Single(alternative.Id)));
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal(2, history.TotalCount);
+        Assert.Equal("9.00", history.ExpenseDecimal);
+    }
+
+    [PostgresFact]
     public async Task ReplayAndProviderReplacementPreserveLedgerIdentityCategoryAndTotals()
     {
         await using var factory = CreateFactory();

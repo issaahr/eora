@@ -60,6 +60,13 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
                 return;
             }
 
+            id = await store.FindSpreadsheetAsync(prepared.LegacyKey, cancellationToken);
+            if (id is not null)
+            {
+                await store.SetSpreadsheetKeyAsync(id.Value, prepared.Key, cancellationToken);
+                return;
+            }
+
             Guid source = await references.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, cancellationToken);
             foreach (var binding in prepared.Bindings)
             {
@@ -102,6 +109,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         var bindings = mapping.Accounts.ToDictionary(binding => binding.Label ?? "", StringComparer.Ordinal);
         List<SpreadsheetRowPreview> rows = [];
         List<IngestionMovementInput> movements = [];
+        List<EffectiveDestination> destinations = [];
         Dictionary<int, SpreadsheetAccountMapping> usedBindings = [];
         Guid prospectiveSource = Guid.NewGuid();
 
@@ -121,6 +129,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
             if (errors.Count == 0 && binding is not null)
             {
                 movements.Add(movement);
+                destinations.Add(new(row.Number, binding.AccountId, binding.Kind));
                 usedBindings.TryAdd(binding.AccountId, binding);
             }
 
@@ -135,17 +144,23 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
                 binding is null ? null : names[binding.AccountId], warning));
         }
 
-        var manifest = new
+        byte[] hash = SHA256.HashData(file);
+        string format = extension.ToLowerInvariant();
+        var legacyManifest = new
         {
-            Hash = SHA256.HashData(file),
-            Extension = extension.ToLowerInvariant(),
+            Hash = hash,
+            Extension = format,
             table.Sheet,
             mapping.Mode,
             Accounts = mapping.Accounts.OrderBy(binding => binding.Label, StringComparer.Ordinal)
                 .Select(binding => new { binding.Label, binding.AccountId, binding.Kind })
         };
-        byte[] key = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(manifest));
-        return new(rows, movements, usedBindings.Values.ToArray(), key, table.Incomplete);
+        byte[] legacyKey = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(legacyManifest));
+        byte[] key = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Hash = hash, Extension = format, table.Sheet, Destinations = destinations
+        }));
+        return new(rows, movements, usedBindings.Values.ToArray(), key, legacyKey, table.Incomplete);
     }
 
     private static IngestionMovementInput Translate(SpreadsheetRow row, SpreadsheetAccountMapping? binding,
@@ -232,5 +247,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
     }
 
     private sealed record PreparedSpreadsheet(IReadOnlyList<SpreadsheetRowPreview> Rows,
-        IReadOnlyList<IngestionMovementInput> Movements, IReadOnlyList<SpreadsheetAccountMapping> Bindings, byte[] Key, bool Incomplete);
+        IReadOnlyList<IngestionMovementInput> Movements, IReadOnlyList<SpreadsheetAccountMapping> Bindings,
+        byte[] Key, byte[] LegacyKey, bool Incomplete);
+    private sealed record EffectiveDestination(int Row, int AccountId, IngestionAccountKind Kind);
 }

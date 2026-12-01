@@ -59,12 +59,21 @@ it('abre Metas pela navegação e registra um aporte vinculado com centavos', as
     status: 'Active',
     version: 'goal-version',
   };
-  const transfer = { id: 42, date: '2026-12-01', description: 'Para a reserva', amountDecimal: '500.00' };
+  const transfer = {
+    id: 42,
+    date: '2026-12-01',
+    description: 'Para a reserva',
+    amountDecimal: '500.00',
+    sourceAccountName: 'Conta corrente',
+    destinationAccountName: 'Reserva de viagem',
+  };
+  const otherTransfer = { ...transfer, id: 43, destinationAccountName: 'Reserva de emergência' };
   let contribution: SavingsContribution | undefined;
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/savings-goals') return { data: [goal] };
     if (url === '/api/savings-goals/18/contributions') return { data: contribution ? [contribution] : [] };
-    if (url === '/api/savings-goals/available-transfers') return { data: { items: [transfer], hasNext: false } };
+    if (url === '/api/savings-goals/available-transfers')
+      return { data: { items: [otherTransfer, transfer], hasNext: false } };
     throw new Error('Caminho inesperado');
   });
   vi.mocked(api.put).mockImplementation(async (url) => {
@@ -104,12 +113,13 @@ it('abre Metas pela navegação e registra um aporte vinculado com centavos', as
   const form = within(await screen.findByRole('dialog'));
   fireEvent.change(form.getByRole('textbox', { name: 'Valor do aporte (R$)' }), { target: { value: '300,01' } });
   await user.click(form.getByRole('button', { name: 'Vincular transferência' }));
-  await user.click(await form.findByRole('button', { name: /Para a reserva/ }));
+  expect(await form.findByRole('button', { name: /Reserva de emergência.*#43/ })).toBeVisible();
+  await user.click(form.getByRole('button', { name: /Conta corrente → Reserva de viagem.*#42/ }));
   await user.click(form.getByRole('button', { name: 'Salvar aporte' }));
 
   expect(await screen.findByText('Aporte salvo.')).toBeVisible();
   expect(await screen.findByText(/899,99 restantes/)).toBeVisible();
-  expect(await screen.findByText(/Transferência vinculada: Para a reserva/)).toBeVisible();
+  expect(await screen.findByText(/Transferência vinculada: Para a reserva.*Reserva de viagem.*#42/)).toBeVisible();
   expect(api.put).toHaveBeenCalledWith(
     expect.stringMatching(/^\/api\/savings-goals\/18\/contributions\/[\da-f-]+$/),
     { amount: '300.01', transferId: 42 },

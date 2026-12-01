@@ -21,7 +21,7 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
     public async Task<IReadOnlyList<SavingsContributionResponse>> ListAsync(int goalId, CancellationToken cancellationToken)
     {
         await EnsureGoalAsync(goalId, cancellationToken);
-        var contributions = await ForGoal(goalId).AsNoTracking().Include(contribution => contribution.Transfer)
+        var contributions = await WithTransferDetails(ForGoal(goalId).AsNoTracking())
             .OrderByDescending(contribution => contribution.CreatedAt).ThenBy(contribution => contribution.Id)
             .ToListAsync(cancellationToken);
         return contributions.Select(Map).ToList();
@@ -33,7 +33,7 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
     /// <returns>Transferências ainda sem aporte vinculado e indicação de próxima página.</returns>
     public async Task<SavingsTransferPage> ListAvailableTransfersAsync(int page, CancellationToken cancellationToken)
     {
-        var transfers = await context.PersonalTransactions.AsNoTracking()
+        var transfers = await WithAccounts(context.PersonalTransactions.AsNoTracking())
             .Where(transfer => transfer.Type == TransactionType.Transfer &&
                 !context.PersonalSavingsContributions.Any(contribution => contribution.TransferId == transfer.Id))
             .OrderByDescending(transfer => transfer.TransactionDate).ThenByDescending(transfer => transfer.Id)
@@ -52,7 +52,7 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
         Guid? version, CancellationToken cancellationToken)
     {
         await EnsureGoalAsync(goalId, cancellationToken);
-        var contribution = await ForGoal(goalId).Include(item => item.Transfer)
+        var contribution = await WithTransferDetails(ForGoal(goalId))
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         bool creating = contribution is null;
         if (creating && version.HasValue)
@@ -81,7 +81,7 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
         Transaction? transfer = null;
         if (request.TransferId is int transferId)
         {
-            transfer = await context.PersonalTransactions.SingleOrDefaultAsync(
+            transfer = await WithAccounts(context.PersonalTransactions).SingleOrDefaultAsync(
                 item => item.Id == transferId && item.Type == TransactionType.Transfer, cancellationToken)
                 ?? throw new NotFoundException("Transferência própria não encontrada.");
 
@@ -122,7 +122,7 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
         {
             if (creating)
             {
-                var persisted = await ForGoal(goalId).AsNoTracking().Include(item => item.Transfer)
+                var persisted = await WithTransferDetails(ForGoal(goalId).AsNoTracking())
                     .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
                 if (persisted?.CancelledAt is not null)
                 {
@@ -182,6 +182,13 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
     private IQueryable<SavingsContribution> ForGoal(int goalId) =>
         context.PersonalSavingsContributions.Where(contribution => contribution.GoalId == goalId);
 
+    private static IQueryable<SavingsContribution> WithTransferDetails(IQueryable<SavingsContribution> contributions) =>
+        contributions.Include(item => item.Transfer).ThenInclude(transfer => transfer!.Account)
+            .Include(item => item.Transfer).ThenInclude(transfer => transfer!.DestinationAccount);
+
+    private static IQueryable<Transaction> WithAccounts(IQueryable<Transaction> transfers) =>
+        transfers.Include(transfer => transfer.Account).Include(transfer => transfer.DestinationAccount);
+
     private async Task EnsureGoalAsync(int goalId, CancellationToken cancellationToken)
     {
         if (!await context.PersonalSavingsGoals.AnyAsync(goal => goal.Id == goalId, cancellationToken))
@@ -204,5 +211,6 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
             contribution.Transfer is { } transfer ? MapTransfer(transfer) : null, contribution.Version, contribution.CancelledAt);
 
     private static SavingsTransferResponse MapTransfer(Transaction transfer) =>
-        new(transfer.Id, transfer.Description, transfer.TransactionDate!.Value, SavingsGoalService.FormatAmount(transfer.Amount));
+        new(transfer.Id, transfer.Description, transfer.TransactionDate!.Value, SavingsGoalService.FormatAmount(transfer.Amount),
+            transfer.Account!.Name, transfer.DestinationAccount!.Name);
 }

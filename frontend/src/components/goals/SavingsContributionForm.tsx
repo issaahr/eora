@@ -7,12 +7,8 @@ import { useSavingsTransfers } from '../../hooks/useSavingsGoals';
 import { savingsContributionSchema } from '../../schemas/savingsGoalSchema';
 import { savingsGoalConflict } from '../../services/savingsGoalService';
 import type { ContributionRequest, SavingsContribution, SavingsTransfer } from '../../types/savingsGoal';
-import { formatDecimalCurrency } from '../../utils/currency';
+import { savingsTransferLabel } from '../../utils/savingsTransferLabel';
 import { FormDialog } from '../common/FormDialog';
-
-function transferLabel(transfer: SavingsTransfer) {
-  return `${transfer.description} · ${transfer.date.split('-').reverse().join('/')} · ${formatDecimalCurrency(transfer.amountDecimal)}`;
-}
 
 function TransferOptions({ disabled, onSelect }: { disabled: boolean; onSelect(transfer: SavingsTransfer): void }) {
   const [page, setPage] = useState(1);
@@ -43,7 +39,7 @@ function TransferOptions({ disabled, onSelect }: { disabled: boolean; onSelect(t
               onClick={() => onSelect(transfer)}
               sx={{ justifyContent: 'flex-start', textAlign: 'left', overflowWrap: 'anywhere' }}
             >
-              {transferLabel(transfer)}
+              {savingsTransferLabel(transfer)}
             </Button>
           ))}
         </>
@@ -114,7 +110,7 @@ export function SavingsContributionForm({ contribution, onClose, onSave }: Props
       />
       <Box>
         <Typography sx={{ overflowWrap: 'anywhere' }}>
-          {transfer ? transferLabel(transfer) : 'Sem transferência vinculada'}
+          {transfer ? savingsTransferLabel(transfer) : 'Sem transferência vinculada'}
         </Typography>
         <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
           <Button disabled={busy} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>

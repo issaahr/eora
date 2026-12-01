@@ -22,6 +22,8 @@ export interface SavingsTransfer {
   description: string;
   date: string;
   amountDecimal: string;
+  sourceAccountName: string;
+  destinationAccountName: string;
 }
 
 export interface SavingsContribution {

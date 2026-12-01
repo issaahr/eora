@@ -10,6 +10,7 @@ import { useSavingsContributions, useSavingsGoals } from '../hooks/useSavingsGoa
 import { savingsGoalConflict } from '../services/savingsGoalService';
 import type { SavingsContribution, SavingsGoal } from '../types/savingsGoal';
 import { formatDecimalCurrency } from '../utils/currency';
+import { savingsTransferLabel } from '../utils/savingsTransferLabel';
 
 function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notice: string): void }) {
   const { result, retry, saveContribution, cancelContribution } = useSavingsContributions(goal.id);
@@ -69,7 +70,7 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
                 <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <Typography variant="amount">{formatDecimalCurrency(contribution.amountDecimal)}</Typography>
                   {contribution.transfer && (
-                    <Typography>Transferência vinculada: {contribution.transfer.description}</Typography>
+                    <Typography>Transferência vinculada: {savingsTransferLabel(contribution.transfer)}</Typography>
                   )}
                 </Box>
                 {contribution.cancelledAt ? (

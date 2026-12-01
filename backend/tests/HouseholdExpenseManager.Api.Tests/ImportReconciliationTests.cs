@@ -967,7 +967,10 @@ public sealed class ImportReconciliationTests
         string contributionPath = $"{path}/contributions/{Guid.NewGuid()}";
 
         var available = (await client.GetFromJsonAsync<SavingsTransferPage>("/api/savings-goals/available-transfers"))!;
-        Assert.Equal(transfer.Id, Assert.Single(available.Items).Id);
+        var availableTransfer = Assert.Single(available.Items);
+        Assert.Equal(transfer.Id, availableTransfer.Id);
+        Assert.Equal("Banco fictício", availableTransfer.SourceAccountName);
+        Assert.Equal("Cartão fictício", availableTransfer.DestinationAccountName);
         using var forbidden = await SaveContributionAsync(otherClient, contributionPath, new(300m, transfer.Id));
         Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
         using var otherGoalResponse = await PostAsync(otherClient, "/api/savings-goals",
@@ -992,6 +995,7 @@ public sealed class ImportReconciliationTests
         using var saved = await SaveContributionAsync(client, contributionPath, new(300m, transfer.Id));
         saved.EnsureSuccessStatusCode();
         var contribution = (await saved.Content.ReadFromJsonAsync<SavingsContributionResponse>())!;
+        Assert.Equal(availableTransfer, contribution.Transfer);
         using var replay = await SaveContributionAsync(client, contributionPath, new(300m, transfer.Id));
         Assert.Equal(contribution, await replay.Content.ReadFromJsonAsync<SavingsContributionResponse>());
         using var duplicate = await SaveContributionAsync(client, $"{path}/contributions/{Guid.NewGuid()}", new(300m, transfer.Id));

@@ -71,6 +71,8 @@ Use uma instância local com PostgreSQL e dados fictícios. Para incluir um regi
 
 Com uma sessão ativa, abra `/limits`. O seletor começa no mês atual em Fortaleza e atualiza a consulta ao trocar de período. Também é possível abrir um mês diretamente, por exemplo `/limits?month=2026-10`. A entrada pelo Resumo será integrada na HEM-06.
 
+Se o navegador apresentar um campo de texto para o mês, digite no formato `AAAA-MM`. A consulta muda quando o valor está completo e válido.
+
 Use **Novo limite** para escolher uma categoria sem teto e informar o valor em reais. O teto é recorrente. O mês selecionado determina o gasto, o restante e o excedente exibidos na tabela do desktop ou na lista do celular. Use **Editar** para mudar o valor e **Excluir** para remover o teto de todos os meses.
 
 #### Verificação dos limites

@@ -251,6 +251,13 @@ A resposta `200` traz `transactionId`, `categoryId`, `categoryName`, `categoryMa
 
 Consulte `GET /api/Transaction/history/paged?month=2026-10-01` usando o mês do lançamento. O item traz a categoria efetiva e a indicação de decisão manual. Uma transação ainda sem decisão tem `categoryManuallySet: false`. Depois de limpar a categoria manualmente, `categoryId` e `categoryName` ficam nulos e `categoryManuallySet` fica verdadeiro. A operação vale para lançamentos de qualquer origem vinculados a uma conta.
 
+### Revisar classificações no Livro-caixa
+
+1. Importe o [CSV fictício](../frontend/public/modelo-importacao.csv) conforme o [fluxo de planilha](#importar-csv-ou-excel). Confirme o lote em contas de teste. A despesa bancária de R$ 83,42 fica disponível em outubro de 2026.
+2. Consulte `GET /api/transaction/history/paged?month=2026-10-01&pendingCategoryReview=true`. Cada despesa importada sem revisão traz `id`, `version` e a categoria sugerida em `categoryId` e `categoryName`, quando houver. A fila é paginada e respeita os outros filtros do histórico.
+3. Crie a categoria fictícia Mercado e envie seu ID em `PUT /api/transaction/{id}/category`, com os cabeçalhos de versão e CSRF. Para confirmar uma sugestão, envie o `categoryId` retornado na fila. Para manter a despesa sem categoria, envie `{"categoryId":null}`.
+4. Consulte a fila novamente para verificar que a despesa revisada saiu da lista. Se escolheu Mercado, verifique os R$ 83,42 nessa categoria em `GET /api/transaction/history/insights?month=2026-10-01` e em `GET /api/category-limits/usage?month=2026-10-01` após cadastrar um limite para a categoria.
+
 ### Verificação relacional da classificação
 
 Use apenas um PostgreSQL descartável com as migrations aplicadas. Siga o fluxo de sessão e CSRF descrito acima e crie uma conta vazia com `POST /api/Account`. Substitua `1` pelo ID retornado na cláusula `WHERE` da carga. A consulta usa o espaço pessoal da própria conta e deve inserir 22 registros. A origem nula simula um lançamento de conta que chegou por ingestão sem passar pela criação manual nesta etapa do MVP.

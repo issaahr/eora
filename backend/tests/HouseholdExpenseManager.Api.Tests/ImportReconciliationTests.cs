@@ -7,6 +7,7 @@ using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Enums;
@@ -537,11 +538,18 @@ public sealed class ImportReconciliationTests
         Assert.Equal(id, Assert.Single(outcomes[1].Items).TransactionId);
         Assert.Single(outcomes.SelectMany(outcome => outcome.Items), item => item.Status == ImportItemStatus.Imported);
 
-        await InWorkspaceAsync(factory, workspace, async services =>
-        {
-            var ledger = services.GetRequiredService<ITransactionService>();
-            return await ledger.SetCategoryAsync(id, new(correctedCategory), default);
-        });
+        const string queue = "/api/transaction/history/paged?month=2026-10-01&pendingCategoryReview=true&pageSize=1";
+        var suggested = Assert.Single((await client.GetFromJsonAsync<MonthlyHistoryResponse>(queue))!.Items);
+        Assert.Equal(id, suggested.Id);
+        Assert.Equal("Compras", suggested.CategoryName);
+        Assert.Empty((await otherClient.GetFromJsonAsync<MonthlyHistoryResponse>(queue))!.Items);
+        await AssertOctoberTotalsAsync(client, "83.42", "0.00");
+        var correction = await ReviewCategoryAsync(client, suggested, correctedCategory);
+        Assert.True(correction.CategoryManuallySet);
+        Assert.Empty((await client.GetFromJsonAsync<MonthlyHistoryResponse>(queue))!.Items);
+
+        Guid replay = await RecordAsync(factory, workspace, first with { SuggestedCategory = "Outra sugestão da origem" });
+        Assert.Equal(id, Assert.Single((await RetryAsync(client, replay)).Items).TransactionId);
 
         Guid replacementBatch = await RecordAsync(factory, workspace, replacement,
             replacement with { ExternalMovementRef = "compra-nova", Description = "Outra compra fictícia", Amount = 12.01m, SuggestedCategory = null });
@@ -589,6 +597,42 @@ public sealed class ImportReconciliationTests
         Assert.NotEqual(id, distinct.TransactionId);
         Assert.Equal(distinct.TransactionId, Assert.Single((await RetryAsync(client, spreadsheet)).Items).TransactionId);
         await AssertOctoberTotalsAsync(client, "178.85", "83.42");
+
+        var pending = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(queue))!;
+        Assert.Equal(2, pending.TotalCount);
+        var uncategorized = Assert.Single((await client.GetFromJsonAsync<MonthlyHistoryResponse>(queue + "&uncategorized=true"))!.Items);
+        Assert.Null(uncategorized.CategoryId);
+        var cleared = await ReviewCategoryAsync(client, uncategorized, null);
+        Assert.True(cleared.CategoryManuallySet);
+        Assert.Null(cleared.CategoryId);
+        Guid replayCleared = await RecordAsync(factory, workspace, replacement with
+        {
+            ExternalMovementRef = "compra-nova", Description = "Outra compra fictícia", Amount = 12.01m
+        });
+        Assert.Equal(uncategorized.Id, Assert.Single((await RetryAsync(client, replayCleared)).Items).TransactionId);
+
+        Guid overlapping = await RecordAsync(factory, workspace, first with
+        {
+            ExternalMovementRef = "compra-sobreposta", Description = "Outra compra fictícia", Amount = 12.01m
+        });
+        var overlappingItem = Assert.Single((await RetryAsync(client, overlapping)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, overlappingItem.Status);
+        Assert.Equal(uncategorized.Id, Assert.Single(overlappingItem.Matches).Id);
+        using var matchedCleared = await PostAsync(client, $"/api/imports/{overlapping}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, uncategorized.Id));
+        matchedCleared.EnsureSuccessStatusCode();
+        var matchedItem = Assert.Single((await matchedCleared.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items);
+        Assert.Equal(uncategorized.Id, matchedItem.TransactionId);
+
+        var toConfirm = Assert.Single((await client.GetFromJsonAsync<MonthlyHistoryResponse>(queue))!.Items);
+        Assert.Equal(distinct.TransactionId, toConfirm.Id);
+        Assert.NotNull(toConfirm.CategoryId);
+        Assert.Equal(toConfirm.CategoryId, (await ReviewCategoryAsync(client, toConfirm, toConfirm.CategoryId)).CategoryId);
+        Assert.Empty((await client.GetFromJsonAsync<MonthlyHistoryResponse>(queue))!.Items);
+        history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        var stillUncategorized = Assert.Single(history.Items, entry => entry.Id == uncategorized.Id);
+        Assert.True(stillUncategorized.CategoryManuallySet);
+        Assert.Null(stillUncategorized.CategoryId);
 
         await InWorkspaceAsync(factory, workspace, async services =>
         {
@@ -908,6 +952,20 @@ public sealed class ImportReconciliationTests
         request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         if (payload is not null) request.Content = JsonContent.Create(payload);
         return await client.SendAsync(request);
+    }
+
+    private static async Task<TransactionCategoryResponse> ReviewCategoryAsync(
+        HttpClient client, AccountTransactionResponse entry, int? categoryId)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/transaction/{entry.Id}/category")
+        {
+            Content = JsonContent.Create(new SetTransactionCategoryRequest(categoryId))
+        };
+        request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        request.Headers.Add("X-Transaction-Version", entry.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TransactionCategoryResponse>())!;
     }
 
     private static async Task<HttpResponseMessage> SendSpreadsheetAsync(HttpClient client, string action, string filename,

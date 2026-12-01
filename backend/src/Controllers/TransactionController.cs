@@ -276,10 +276,10 @@ public sealed class TransactionController(
     }
 
     /// <summary>
-    /// Lista uma página do mês, com filtros opcionais de conta, tipo e categoria.
+    /// Lista uma página do mês, com filtros de conta, tipo, categoria e pendência de classificação.
     /// </summary>
     /// <remarks>Despesas com fatura confirmada entram no mês de billingDueDate. A data original permanece em transactionDate.</remarks>
-    /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e filtros. Use uma categoria específica ou selecione Sem categoria.</param>
+    /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e filtros. Use pendingCategoryReview para listar despesas importadas sem decisão manual, com ou sem sugestão.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Página em ordem decrescente de data e identificador, com totais de todo o conjunto filtrado.</returns>
     [HttpGet("history/paged")]

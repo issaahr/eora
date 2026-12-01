@@ -198,6 +198,13 @@ public sealed class TransactionService(AppDbContext context)
             ? await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
             : null;
         IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId);
+        if (query.PendingCategoryReview)
+        {
+            history = history.Where(transaction => transaction.Type == TransactionType.Expense &&
+                transaction.Origin == null && !transaction.CategoryManuallySet &&
+                context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == context.WorkspaceId &&
+                    reference.TransactionId == transaction.Id));
+        }
         if (query.Type is TransactionType type)
         {
             history = history.Where(transaction => transaction.Type == type);

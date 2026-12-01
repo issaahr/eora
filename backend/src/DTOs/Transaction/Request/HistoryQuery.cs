@@ -34,4 +34,9 @@ public sealed class HistoryQuery
     /// Inclui apenas lançamentos sem categoria. Use sem informar uma categoria específica.
     /// </summary>
     public bool Uncategorized { get; init; }
+
+    /// <summary>
+    /// Inclui apenas despesas importadas cuja classificação ainda não foi revisada manualmente.
+    /// </summary>
+    public bool PendingCategoryReview { get; init; }
 }

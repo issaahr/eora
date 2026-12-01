@@ -54,6 +54,7 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(t => new { t.WorkspaceId, t.TransactionDate, t.Id });
+        builder.HasIndex(t => new { t.WorkspaceId, t.Id }).IsUnique();
         builder.HasIndex(t => new { t.WorkspaceId, t.BillingDueDate })
             .HasFilter("\"BillingDueDate\" IS NOT NULL");
 

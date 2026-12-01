@@ -59,6 +59,10 @@ internal sealed class IngestionReferenceConfiguration :
             .HasMaxLength(IngestionReferenceRules.MaxExternalReferenceLength);
         builder.Property(reference => reference.ExternalMovementRef)
             .HasMaxLength(IngestionReferenceRules.MaxExternalReferenceLength);
+        builder.Property(reference => reference.AppliedFingerprint).HasMaxLength(64);
+        builder.HasIndex(reference => new { reference.WorkspaceId, reference.TransactionId });
+        builder.ToTable(table => table.HasCheckConstraint("CK_IngestionMovementReferences_Applied",
+            "\"TransactionId\" IS NULL OR \"AppliedFingerprint\" IS NOT NULL"));
         builder.HasOne<IngestionAccountLink>().WithMany()
             .HasForeignKey(reference => new { reference.WorkspaceId, reference.SourceId, reference.ExternalAccountRef })
             .OnDelete(DeleteBehavior.Restrict);

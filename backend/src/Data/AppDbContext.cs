@@ -19,6 +19,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     internal DbSet<IngestionSource> IngestionSources => Set<IngestionSource>();
     internal DbSet<IngestionAccountLink> IngestionAccountLinks => Set<IngestionAccountLink>();
     internal DbSet<IngestionMovementReference> IngestionMovementReferences => Set<IngestionMovementReference>();
+    internal DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+    internal DbSet<ImportBatchItem> ImportBatchItems => Set<ImportBatchItem>();
 
     public Guid WorkspaceId => workspace.RequireId();
     public IQueryable<Account> PersonalAccounts => Accounts.Where(account => account.WorkspaceId == WorkspaceId);

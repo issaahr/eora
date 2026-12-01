@@ -636,6 +636,26 @@ public sealed class ImportReconciliationTests
         Assert.True(stillUncategorized.CategoryManuallySet);
         Assert.Null(stillUncategorized.CategoryId);
 
+        Guid changedIds = await RecordAsync(factory, workspace,
+            first with { ExternalMovementRef = "compra-a-reidentificada" },
+            first with { ExternalMovementRef = "outra-compra-igual" });
+        var sameConnectionReview = await RetryAsync(client, changedIds);
+        Assert.All(sameConnectionReview.Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.PossibleDuplicate, item.Status);
+            Assert.Contains(item.Matches, match => match.Id == id);
+        });
+        using var matchChangedId = await PostAsync(client, $"/api/imports/{changedIds}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, id));
+        matchChangedId.EnsureSuccessStatusCode();
+        using var keepSeparate = await PostAsync(client, $"/api/imports/{changedIds}/items/2/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.KeepSeparate, null));
+        keepSeparate.EnsureSuccessStatusCode();
+        var sameConnectionReplay = await RetryAsync(client, changedIds);
+        Assert.Equal(id, sameConnectionReplay.Items[0].TransactionId);
+        Assert.NotEqual(id, sameConnectionReplay.Items[1].TransactionId);
+        await AssertOctoberTotalsAsync(client, "262.27", "83.42");
+
         await InWorkspaceAsync(factory, workspace, async services =>
         {
             var database = services.GetRequiredService<AppDbContext>();
@@ -644,7 +664,7 @@ public sealed class ImportReconciliationTests
         });
         Guid deleted = await RecordAsync(factory, workspace, first);
         Assert.Equal("LedgerEntryRemoved", Assert.Single((await RetryAsync(client, deleted)).Items).Reason);
-        await AssertOctoberTotalsAsync(client, "95.43", "0.00");
+        await AssertOctoberTotalsAsync(client, "178.85", "0.00");
     }
 
     [PostgresFact]

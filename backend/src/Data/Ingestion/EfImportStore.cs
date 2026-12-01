@@ -118,15 +118,23 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .Select(entry => entry.CategoryId).Distinct().Take(limit).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken) =>
-        await context.PersonalTransactions.AsNoTracking().Where(entry =>
+    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken)
+    {
+        Guid workspaceId = WorkspaceId;
+        bool bankConnection = await context.IngestionSources.AnyAsync(source =>
+            source.WorkspaceId == workspaceId && source.Id == sourceId && source.Kind == IngestionSourceKind.BankConnection,
+            cancellationToken);
+        string normalizedDescription = proposed.Description.Trim().ToUpperInvariant();
+        return await context.PersonalTransactions.AsNoTracking().Where(entry =>
             entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&
             entry.Amount == proposed.Amount && entry.Type == proposed.Type &&
             (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||
                 (entry.BillingDueDate == null || proposed.BillingDueDate == null) && entry.TransactionDate == proposed.TransactionDate) &&
-            !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == WorkspaceId &&
-                reference.SourceId == sourceId && reference.TransactionId == entry.Id))
+            (bankConnection && entry.Description.Trim().ToUpper() == normalizedDescription ||
+                !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == workspaceId &&
+                    reference.SourceId == sourceId && reference.TransactionId == entry.Id)))
             .OrderBy(entry => entry.Id).Take(MatchLimit).ToListAsync(cancellationToken);
+    }
 
     public async Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,
         IngestionBillPaymentInput bill, CancellationToken cancellationToken)

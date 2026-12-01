@@ -1,0 +1,107 @@
+import { Button, Divider, Stack, Typography } from '@mui/material';
+
+import type { ImportItem, ImportReviewRequest, ImportStatus } from '../../types/imports';
+import { monthLabel } from '../../utils/calendar';
+import { formatDecimalCurrency } from '../../utils/currency';
+
+const statuses: Record<ImportStatus, string> = {
+  Pending: 'Aguardando processamento',
+  Imported: 'Importado',
+  AlreadyImported: 'Vinculado a um lançamento',
+  Provisional: 'Fatura provisória',
+  NeedsReview: 'Pendente de revisão',
+  PossibleDuplicate: 'Possível duplicata',
+  Invalid: 'Dados inválidos',
+  Failed: 'Falha no processamento',
+};
+
+const messages: Record<string, string> = {
+  SourceMovementChanged: 'A origem alterou os dados financeiros. Confira a operação na origem.',
+  LedgerEntryRemoved: 'O lançamento vinculado foi excluído do Livro-caixa.',
+  BillCoverageIncomplete: 'Confira se as cobranças da fatura e a conta pagadora estão disponíveis e reprocesse.',
+  ProcessingFailed: 'Reprocesse o lote para tentar gravar este item novamente.',
+  UnlinkedAccount: 'Vincule a conta da origem a uma conta interna e reprocesse.',
+  UnclassifiedAccount: 'Confirme se o vínculo é de conta bancária ou de cartão e reprocesse.',
+  LedgerCurrencyUnavailable: 'Confira o valor equivalente em reais na origem.',
+  UnknownBillingMonth: 'Aguarde a origem informar o mês da fatura.',
+  MissingCardDetails: 'Confira os dados da cobrança na origem.',
+  AccountKindMismatch: 'Confira o tipo de conta vinculado à origem.',
+  InvalidAmount: 'Confira se o valor é positivo e tem até duas casas decimais.',
+  InvalidDescription: 'Corrija a descrição do movimento na origem.',
+  InvalidMovementDate: 'Corrija a data do movimento na origem.',
+};
+
+function dateLabel(value: string) {
+  return value === '0001-01-01' ? 'Data indisponível' : value.split('-').reverse().join('/');
+}
+
+export function ImportBatchItems({
+  items,
+  disabled,
+  onReview,
+}: {
+  items: ImportItem[];
+  disabled: boolean;
+  onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
+}) {
+  return (
+    <Stack component="ul" divider={<Divider component="li" />} spacing={3} sx={{ listStyle: 'none', p: 0, m: 0 }}>
+      {items.map((item) => (
+        <Stack component="li" key={item.number} spacing={2}>
+          <Typography component="h3" variant="subtitle1" sx={{ overflowWrap: 'anywhere' }}>
+            {item.description || `Movimento ${item.number}`}
+          </Typography>
+          <Typography>
+            {item.currency === 'BRL'
+              ? formatDecimalCurrency(item.amountDecimal)
+              : `${item.amountDecimal} ${item.currency}`}{' '}
+            · {dateLabel(item.date)} · {statuses[item.status]}
+          </Typography>
+          {item.status === 'Provisional' && item.forecastBillingMonth && (
+            <Typography color="text.secondary">
+              Previsão de fatura para {monthLabel(item.forecastBillingMonth.slice(0, 7))}.
+            </Typography>
+          )}
+          {item.reason && messages[item.reason] && (
+            <Typography color="text.secondary">{messages[item.reason]}</Typography>
+          )}
+          {!item.reason &&
+            item.issues.map(({ code, field }) => (
+              <Typography key={`${field}:${code}`} color="text.secondary">
+                {messages[code] ?? 'Confira os dados do movimento na origem.'}
+              </Typography>
+            ))}
+          {item.status === 'PossibleDuplicate' && (
+            <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+              {item.matches.length === 0 && <Typography>As correspondências mudaram. Reprocesse o lote.</Typography>}
+              {item.matches.map((match) => (
+                <Stack
+                  key={match.id}
+                  direction={{ xs: 'column', sm: 'row' }}
+                  sx={{ gap: 2, alignItems: { sm: 'center' } }}
+                >
+                  <Typography sx={{ overflowWrap: 'anywhere' }}>
+                    {match.description} · {formatDecimalCurrency(match.amountDecimal)}
+                    {match.date && ` · ${dateLabel(match.date)}`}
+                  </Typography>
+                  <Button
+                    variant="outlined"
+                    disabled={disabled}
+                    onClick={() =>
+                      onReview(item, { decision: 'MatchExisting', transactionId: match.id }, match.description)
+                    }
+                  >
+                    Confirmar correspondência
+                  </Button>
+                </Stack>
+              ))}
+              <Button disabled={disabled} onClick={() => onReview(item, { decision: 'KeepSeparate' })}>
+                Manter distinto
+              </Button>
+            </Stack>
+          )}
+        </Stack>
+      ))}
+    </Stack>
+  );
+}

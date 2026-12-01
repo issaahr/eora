@@ -46,16 +46,21 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         }
 
         Guid workspaceId = context.WorkspaceId;
-        if (!await context.PersonalAccounts.AnyAsync(account => account.Id == accountId, cancellationToken))
+        var account = await context.PersonalAccounts.SingleOrDefaultAsync(entry => entry.Id == accountId, cancellationToken);
+        if (account is null)
         {
             throw new NotFoundException("Conta não encontrada.");
+        }
+        if (account.Kind != IngestionAccountKind.Unclassified && account.Kind != accountKind)
+        {
+            throw new ConflictException("A conta já tem outro tipo definido.");
         }
 
         var links = FindAccountLink(workspaceId, sourceId, externalAccountRef);
         var existing = await links.SingleOrDefaultAsync(cancellationToken);
         if (existing is not null)
         {
-            await ConfirmExistingBindingAsync(existing, accountId, accountKind, cancellationToken);
+            await ConfirmExistingBindingAsync(existing, account, accountKind, cancellationToken);
             return;
         }
 
@@ -72,7 +77,12 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         context.IngestionAccountLinks.Add(link);
         try
         {
+            account.Kind = accountKind;
             await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("O tipo da conta foi definido em outra operação. Consulte a conta atual.");
         }
         catch (DbUpdateException exception) when (IsDuplicate(exception, IngestionReferenceConfiguration.AccountLinkKey))
         {
@@ -82,7 +92,8 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
             {
                 throw;
             }
-            await ConfirmExistingBindingAsync(persisted, accountId, accountKind, cancellationToken);
+            await context.Entry(account).ReloadAsync(cancellationToken);
+            await ConfirmExistingBindingAsync(persisted, account, accountKind, cancellationToken);
         }
     }
 
@@ -144,22 +155,24 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         postgres.ConstraintName == constraintName;
 
     private async Task ConfirmExistingBindingAsync(
-        IngestionAccountLink link, int accountId, IngestionAccountKind accountKind, CancellationToken cancellationToken)
+        IngestionAccountLink link, Entities.Account account, IngestionAccountKind accountKind, CancellationToken cancellationToken)
     {
-        if (link.AccountId != accountId)
+        if (link.AccountId != account.Id)
         {
             throw new ConflictException("A referência externa já está vinculada a outra conta.");
         }
-        if (link.Kind == accountKind)
+        if (link.Kind == accountKind && account.Kind == accountKind)
         {
             return;
         }
-        if (link.Kind != IngestionAccountKind.Unclassified)
+        if (link.Kind != IngestionAccountKind.Unclassified && link.Kind != accountKind ||
+            account.Kind != IngestionAccountKind.Unclassified && account.Kind != accountKind)
         {
             throw new ConflictException("O vínculo já tem um tipo de conta definido.");
         }
 
         link.Kind = accountKind;
+        account.Kind = accountKind;
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -168,7 +181,8 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         {
             var entry = context.Entry(link);
             await entry.ReloadAsync(cancellationToken);
-            if (entry.State == EntityState.Detached || link.Kind != accountKind)
+            await context.Entry(account).ReloadAsync(cancellationToken);
+            if (entry.State == EntityState.Detached || link.Kind != accountKind || account.Kind != accountKind)
             {
                 throw new ConflictException("O tipo da conta foi definido em outra operação. Consulte o vínculo atual.");
             }

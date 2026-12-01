@@ -22,6 +22,83 @@ namespace HouseholdExpenseManager.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalAccountRef")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Unclassified");
+
+                    b.HasKey("WorkspaceId", "SourceId", "ExternalAccountRef")
+                        .HasName("PK_IngestionAccountLinks");
+
+                    b.HasIndex("WorkspaceId", "AccountId");
+
+                    b.ToTable("IngestionAccountLinks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IngestionAccountLinks_Kind", " \"Kind\" IN ('Unclassified', 'BankAccount', 'CreditCard') ");
+                        });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionMovementReference", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalAccountRef")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("ExternalMovementRef")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.HasKey("WorkspaceId", "SourceId", "ExternalAccountRef", "ExternalMovementRef")
+                        .HasName("PK_IngestionMovementReferences");
+
+                    b.ToTable("IngestionMovementReferences", (string)null);
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("IngestionSources", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IngestionSources_Kind", " \"Kind\" IN ('BankConnection', 'SpreadsheetBatch') ");
+                        });
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Account", b =>
                 {
                     b.Property<int>("Id")
@@ -262,6 +339,41 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                             t.HasCheckConstraint("CK_Transactions_TransferDestination", "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL AND \"AccountId\" <> \"DestinationAccountId\") OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "AccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "SourceId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionMovementReference", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "SourceId", "ExternalAccountRef")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Account", b =>

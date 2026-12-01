@@ -124,28 +124,4 @@ public interface ITransactionService
         int id,
         SetTransactionCategoryRequest request,
         CancellationToken cancellationToken, uint? version = null);
-
-    /// <summary>
-    /// Cria uma nova transação.
-    /// </summary>
-    Task<TransactionResponse> CreateAsync(CreateTransactionRequest request);
-
-    /// <summary>
-    /// Consulta uma página de transações legadas.
-    /// </summary>
-    /// <param name="query">Página e tamanho da lista.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
-    /// <returns>Transações da página em ordem decrescente de criação.</returns>
-    Task<IReadOnlyList<TransactionResponse>> GetAllAsync(
-        TransactionPageQuery? query = null, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Consulta uma página de transações legadas de uma pessoa.
-    /// </summary>
-    /// <param name="personId">Identificador da pessoa.</param>
-    /// <param name="query">Página e tamanho da lista.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
-    /// <returns>Transações da pessoa na página em ordem decrescente de criação.</returns>
-    Task<IReadOnlyList<TransactionResponse>> GetByPersonAsync(
-        int personId, TransactionPageQuery? query = null, CancellationToken cancellationToken = default);
 }

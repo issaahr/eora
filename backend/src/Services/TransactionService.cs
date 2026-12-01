@@ -126,76 +126,6 @@ public sealed class TransactionService(AppDbContext context)
         return new TransactionCategoryResponse(id, category?.Id, category?.Name, transaction.CategoryManuallySet, transaction.Version);
     }
 
-    /// <summary>
-    /// Cria uma nova transação associada a uma pessoa.
-    /// </summary>
-    /// <param name="request">Dados da transação.</param>
-    /// <returns>A transação criada.</returns>
-    public async Task<TransactionResponse> CreateAsync(
-        CreateTransactionRequest request)
-    {
-        Person person = await context.People
-            .FirstOrDefaultAsync(p => p.Id == request.PersonId)
-            ?? throw new NotFoundException(
-                "Pessoa não encontrada."
-            );
-
-        Transaction transaction = new()
-        {
-            Description = request.Description.Trim(),
-            Amount = request.Amount,
-            Type = request.Type,
-            PersonId = person.Id,
-            Person = person
-        };
-
-
-        context.Transactions.Add(transaction);
-
-        await context.SaveChangesAsync();
-
-
-        return MapToResponse(transaction);
-    }
-
-
-    /// <inheritdoc />
-    public Task<IReadOnlyList<TransactionResponse>> GetAllAsync(
-        TransactionPageQuery? query = null, CancellationToken cancellationToken = default)
-    {
-        return ListLegacyAsync(context.Transactions.Where(transaction => transaction.PersonId != null),
-            query ?? new(), cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<TransactionResponse>> GetByPersonAsync(
-        int personId, TransactionPageQuery? query = null, CancellationToken cancellationToken = default)
-    {
-        bool exists = await context.People.AnyAsync(person => person.Id == personId, cancellationToken);
-        if (!exists)
-        {
-            throw new NotFoundException("Pessoa não encontrada.");
-        }
-
-        return await ListLegacyAsync(context.Transactions.Where(transaction => transaction.PersonId == personId),
-            query ?? new(), cancellationToken);
-    }
-
-    private static async Task<IReadOnlyList<TransactionResponse>> ListLegacyAsync(
-        IQueryable<Transaction> transactions, TransactionPageQuery query, CancellationToken cancellationToken)
-    {
-        List<Transaction> page = await transactions
-            .AsNoTracking()
-            .Include(transaction => transaction.Person)
-            .OrderByDescending(transaction => transaction.CreatedAt)
-            .ThenByDescending(transaction => transaction.Id)
-            .Skip(query.GetOffset())
-            .Take(query.PageSize)
-            .ToListAsync(cancellationToken);
-        return page.Select(MapToResponse).ToList();
-    }
-
-
     private async Task<AccountTransactionResponse> CreateManualTransactionAsync(
         ManualTransactionRequest request, TransactionType type, Guid? idempotencyKey, CancellationToken cancellationToken)
     {
@@ -381,23 +311,5 @@ public sealed class TransactionService(AppDbContext context)
             transaction.CategoryManuallySet,
             transaction.Version
         );
-    }
-
-    /// <summary>
-    /// Converte uma entidade para o DTO de resposta.
-    /// </summary>
-    private static TransactionResponse MapToResponse(
-        Transaction transaction)
-    {
-        return new TransactionResponse
-        {
-            Id = transaction.Id,
-            Description = transaction.Description,
-            Amount = transaction.Amount,
-            Type = transaction.Type,
-            PersonId = transaction.Person!.Id,
-            PersonName = transaction.Person.Name,
-            CreatedAt = transaction.CreatedAt
-        };
     }
 }

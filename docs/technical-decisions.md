@@ -6,6 +6,10 @@ O repositório mantém a base do desafio técnico. O [escopo do MVP](project-sco
 
 Controllers recebem requisições HTTP. DTOs e Validators definem e validam os contratos de entrada. Services coordenam as operações e aplicam as regras de negócio. Entities e Data representam o modelo e seu mapeamento no banco.
 
+`ILedgerReadService` concentra a leitura do Livro-caixa e os agregados mensais. `ITransactionService` concentra gravações e classificação. As consultas mensais compartilham a seleção de período em `LedgerQueries`.
+
+Os serviços e telas do cadastro por pessoa foram retirados. O mapeamento de persistência legado ainda existe para preservar instalações que passaram pelas migrations do desafio. Antes de alterar esse schema, verifique se existem registros legados e defina a migração a partir desse estado.
+
 ---
 
 ## Frontend

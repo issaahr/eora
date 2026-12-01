@@ -154,7 +154,6 @@ builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks", LogLe
 builder.Logging.AddFilter("Npgsql", LogLevel.None);
 
 // Serviços da aplicação
-builder.Services.AddScoped<IPersonService, PersonService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<ILedgerReadService, LedgerReadService>();
 builder.Services.AddScoped<IAccountService, AccountService>();

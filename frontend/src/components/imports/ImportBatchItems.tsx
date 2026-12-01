@@ -20,6 +20,7 @@ const messages: Record<string, string> = {
   LedgerEntryRemoved: 'O lançamento vinculado foi excluído do Livro-caixa.',
   BillCoverageIncomplete: 'Confira se as cobranças da fatura e a conta pagadora estão disponíveis e reprocesse.',
   ProcessingFailed: 'Reprocesse o lote para tentar gravar este item novamente.',
+  BillPaymentConflict: 'Confira o débito da conta pagadora e possíveis transferências já registradas.',
   UnlinkedAccount: 'Vincule a conta da origem a uma conta interna e reprocesse.',
   UnclassifiedAccount: 'Confirme se o vínculo é de conta bancária ou de cartão e reprocesse.',
   LedgerCurrencyUnavailable: 'Confira o valor equivalente em reais na origem.',

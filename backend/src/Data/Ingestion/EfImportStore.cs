@@ -75,6 +75,9 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             reference.ExternalAccountRef == movement.ExternalAccountRef &&
             reference.ExternalMovementRef == movement.ExternalMovementRef, cancellationToken);
 
+    public Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken) =>
+        context.PersonalTransactions.SingleOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+
     public Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken) =>
         context.PersonalCategories.Where(category => category.NormalizedName == normalizedName)
             .Select(category => (int?)category.Id).SingleOrDefaultAsync(cancellationToken);

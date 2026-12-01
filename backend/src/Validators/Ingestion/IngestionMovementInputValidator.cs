@@ -52,6 +52,8 @@ public sealed class IngestionMovementInputValidator : AbstractValidator<Ingestio
         RuleFor(item => item.BillPayment).Must((item, payment) => payment is null ||
             (item.OperationHint == IngestionOperationHint.CardBillPayment && item.Direction == IngestionDirection.Credit &&
              IngestionReferenceRules.IsValid(payment.PayerExternalAccountRef) &&
+             (payment.PayerDebit is null || (IngestionReferenceRules.IsValid(payment.PayerDebit.ExternalMovementRef) &&
+                                            payment.PayerDebit.MovementDate != DateOnly.MinValue)) &&
              payment.BillingDueDate != DateOnly.MinValue &&
              payment.ChargeReferences is { Count: > 0 and <= MaxBillChargeReferences } references &&
              references.All(IngestionReferenceRules.IsValid) &&

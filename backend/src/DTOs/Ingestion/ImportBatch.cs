@@ -21,7 +21,8 @@ public enum ImportItemReason
     LedgerEntryRemoved,
     PossibleDuplicate,
     BillCoverageIncomplete,
-    ProcessingFailed
+    ProcessingFailed,
+    BillPaymentConflict
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ImportReviewDecision>))]

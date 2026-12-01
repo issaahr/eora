@@ -52,6 +52,8 @@ Se o pagamento da fatura for identificado, a reconciliação verifica a cobertur
 
 Em um crédito de cartão com `operationHint: CardBillPayment`, o adaptador pode enviar `billPayment` com `payerExternalAccountRef` (conta pagadora da mesma origem), `billingDueDate` (vencimento confirmado) e `chargeReferences` (referências únicas das cobranças cobertas da conta do cartão). A reconciliação confere o vínculo da conta pagadora e exige que todas as referências correspondam a cobranças confirmadas desse cartão para o vencimento e que a soma corresponda ao pagamento. Com cobertura incompleta, o item fica em revisão e pode ser reprocessado quando as cobranças chegarem.
 
+Quando a origem fornece as duas pontas, use `billPayment.payerDebit` no crédito para informar `externalMovementRef` e `movementDate` do débito. Um débito reconhecido pelo adaptador usa `operationHint: CardBillPayment` e aguarda a confirmação pelo crédito. O Eora usa a data do débito para a transferência e associa as duas referências ao mesmo lançamento. Se o débito já entrou como despesa com os mesmos dados financeiros, a reconciliação atualiza esse lançamento para transferência preservando seu ID. Divergências mantêm o item em revisão.
+
 ## Resultado da validação e encaminhamento
 
 A porta `IIngestionNormalizer` recebe um `IngestionMovementInput` por vez, já traduzido pelo adaptador. As datas civis entram como `DateOnly`. O mês previsto usa o primeiro dia do mês como representação interna. O validador usa os mesmos limites de descrição, precisão e escala dos lançamentos manuais. Valores com casas decimais significativas além da escala são rejeitados antes da normalização.

@@ -129,6 +129,13 @@ public sealed class ImportReconciliationTests
     [PostgresFact]
     public async Task OnlyConfirmedChargesAndCoveredPaymentPostToLedger()
     {
+        await AssertBillPaymentAsync(debitFirst: false, markedDebit: false);
+        await AssertBillPaymentAsync(debitFirst: true, markedDebit: true);
+        await AssertBillPaymentAsync(debitFirst: true, markedDebit: false);
+    }
+
+    private static async Task AssertBillPaymentAsync(bool debitFirst, bool markedDebit)
+    {
         await using var factory = CreateFactory();
         var (user, _) = await CreateUsersAsync(factory);
         Guid workspace = user.Workspace.Id;
@@ -146,11 +153,22 @@ public sealed class ImportReconciliationTests
                 Card: new(IngestionBillingStatus.Forecast, October.AddDays(28), 1, 3, ForecastBillingMonth: November));
             var payment = new IngestionMovementInput(source, "cartao", "pagamento", November.AddDays(9), "Pagamento fictício",
                 IngestionDirection.Credit, 300m, "BRL", OperationHint: IngestionOperationHint.CardBillPayment,
-                BillPayment: new("pagadora", November.AddDays(9), ["parcela-1"]));
+                BillPayment: new("pagadora", November.AddDays(9), ["parcela-1"], new("debito-fatura", November.AddDays(8))));
             return (purchase, payment);
         });
         using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
         using var login = await TestSession.LoginAsync(client, username: user.Username);
+        var debit = new IngestionMovementInput(pay.SourceRef, "pagadora", "debito-fatura", November.AddDays(8),
+            "Débito fictício", IngestionDirection.Debit, 300m, "BRL",
+            OperationHint: markedDebit ? IngestionOperationHint.CardBillPayment : null);
+        Guid debitBatch = await RecordAsync(factory, workspace, debit);
+        int? previousDebitId = null;
+        if (debitFirst)
+        {
+            var firstDebit = Assert.Single((await RetryAsync(client, debitBatch)).Items);
+            Assert.Equal(markedDebit ? ImportItemStatus.NeedsReview : ImportItemStatus.Imported, firstDebit.Status);
+            previousDebitId = firstDebit.TransactionId;
+        }
         Guid provisional = await RecordAsync(factory, workspace, charge);
         Assert.Equal(ImportItemStatus.Provisional, Assert.Single((await RetryAsync(client, provisional)).Items).Status);
         Guid paymentBatch = await RecordAsync(factory, workspace, pay);
@@ -163,11 +181,25 @@ public sealed class ImportReconciliationTests
             }
         });
         Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, confirmed)).Items).Status);
-        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, paymentBatch)).Items).Status);
+        var transfer = Assert.Single((await RetryAsync(client, paymentBatch)).Items);
+        Assert.Equal(previousDebitId is null ? ImportItemStatus.Imported : ImportItemStatus.AlreadyImported, transfer.Status);
+        Assert.NotNull(transfer.TransactionId);
+        if (previousDebitId.HasValue)
+        {
+            Assert.Equal(previousDebitId, transfer.TransactionId);
+        }
+        Assert.Equal(transfer.TransactionId, Assert.Single((await RetryAsync(client, debitBatch)).Items).TransactionId);
+        Guid replay = await RecordAsync(factory, workspace, debit, pay);
+        Assert.All((await RetryAsync(client, replay)).Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.AlreadyImported, item.Status);
+            Assert.Equal(transfer.TransactionId, item.TransactionId);
+        });
         var november = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
         Assert.Equal("300.00", november.ExpenseDecimal);
         Assert.Equal("0.00", november.IncomeDecimal);
-        Assert.Contains(november.Items, transaction => transaction.Type == TransactionType.Transfer);
+        Assert.Equal(transfer.TransactionId, Assert.Single(november.Items, transaction => transaction.Type == TransactionType.Transfer).Id);
+        Assert.Equal(2, november.TotalCount);
         var october = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-10-01"))!;
         Assert.Equal("0.00", october.ExpenseDecimal);
     }

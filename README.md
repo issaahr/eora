@@ -64,6 +64,7 @@ Serviços disponíveis:
 Consulte os guias específicos:
 
 - [Backend](./backend/README.md)
+- [Publicação da demonstração](./docs/demo-deployment.md)
 - [Frontend](./frontend/README.md)
 
 ## Documentação

@@ -138,6 +138,12 @@ dotnet test
 
 Com a aplicação rodando em desenvolvimento, o Swagger fica disponível em `/swagger`.
 
+Em uma publicação, ative o Swagger público com `Swagger__Enabled=true` e mantenha a API em
+`Production`. Em `/swagger`, execute `GET /api/session/csrf`, copie o campo `token` para
+`X-CSRF-Token` no login e consulte o token novamente após o login. O navegador carrega
+os cookies da mesma origem. Use o token da sessão nas gravações. Os requisitos de acesso
+dos endpoints financeiros continuam ativos.
+
 ### Conta manual e histórico mensal
 
 Na rota legada `POST /api/Transaction`, crie antes uma pessoa fictícia e use o ID retornado. Envie, por exemplo, `{"personId":1,"description":"Mercado de teste","amount":"89.50","type":0}`. A resposta é `201`. Valores com mais de duas casas significativas, como `"1.005"`, ou acima de `"9999999999999999.99"` retornam `400`.

@@ -200,6 +200,24 @@ public sealed class ApiHardeningTests
         Assert.Contains(logger.Messages, message => message.Contains(traceId, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task PublicSwaggerInProductionDescribesCsrfAndKeepsLedgerPrivate()
+    {
+        using var factory = CreateFactory(builder => builder.UseSetting("Swagger:Enabled", "true"));
+        using HttpClient client = CreateClient(factory);
+        using HttpResponseMessage ui = await client.GetAsync("/swagger/index.html");
+        ui.EnsureSuccessStatusCode();
+
+        using JsonDocument spec = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
+        JsonElement paths = spec.RootElement.GetProperty("paths");
+        JsonElement login = paths.GetProperty("/api/session/login").GetProperty("post");
+        Assert.Contains(login.GetProperty("parameters").EnumerateArray(), parameter =>
+            parameter.GetProperty("name").GetString() == "X-CSRF-Token" && parameter.GetProperty("required").GetBoolean());
+
+        using HttpResponseMessage response = await client.GetAsync("/api/account");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     private static async Task<string> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string title)
     {
         Assert.Equal(status, response.StatusCode);

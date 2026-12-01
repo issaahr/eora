@@ -7,11 +7,17 @@ namespace HouseholdExpenseManager.Api.Security;
 
 internal sealed class ValidateCsrfFilter(IAntiforgery antiforgery) : IAsyncAuthorizationFilter
 {
+    internal const string HeaderName = "X-CSRF-Token";
+
+    internal static bool RequiresToken(string method) =>
+        !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) &&
+        !HttpMethods.IsOptions(method) && !HttpMethods.IsTrace(method);
+
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         HttpContext http = context.HttpContext;
         string method = http.Request.Method;
-        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method))
+        if (!RequiresToken(method))
         {
             return;
         }

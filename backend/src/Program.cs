@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 
 bool provisionUser = args is ["--create-user", _];
 WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser ? [] : args);
@@ -82,7 +83,7 @@ string connectionString = builder.Configuration.GetConnectionString("DefaultConn
 
 builder.Services.AddAntiforgery(options =>
 {
-    options.HeaderName = "X-CSRF-Token";
+    options.HeaderName = ValidateCsrfFilter.HeaderName;
     options.SuppressReadingTokenFromFormBody = true;
     options.Cookie.Name = "eora.csrf";
     options.Cookie.Path = "/api";
@@ -124,6 +125,15 @@ builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Eora API",
+        Version = "v1",
+        Description = "Para entrar, obtenha um token em GET /api/session/csrf e use-o em POST /api/session/login. "
+            + "O navegador guarda o cookie eora.session. Consulte o token CSRF novamente após o login "
+            + "e envie X-CSRF-Token nas gravações."
+    });
+    options.OperationFilter<BrowserCsrfOperationFilter>();
     string xmlFile =
         $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
 
@@ -227,7 +237,7 @@ if (app.Environment.IsDevelopment())
 // Tratamento global de exceções
 app.UseMiddleware<ExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();

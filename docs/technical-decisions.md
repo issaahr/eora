@@ -10,6 +10,11 @@ Controllers recebem requisições HTTP. DTOs e Validators definem e validam os c
 
 Os serviços e telas do cadastro por pessoa foram retirados. O mapeamento de persistência legado ainda existe para preservar instalações que passaram pelas migrations do desafio. Antes de alterar esse schema, verifique se existem registros legados e defina a migração a partir desse estado.
 
+Para inventariar um banco existente, consulte `SELECT count(*) FROM "People";` e
+`SELECT count(*) FROM "Transactions" WHERE "PersonId" IS NOT NULL;` com acesso de leitura.
+Registre apenas as contagens. Se houver registros, defina com o responsável a retenção ou o
+arquivamento antes de remover tabelas ou colunas. Preserve os redirecionamentos das antigas URLs do frontend.
+
 ---
 
 ## Frontend
@@ -110,6 +115,12 @@ Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ing
 Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.
 
 Cada referência aplicada preserva a identidade e as correções do lançamento. Alterações de valor, data, conta, tipo ou vencimento na origem seguem para revisão. Alterações de descrição e sugestão da origem preservam os dados já gravados. Uma referência associada a um lançamento excluído permanece registrada para evitar recriação automática. Referências distintas que podem apontar para a mesma operação aguardam decisão explícita.
+
+Na mesma conexão bancária, uma referência nova pode abrir revisão por coincidência da descrição
+normalizada e dos campos de correspondência de conta, valor, tipo e data ou fatura. Transações
+distintas do mesmo lote conservam referências próprias. A revisão de alterações compara valor,
+data e vencimento do lançamento vinculado e usa a versão do Livro-caixa para gravar a decisão.
+Mudanças de conta, tipo e pagamentos com evidência insuficiente continuam em revisão.
 
 O reprocessamento pula itens que aguardam decisão sobre uma possível duplicata. A consulta do lote apresenta as correspondências atuais. Se elas mudarem, o usuário ainda pode decidir manter o movimento distinto.
 

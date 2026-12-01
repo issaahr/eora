@@ -15,7 +15,7 @@ A demonstração é uma instalação separada, com banco e usuários fictícios.
 1. Use um usuário fictício por visitante. A demo usa o fluxo normal de login.
 2. Em **Importar**, execute **Simular primeira sincronização**. Confira o salário e a despesa do mês. A parcela seguinte está provisória, e seu pagamento aguarda a confirmação da cobrança.
 3. Execute **Simular atualização**. Confira a parcela e o pagamento reconciliado. Revise a compra com identificação alterada e a divergência de valor. Volte ao primeiro lote e reprocesse para conferir o mesmo vínculo do pagamento.
-4. Adicione um lançamento manual e importe o CSV de exemplo no mesmo mês para comparar as três entradas no Livro-caixa e no Resumo. Repita um dos ciclos para verificar que o lote do mês e as transações são reaproveitados.
+4. Adicione um lançamento manual e importe o CSV de exemplo com datas ajustadas para o mês da simulação. Compare as três entradas no Livro-caixa e no Resumo. Repita um dos ciclos para verificar que o lote do mês e as transações são reaproveitados.
 
 Em uma sessão fictícia com CSRF, as ações também podem ser repetidas pelo Swagger com `POST /api/imports/demo/1` e `POST /api/imports/demo/2`.
 

@@ -4,6 +4,7 @@
 - Confira o estado do Git antes de editar e preserve alterações locais fora da entrega. Dê preferência a mudanças pequenas que possam ser verificadas pela API ou pela interface.
 - Use o mesmo modelo financeiro para lançamentos manuais e importados. Mantenha clientes HTTP, tipos de resposta e lógica de sincronização do Pluggy no conector. Use identificadores internos no domínio e guarde referências externas para rastreabilidade e reconciliação.
 - Use dados fictícios em testes, seeds e demonstrações. Mantenha credenciais e dados financeiros reais fora do Git, das issues e dos logs.
+- Mantenha a [demonstração pública](docs/demo-deployment.md) isolada da homologação Pluggy. Habilite o simulador na demo e use apenas itens Sandbox em homologação. A prova com Meu Pluggy pessoal é local e depende do titular.
 - Use commits semânticos em inglês, com o ID da tarefa entre parênteses, como `feat(HEM-03): add manual expense editing`.
 
 ## Credenciais e configuração
@@ -24,6 +25,7 @@
 ## Frontend
 
 - Centralize chamadas HTTP em services e coordene carregamento e ações nos hooks. Na interface, apresente estados distintos para carregamento, resultado vazio e erro.
+- Ao tratar erros de API no Livro-caixa ou em Importar, reutilize `readApiFailure`. Preserve nos hooks a decisão de recarregar e nas páginas a apresentação e o foco.
 - Use Zod para dar feedback imediato no formulário. A API aplica a validação definitiva.
 - Mantenha os tipos de requisição e resposta em `frontend/src/types`. A página coordena o fluxo, os formulários cuidam dos próprios campos e validações, e a tabela recebe dados e ações por props.
 - Use paleta, tipografia, variantes e espaçamento do tema MUI. Mantenha o visual provisório até a V0 ser fechada e use os mockups como referência de fluxo nessa etapa.

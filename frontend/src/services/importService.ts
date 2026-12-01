@@ -1,4 +1,5 @@
 import type {
+  BankSyncStatus,
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
@@ -21,6 +22,10 @@ function upload(file: File, sheet: string | null, mapping?: SpreadsheetMapping, 
 }
 
 export const importService = {
+  async getBankSyncStatus(signal: AbortSignal) {
+    const { data } = await api.get<BankSyncStatus[]>('/api/pluggy/status', { signal });
+    return data;
+  },
   async runDemo(cycle: 1 | 2) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);
     return data;

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
+import { BankSyncPanel } from '../components/imports/BankSyncPanel';
 import { ImportBatchItems } from '../components/imports/ImportBatchItems';
 import { SpreadsheetImportForm } from '../components/imports/SpreadsheetImportForm';
 import { useImports } from '../hooks/useImports';
@@ -23,7 +24,13 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-export function ImportsPage({ demoEnabled = false }: { demoEnabled?: boolean }) {
+export function ImportsPage({
+  demoEnabled = false,
+  pluggyEnabled = false,
+}: {
+  demoEnabled?: boolean;
+  pluggyEnabled?: boolean;
+}) {
   const [page, setPage] = useState(1);
   const [batchId, setBatchId] = useState<string>();
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -71,6 +78,7 @@ export function ImportsPage({ demoEnabled = false }: { demoEnabled?: boolean }) 
             Importar planilha
           </Button>
         )}
+        {pluggyEnabled && <BankSyncPanel />}
         {demoEnabled && (
           <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
             <Typography id="demo-sync-title" component="h2" variant="h3">

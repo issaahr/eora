@@ -24,6 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="HouseholdExpenseManager.Api.Tests" />
     <Compile Remove="tests\**\*.cs" />
     <Content Remove="tests\**" />
     <EmbeddedResource Remove="tests\**" />

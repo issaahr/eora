@@ -70,7 +70,10 @@ export function App() {
               <Route
                 path="/imports"
                 element={
-                  <ImportsPage demoEnabled={session.result.status === 'ready' && session.result.user.demoEnabled} />
+                  <ImportsPage
+                    demoEnabled={session.result.status === 'ready' && session.result.user.demoEnabled}
+                    pluggyEnabled={session.result.status === 'ready' && session.result.user.pluggyEnabled}
+                  />
                 }
               />
               <Route path="/goals" element={<SavingsGoalsPage />} />

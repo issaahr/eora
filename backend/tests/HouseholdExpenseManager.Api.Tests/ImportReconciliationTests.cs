@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
@@ -20,6 +21,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
 
@@ -741,6 +744,145 @@ public sealed class ImportReconciliationTests
         using var forbidden = await secondClient.GetAsync($"/api/imports/{initial.Batch.Id}");
         Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
         Assert.NotEqual(initial.Batch.Id, (await RunAsync(secondClient, 1)).Batch.Id);
+    }
+
+    [PostgresFact]
+    public async Task PluggyResumesPagesAndResolvesWebhookScopeFromPersistedConnections()
+    {
+        string clientId = Guid.NewGuid().ToString("N");
+        string webhookKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        using var fixture = new SandboxFixture();
+        using var factory = CreateFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Pluggy:Enabled", "true");
+            builder.UseSetting("Pluggy:ClientId", clientId);
+            builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:WebhookSecret", webhookKey);
+            builder.UseSetting("Pluggy:SandboxConnectorId", "1");
+            builder.ConfigureServices(services =>
+            {
+                services.Remove(services.Single(service => service.ServiceType == typeof(IHostedService) &&
+                    service.ImplementationType == typeof(PluggySyncWorker)));
+                services.AddScoped(provider => new PluggyClient(fixture.Client, provider.GetRequiredService<PluggyOptions>()));
+            });
+        });
+        var (owner, other) = await CreateUsersAsync(factory);
+        async Task BindAsync(EoraUser user, Guid itemId)
+        {
+            await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+            {
+                Guid source = await services.GetRequiredService<IIngestionReferenceStore>()
+                    .CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+                var database = services.GetRequiredService<AppDbContext>();
+                database.PluggyConnections.Add(new PluggyConnection
+                {
+                    ItemId = itemId, SourceId = source, WorkspaceId = user.Workspace.Id,
+                    NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+                });
+                return await database.SaveChangesAsync();
+            });
+        }
+
+        await BindAsync(owner, fixture.FirstItem);
+        await BindAsync(other, fixture.SecondItem);
+        var worker = new PluggySyncWorker(factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<PluggySyncWorker>.Instance);
+        Assert.True(await worker.ProcessNextAsync(default));
+        Assert.True(await worker.ProcessNextAsync(default));
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: owner.Username);
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+        Assert.Equal("Failed", Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+        Assert.Equal("Ready", Assert.Single((await otherClient.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+
+        async Task<HttpStatusCode> SignalAsync(Guid itemId, Guid eventId, bool valid)
+        {
+            long stamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string payload = JsonSerializer.Serialize(new { itemId, eventId, clientId, @event = "item/updated" });
+            byte[] digest = HMACSHA256.HashData(Encoding.UTF8.GetBytes(webhookKey),
+                Encoding.UTF8.GetBytes($"{stamp}.{payload}"));
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/pluggy/webhook")
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Pluggy-Signature", $"t={stamp},v1={Convert.ToHexString(valid ? digest : new byte[32])}");
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        Guid eventId = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Unauthorized, await SignalAsync(fixture.FirstItem, eventId, false));
+        Assert.Equal(HttpStatusCode.Accepted, await SignalAsync(Guid.NewGuid(), eventId, true));
+        Assert.False(await worker.ProcessNextAsync(default));
+        fixture.FailSecondPage = false;
+        Assert.Equal(HttpStatusCode.Accepted, await SignalAsync(fixture.FirstItem, eventId, true));
+        Assert.True(await worker.ProcessNextAsync(default));
+        Assert.Equal(HttpStatusCode.Accepted, await SignalAsync(fixture.FirstItem, eventId, true));
+        Assert.False(await worker.ProcessNextAsync(default));
+
+        const string history = "/api/transaction/history/paged?month=2026-10-01";
+        var ownerHistory = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        var otherHistory = (await otherClient.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        Assert.Equal("31.00", ownerHistory.ExpenseDecimal);
+        Assert.Equal("23.00", otherHistory.ExpenseDecimal);
+        Assert.Equal(2, ownerHistory.TotalCount);
+        Assert.Equal(1, otherHistory.TotalCount);
+        Assert.Equal("Ready", Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+    }
+
+    private sealed class SandboxFixture : HttpMessageHandler
+    {
+        private readonly Guid firstAccount = Guid.NewGuid();
+        private readonly Guid secondAccount = Guid.NewGuid();
+        private readonly Guid purchase = Guid.NewGuid();
+        private readonly Guid extra = Guid.NewGuid();
+        private readonly Guid otherPurchase = Guid.NewGuid();
+        internal Guid FirstItem { get; } = Guid.NewGuid();
+        internal Guid SecondItem { get; } = Guid.NewGuid();
+        internal bool FailSecondPage { get; set; } = true;
+        internal HttpClient Client { get; }
+
+        internal SandboxFixture() =>
+            Client = new(this, disposeHandler: false) { BaseAddress = new Uri("https://api.pluggy.ai") };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Uri uri = request.RequestUri!;
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+            var response = uri.AbsolutePath switch
+            {
+                "/auth" => Ok(new { apiKey = Guid.NewGuid().ToString("N") }),
+                "/accounts" => Ok(new
+                {
+                    results = new[] { Account(Guid.Parse(query["itemId"].ToString())) },
+                    totalPages = 1
+                }),
+                "/v2/transactions" when query["accountId"] == firstAccount.ToString("D") && query.ContainsKey("after") =>
+                    FailSecondPage ? new(HttpStatusCode.TooManyRequests) :
+                        Ok(new { results = new[] { Movement(extra, firstAccount, 11m) }, next = (string?)null }),
+                "/v2/transactions" when query["accountId"] == firstAccount.ToString("D") =>
+                    Ok(new { results = new[] { Movement(purchase, firstAccount, 20m) }, next = "?after=next-page" }),
+                "/v2/transactions" => Ok(new
+                {
+                    results = new[] { Movement(otherPurchase, secondAccount, 23m) }, next = (string?)null
+                }),
+                _ when uri.AbsolutePath.StartsWith("/items/", StringComparison.Ordinal) => Ok(new
+                {
+                    id = Guid.Parse(uri.Segments.Last()), connector = new { id = 1, isSandbox = true }, status = "UPDATED"
+                }),
+                _ => new(HttpStatusCode.NotFound)
+            };
+            return Task.FromResult(response);
+        }
+
+        private object Account(Guid itemId) =>
+            new { id = itemId == FirstItem ? firstAccount : secondAccount, itemId, type = "BANK", currencyCode = "BRL" };
+
+        private static object Movement(Guid id, Guid accountId, decimal amount) =>
+            new { id, accountId, amount = -amount, date = "2026-10-02", description = "Compra fictícia", type = "DEBIT" };
+
+        private static HttpResponseMessage Ok(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
     }
 
     [PostgresFact]

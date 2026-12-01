@@ -8,7 +8,8 @@ internal sealed class BrowserCsrfOperationFilter : IOperationFilter
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
         string? method = context.ApiDescription.HttpMethod;
-        if (method is null || !ValidateCsrfFilter.RequiresToken(method))
+        if (method is null || !ValidateCsrfFilter.RequiresToken(method) ||
+            context.ApiDescription.ActionDescriptor is not Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor)
         {
             return;
         }

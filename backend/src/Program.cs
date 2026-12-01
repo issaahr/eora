@@ -2,6 +2,7 @@ using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using HouseholdExpenseManager.Api.Adapters.Demo;
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
 using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Data.Ingestion;
@@ -16,7 +17,19 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 
 bool provisionUser = args is ["--create-user", _];
-WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser ? [] : args);
+bool linkPluggy = args is ["--link-pluggy", _, _];
+WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy ? [] : args);
+PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration);
+builder.Services.AddSingleton(pluggy);
+if (pluggy.Enabled)
+{
+    builder.Services.AddHttpClient<PluggyClient>(client =>
+    {
+        client.BaseAddress = new Uri("https://api.pluggy.ai");
+        client.Timeout = TimeSpan.FromSeconds(30);
+    }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    builder.Services.AddHostedService<PluggySyncWorker>();
+}
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
@@ -206,6 +219,12 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (linkPluggy)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await PluggyConnectionProvisioning.RunAsync(scope.ServiceProvider, args[1], args[2]);
+    return;
+}
 if (provisionUser)
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -273,6 +292,7 @@ app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health").AllowAnonymous();
+if (pluggy.Enabled) app.MapPluggy();
 
 await app.RunAsync();
 

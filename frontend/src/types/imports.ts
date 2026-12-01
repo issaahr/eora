@@ -11,6 +11,13 @@ export type ImportBatch = {
 
 export type ImportBatchPage = { page: number; items: ImportBatch[]; hasNext: boolean };
 
+export type BankSyncStatus = {
+  sourceId: string;
+  status: 'Pending' | 'Ready' | 'Failed' | 'ReauthorizationRequired';
+  lastSuccessAt: string | null;
+  nextAttemptAt: string;
+};
+
 export type ImportStatus =
   | 'Pending'
   | 'Imported'

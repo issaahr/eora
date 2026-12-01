@@ -24,7 +24,8 @@ public enum IngestionIssueCode
     BillPaymentNeedsReconciliation,
     UnclassifiedAccount,
     MissingCardDetails,
-    AccountKindMismatch
+    AccountKindMismatch,
+    InvalidSuggestedCategory
 }
 
 public sealed record IngestionIssue(string Field, IngestionIssueCode Code);

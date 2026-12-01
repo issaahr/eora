@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Validators.Ingestion;
 using Xunit;
 
@@ -59,6 +60,23 @@ public sealed class IngestionMovementInputValidatorTests
         {
             Assert.Equal(nameof(IngestionIssueCode.InvalidBillingDetails), Assert.Single(result.Errors).ErrorCode);
         }
+    }
+
+    [Fact]
+    public void SuggestedCategoryRespectsTheCatalogLengthAndRejectsNul()
+    {
+        var validator = new IngestionMovementInputValidator();
+        string maxLength = new('a', Category.NameMaxLength);
+        foreach (string suggestion in new[] { maxLength + "b", "Mercado\0" })
+        {
+            var result = validator.Validate(CreateInput() with { SuggestedCategory = suggestion });
+            var failure = Assert.Single(result.Errors);
+            Assert.Equal(nameof(IngestionMovementInput.SuggestedCategory), failure.PropertyName);
+            Assert.Equal(nameof(IngestionIssueCode.InvalidSuggestedCategory), failure.ErrorCode);
+        }
+
+        Assert.True(validator.Validate(CreateInput() with { SuggestedCategory = $" {maxLength} " }).IsValid);
+        Assert.True(validator.Validate(CreateInput() with { SuggestedCategory = " " }).IsValid);
     }
 
     private static IngestionMovementInput CreateInput() =>

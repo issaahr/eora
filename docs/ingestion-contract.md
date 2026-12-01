@@ -28,7 +28,7 @@ Ao criar o vínculo, a origem autorizada informa o tipo interno `BankAccount` ou
 | `amount` | Sim | Valor positivo em `decimal`, com a precisão e a escala do Livro-caixa. No JSON ilustrativo, usa texto decimal com ponto. |
 | `currency` | Sim | Moeda do valor normalizado. O MVP consolida em `BRL`. Se a fonte informar uma compra em outra moeda e o valor correspondente na conta em reais, use o valor em reais. Sem esse valor, encaminhe para revisão. |
 | `settlementStatus` | — | `Pending` ou `Settled`, quando a fonte informar a situação da movimentação. É independente da confirmação do vencimento da fatura. |
-| `suggestedCategory` | — | Texto sugerido pela origem. É separado da categoria efetiva e respeita a decisão manual, inclusive quando o usuário deixa a transação sem categoria. |
+| `suggestedCategory` | — | Texto sugerido pela origem, com o limite de tamanho do catálogo após remover espaços nas pontas. Texto vazio equivale a ausência de sugestão. Valores acima do limite ou com caractere NUL tornam o item `Invalid` com o código `InvalidSuggestedCategory`. A sugestão respeita a decisão manual, inclusive quando o usuário deixa a transação sem categoria. |
 | `operationHint` | — | Indício traduzido pelo adaptador. `CardCharge` e `CardBillPayment` identificam, respectivamente, cobrança no cartão e possível pagamento de fatura. A direção por si só não define receita, despesa ou transferência. |
 | `card` | Para `CardCharge` | Metadados da compra, da parcela e da fatura. |
 

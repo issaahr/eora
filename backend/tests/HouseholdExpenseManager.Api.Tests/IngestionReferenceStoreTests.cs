@@ -65,6 +65,13 @@ public sealed class IngestionReferenceStoreTests
         Assert.Equal(IngestionIssueCode.InvalidAmount, Assert.Single(invalid.Issues).Code);
         Assert.Null(invalid.Candidate);
 
+        var malformedCategory = await normalizer.NormalizeAsync(input with { SuggestedCategory = "Mercado\0" }, default);
+        Assert.Equal(IngestionNormalizationStatus.Invalid, malformedCategory.Status);
+        var categoryIssue = Assert.Single(malformedCategory.Issues);
+        Assert.Equal(new IngestionIssue(nameof(IngestionMovementInput.SuggestedCategory),
+            IngestionIssueCode.InvalidSuggestedCategory), categoryIssue);
+        Assert.Null(malformedCategory.Candidate);
+
         var bank = await normalizer.NormalizeAsync(input, default);
         Assert.Equal(IngestionNormalizationStatus.Ready, bank.Status);
         Assert.Empty(bank.Issues);

@@ -31,6 +31,9 @@ public sealed class IngestionMovementInputValidator : AbstractValidator<Ingestio
             .WithErrorCode(nameof(IngestionIssueCode.InvalidCurrency));
         RuleFor(item => item.SettlementStatus).IsInEnum()
             .WithErrorCode(nameof(IngestionIssueCode.InvalidSettlementStatus));
+        RuleFor(item => item.SuggestedCategory).Must(suggestion => suggestion is null ||
+                (suggestion.Trim().Length <= Entities.Category.NameMaxLength && !suggestion.Contains('\0')))
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidSuggestedCategory));
         RuleFor(item => item.OperationHint).IsInEnum()
             .WithErrorCode(nameof(IngestionIssueCode.InvalidOperationHint));
         RuleFor(item => item.Card).Must((item, card) =>

@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HouseholdExpenseManager.Api.csproj" />
+    <None Include="..\..\..\frontend\public\modelo-importacao.*" Link="SpreadsheetSamples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

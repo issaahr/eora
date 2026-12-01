@@ -1,0 +1,186 @@
+using System.Globalization;
+using System.Text;
+using CsvHelper;
+using CsvHelper.Configuration;
+using HouseholdExpenseManager.Api.Exceptions;
+using HouseholdExpenseManager.Api.Rules;
+
+namespace HouseholdExpenseManager.Api.Adapters.Spreadsheets;
+
+public sealed record SpreadsheetRow(int Number, IReadOnlyDictionary<string, string> Cells,
+    IReadOnlyDictionary<string, string> Errors);
+
+public sealed record SpreadsheetTable(IReadOnlyList<string> Sheets, string? Sheet,
+    bool HasAccountColumn, IReadOnlyList<SpreadsheetRow> Rows);
+
+/// <summary>Lê a entrada tabular da HEM-15, preservando números de linha e erros de células.</summary>
+public sealed class SpreadsheetReader
+{
+    public const int MaxFileBytes = 60 * 1024;
+    public const string Date = "data";
+    public const string Amount = "valor";
+    public const string Description = "descricao";
+    public const string Type = "tipo";
+    public const string Account = "conta";
+    public const string DueDate = "vencimento_fatura";
+    internal const string Line = "linha";
+    internal const string DateFormat = "dd/MM/yyyy";
+    internal const string NumberFormat = "0.00";
+    internal const string Debit = "debito";
+    internal const string Credit = "credito";
+    internal const char CsvSeparator = ';';
+
+    private static readonly string[] RequiredColumns = [Date, Amount, Description, Type];
+    private static readonly HashSet<string> Columns = [.. RequiredColumns, Account, DueDate];
+
+    /// <summary>Lê um CSV ou a aba selecionada de um XLSX.</summary>
+    /// <param name="file">Conteúdo completo, já limitado durante a leitura do upload.</param>
+    /// <param name="extension">Extensão declarada do arquivo.</param>
+    /// <param name="sheet">Nome exato da aba, quando selecionada.</param>
+    /// <returns>Abas disponíveis e, quando resolvida a escolha, as linhas da tabela.</returns>
+    public SpreadsheetTable Read(byte[] file, string extension, string? sheet)
+    {
+        if (file.Length is 0 or > MaxFileBytes)
+        {
+            throw new BusinessException($"Envie um arquivo de até {MaxFileBytes / 1024} KiB com dados.");
+        }
+
+        using var stream = new MemoryStream(file, writable: false);
+        return extension.ToLowerInvariant() switch
+        {
+            ".csv" when sheet is null => ReadCsv(stream),
+            ".xlsx" => ExcelSpreadsheetReader.Read(stream, sheet),
+            ".csv" => throw new BusinessException("Arquivos CSV não têm abas."),
+            _ => throw new BusinessException("Selecione um arquivo CSV ou XLSX.")
+        };
+    }
+
+    internal static SpreadsheetTable ReadTable(IReadOnlyList<string> sheets, string? sheet,
+        IEnumerable<RawRow> records)
+    {
+        using var rows = records.GetEnumerator();
+        if (!rows.MoveNext() || rows.Current.Malformed || rows.Current.Cells.Values.Any(cell => cell.Error is not null))
+        {
+            throw new BusinessException("A primeira linha deve conter os cabeçalhos da planilha.");
+        }
+
+        RawRow header = rows.Current;
+        var columns = header.Cells.Where(cell => Columns.Contains(NormalizeHeader(cell.Value.Text)))
+            .ToDictionary(cell => cell.Key, cell => NormalizeHeader(cell.Value.Text));
+        if (!RequiredColumns.All(columns.Values.Contains) || columns.Values.Distinct().Count() != columns.Count)
+        {
+            throw new BusinessException($"Informe os cabeçalhos obrigatórios, uma vez cada: {string.Join(", ", RequiredColumns)}.");
+        }
+
+        List<SpreadsheetRow> result = [];
+        while (rows.MoveNext())
+        {
+            RawRow row = rows.Current;
+            if (!row.Malformed && row.Cells.Values.All(cell => string.IsNullOrWhiteSpace(cell.Text) && cell.Error is null))
+            {
+                continue;
+            }
+
+            if (result.Count == ImportBatchRules.MaxMovements)
+            {
+                throw new BusinessException($"Importe até {ImportBatchRules.MaxMovements} linhas por lote.");
+            }
+
+            Dictionary<string, string> cells = [];
+            Dictionary<string, string> errors = [];
+            if (row.Malformed || row.Cells.Keys.Any(column => !header.Cells.ContainsKey(column)))
+            {
+                errors[Line] = "Confira as aspas e as colunas desta linha.";
+            }
+
+            foreach (var (index, name) in columns)
+            {
+                if (!row.Cells.TryGetValue(index, out var cell))
+                {
+                    continue;
+                }
+
+                cells[name] = cell.Text.Trim();
+                if (cell.Error is { } error)
+                {
+                    errors[name] = error;
+                }
+                else if (cell.Numeric && name is Date or DueDate)
+                {
+                    if (ExcelSpreadsheetReader.TryReadDate(cell.Text, row.Date1904, out DateOnly date))
+                    {
+                        cells[name] = date.ToString(DateFormat, CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        errors[name] = "Informe uma data do Excel sem horário ou use DD/MM/AAAA.";
+                    }
+                }
+                else if (cell.Numeric && name == Amount)
+                {
+                    if (decimal.TryParse(cell.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal amount))
+                    {
+                        cells[name] = amount.ToString(SpreadsheetValues.Brazilian);
+                    }
+                    else
+                    {
+                        errors[name] = "Informe um valor decimal válido.";
+                    }
+                }
+            }
+            result.Add(new(row.Number, cells, errors));
+        }
+
+        return new(sheets, sheet, columns.Values.Contains(Account), result);
+    }
+
+    private static SpreadsheetTable ReadCsv(Stream stream)
+    {
+        try
+        {
+            using var reader = new StreamReader(stream, new UTF8Encoding(true, true), detectEncodingFromByteOrderMarks: false);
+            return ReadTable([], null, CsvRows(reader));
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new BusinessException("Salve o arquivo CSV com codificação UTF-8.");
+        }
+    }
+
+    private static IEnumerable<RawRow> CsvRows(TextReader reader)
+    {
+        bool malformed = false;
+        using var parser = new CsvParser(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+        {
+            Delimiter = CsvSeparator.ToString(),
+            IgnoreBlankLines = false,
+            ExceptionMessagesContainRawData = false,
+            BadDataFound = _ => malformed = true
+        });
+
+        int number = 1;
+        while (parser.Read())
+        {
+            string[] fields = parser.Record ?? [];
+            if (malformed)
+            {
+                // An open quote can consume subsequent lines, making the remaining boundaries ambiguous.
+                yield return new(number, new Dictionary<int, RawCell>(), Malformed: true);
+                yield break;
+            }
+            if (fields.Any(field => !string.IsNullOrWhiteSpace(field)))
+            {
+                yield return new(number, fields.Select((text, index) => (text, index))
+                    .ToDictionary(field => field.index, field => new RawCell(field.text)));
+            }
+            number = parser.RawRow + 1;
+        }
+    }
+
+    private static string NormalizeHeader(string header) => header.Trim().ToLowerInvariant();
+
+    internal sealed record RawRow(int Number, IReadOnlyDictionary<int, RawCell> Cells,
+        bool Date1904 = false, bool Malformed = false);
+
+    internal sealed record RawCell(string Text, bool Numeric = false, string? Error = null);
+}

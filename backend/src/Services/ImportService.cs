@@ -6,6 +6,7 @@ using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
+using HouseholdExpenseManager.Api.Rules;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
 namespace HouseholdExpenseManager.Api.Services;
@@ -14,14 +15,12 @@ namespace HouseholdExpenseManager.Api.Services;
 internal sealed class ImportService(
     IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references) : IImportService
 {
-    private const int MaxBatchSize = 100;
-
     /// <inheritdoc />
     public async Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements, CancellationToken cancellationToken)
     {
-        if (movements.Count is < 1 or > MaxBatchSize || movements.Any(movement => movement.SourceRef != sourceId))
+        if (movements.Count is < 1 or > ImportBatchRules.MaxMovements || movements.Any(movement => movement.SourceRef != sourceId))
         {
-            throw new ArgumentException($"O lote deve ter entre 1 e {MaxBatchSize} movimentos da mesma origem.", nameof(movements));
+            throw new ArgumentException($"O lote deve ter entre 1 e {ImportBatchRules.MaxMovements} movimentos da mesma origem.", nameof(movements));
         }
         if (!await references.SourceExistsAsync(sourceId, cancellationToken))
         {

@@ -1,0 +1,50 @@
+using System.Text;
+using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
+using HouseholdExpenseManager.Api.Exceptions;
+using Xunit;
+
+namespace HouseholdExpenseManager.Api.Tests;
+
+public sealed class SpreadsheetReaderTests
+{
+    [Theory]
+    [InlineData(".csv", null)]
+    [InlineData(".xlsx", "Movimentos")]
+    public void ReadsTheDownloadableSample(string extension, string? sheet)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "SpreadsheetSamples", $"modelo-importacao{extension}");
+        var table = new SpreadsheetReader().Read(File.ReadAllBytes(path), extension, null);
+
+        Assert.Equal(sheet, table.Sheet);
+        Assert.True(table.HasAccountColumn);
+        Assert.Equal(4, table.Rows.Count);
+        Assert.All(table.Rows, row => Assert.Empty(row.Errors));
+        Assert.Equal(2, table.Rows[0].Number);
+        Assert.Equal("83,42", table.Rows[0].Cells[SpreadsheetReader.Amount]);
+        Assert.Equal("05/10/2026", table.Rows[0].Cells[SpreadsheetReader.Date]);
+        Assert.Equal("Cartão", table.Rows[2].Cells[SpreadsheetReader.Account]);
+        Assert.Equal("10/11/2026", table.Rows[2].Cells[SpreadsheetReader.DueDate]);
+    }
+
+    [Fact]
+    public void CsvPreservesPhysicalLineAndQuotedFields()
+    {
+        byte[] file = Encoding.UTF8.GetBytes("data;valor;descricao;tipo\r\n05/10/2026;83,42;\"Mercado; loja A\r\nPedido 9\";debito\r\n\r\n06/10/2026;9,03;Reembolso;credito");
+
+        var table = new SpreadsheetReader().Read(file, ".csv", null);
+
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal("Mercado; loja A\r\nPedido 9", table.Rows[0].Cells[SpreadsheetReader.Description]);
+        Assert.Equal(5, table.Rows[1].Number);
+    }
+
+    [Fact]
+    public void RejectsInvalidWorkbookAndDuplicateHeaders()
+    {
+        byte[] file = Encoding.UTF8.GetBytes("data;valor;descricao;tipo;valor");
+        var reader = new SpreadsheetReader();
+
+        Assert.Throws<BusinessException>(() => reader.Read(file, ".csv", null));
+        Assert.Throws<BusinessException>(() => reader.Read(file, ".xlsx", null));
+    }
+}

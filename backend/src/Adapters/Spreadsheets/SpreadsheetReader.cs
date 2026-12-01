@@ -127,7 +127,7 @@ public sealed class SpreadsheetReader
                 }
                 else if (cell.Numeric && name is Date or DueDate)
                 {
-                    if (ExcelSpreadsheetReader.TryReadDate(cell.Text, row.Date1904, out DateOnly date))
+                    if (cell.ExcelDate && ExcelSpreadsheetReader.TryReadDate(cell.Text, row.Date1904, out DateOnly date))
                     {
                         cells[name] = date.ToString(DateFormat, CultureInfo.InvariantCulture);
                     }
@@ -138,13 +138,13 @@ public sealed class SpreadsheetReader
                 }
                 else if (cell.Numeric && name == Amount)
                 {
-                    if (decimal.TryParse(cell.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal amount))
+                    if (SpreadsheetValues.TryExcelAmount(cell.Text, out decimal amount))
                     {
                         cells[name] = amount.ToString(SpreadsheetValues.Brazilian);
                     }
                     else
                     {
-                        errors[name] = "Informe um valor decimal válido.";
+                        errors[name] = "Informe um valor decimal com a precisão do Livro-caixa.";
                     }
                 }
             }
@@ -202,5 +202,5 @@ public sealed class SpreadsheetReader
     internal sealed record RawRow(int Number, IReadOnlyDictionary<int, RawCell> Cells,
         bool Date1904 = false, bool Malformed = false);
 
-    internal sealed record RawCell(string Text, bool Numeric = false, string? Error = null);
+    internal sealed record RawCell(string Text, bool Numeric = false, string? Error = null, bool ExcelDate = false);
 }

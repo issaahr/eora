@@ -73,14 +73,21 @@ public sealed class SpreadsheetReaderTests
         using (var document = SpreadsheetDocument.Create(file, SpreadsheetDocumentType.Workbook))
         {
             var workbook = document.AddWorkbookPart();
+            var styles = workbook.AddNewPart<WorkbookStylesPart>();
+            styles.Stylesheet = new(new NumberingFormats(new NumberingFormat { NumberFormatId = 164, FormatCode = "dd/mm/yyyy" }),
+                new CellFormats(new CellFormat { NumberFormatId = 0 }, new CellFormat { NumberFormatId = 164 }));
             var sheets = new Sheets();
             workbook.Workbook = new(new WorkbookProperties { Date1904 = true }, sheets);
             AppendSheet(workbook, sheets, "Instruções", 1, SheetStateValues.Visible, new Row(new Cell()));
             AppendSheet(workbook, sheets, "Interna", 2, SheetStateValues.Hidden, new Row(new Cell()));
             AppendSheet(workbook, sheets, "Movimentos", 3, SheetStateValues.Visible,
                 new Row(SpreadsheetCells("data", "valor", "descricao", "tipo")) { RowIndex = 1 },
-                new Row(new Cell { CellValue = new("1") }, new Cell { CellFormula = new("40+0.25"), CellValue = new("40.25") },
-                    TextCell("Compra fictícia"), TextCell("debito")) { RowIndex = 4 });
+                new Row(new Cell { CellValue = new("1"), StyleIndex = 1 }, new Cell { CellFormula = new("40+0.25"), CellValue = new("40.25") },
+                    TextCell("Compra fictícia"), TextCell("debito")) { RowIndex = 4 },
+                new Row(new Cell { CellValue = new("47000") }, new Cell { CellValue = new("50.250000000000000000000000000001") },
+                    TextCell("Outro movimento fictício"), TextCell("debito")) { RowIndex = 5 },
+                new Row(new Cell { DataType = CellValues.Date, CellValue = new("2026-10-05T00:00:00") },
+                    new Cell { CellValue = new("5.025E+1") }, TextCell("Valor em notação científica"), TextCell("debito")));
         }
 
         var reader = new SpreadsheetReader();
@@ -91,10 +98,15 @@ public sealed class SpreadsheetReaderTests
         Assert.Throws<BusinessException>(() => reader.Read(file.ToArray(), ".xlsx", "Interna"));
 
         var table = reader.Read(file.ToArray(), ".xlsx", "Movimentos");
-        var row = Assert.Single(table.Rows);
+        var row = table.Rows[0];
         Assert.Equal(4, row.Number);
         Assert.Equal("02/01/1904", row.Cells[SpreadsheetReader.Date]);
         Assert.Contains("fórmula", row.Errors[SpreadsheetReader.Amount]);
+        Assert.Contains(SpreadsheetReader.Date, table.Rows[1].Errors.Keys);
+        Assert.Contains(SpreadsheetReader.Amount, table.Rows[1].Errors.Keys);
+        Assert.Empty(table.Rows[2].Errors);
+        Assert.Equal("05/10/2026", table.Rows[2].Cells[SpreadsheetReader.Date]);
+        Assert.Equal("50,25", table.Rows[2].Cells[SpreadsheetReader.Amount]);
     }
 
     private static Cell TextCell(string value) => new(new InlineString(new Text(value))) { DataType = CellValues.InlineString };

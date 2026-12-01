@@ -668,6 +668,51 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task SourceChangeCanBeDismissedOrAppliedWithoutCreatingAnotherExpense()
+    {
+        using var factory = CreateFactory();
+        var (owner, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: owner.Username);
+        Guid workspace = owner.Workspace.Id;
+        var original = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "banco", account.Id, IngestionAccountKind.BankAccount, default);
+            return new IngestionMovementInput(source, "banco", "compra", October, "Compra fictícia",
+                IngestionDirection.Debit, 18.22m, "BRL");
+        });
+
+        Guid seed = await RecordAsync(factory, workspace, original);
+        int id = Assert.IsType<int>(Assert.Single((await RetryAsync(client, seed)).Items).TransactionId);
+        var changed = original with { Amount = 21.53m };
+        Guid reviewBatch = await RecordAsync(factory, workspace, changed);
+        var change = Assert.Single((await RetryAsync(client, reviewBatch)).Items).SourceChange!;
+        Assert.Equal("18.22", change.Current.AmountDecimal);
+        Assert.Equal("21.53", change.Proposed.AmountDecimal);
+
+        using var dismiss = await PostAsync(client, $"/api/imports/{reviewBatch}/items/1/source-change",
+            new ResolveImportSourceChangeRequest(false, change.Version));
+        dismiss.EnsureSuccessStatusCode();
+        Guid replay = await RecordAsync(factory, workspace, changed);
+        Assert.Equal(ImportItemStatus.AlreadyImported, Assert.Single((await RetryAsync(client, replay)).Items).Status);
+
+        Guid newVersion = await RecordAsync(factory, workspace, changed with { Amount = 23.45m });
+        var next = Assert.Single((await RetryAsync(client, newVersion)).Items).SourceChange!;
+        Assert.Equal("18.22", next.Current.AmountDecimal);
+        string path = $"/api/imports/{newVersion}/items/1/source-change";
+        using var stale = await PostAsync(client, path, new ResolveImportSourceChangeRequest(true, next.Version + 1));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var accept = await PostAsync(client, path, new ResolveImportSourceChangeRequest(true, next.Version));
+        accept.EnsureSuccessStatusCode();
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal("23.45", history.ExpenseDecimal);
+        Assert.Equal(id, Assert.Single(history.Items).Id);
+    }
+
+    [PostgresFact]
     public async Task OlderPendingBatchRemainsReachableThroughPagination()
     {
         await using var factory = CreateFactory();

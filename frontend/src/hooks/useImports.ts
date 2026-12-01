@@ -80,6 +80,8 @@ export function useImports(page: number, batchId: string | undefined) {
     refreshDetail,
     retry: () => run(importService.retry),
     resolve: (number: number, request: ImportReviewRequest) => run((id) => importService.resolve(id, number, request)),
+    resolveSourceChange: (number: number, acceptUpdate: boolean, version: number) =>
+      run((id) => importService.resolveSourceChange(id, number, acceptUpdate, version)),
     confirmBillingDate: (number: number, due: string) => run((id) => importService.confirmBillingDate(id, number, due)),
   };
 }

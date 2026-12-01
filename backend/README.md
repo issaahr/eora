@@ -373,6 +373,12 @@ Lotes de outro espaço retornam `404`. Uma decisão sobre item já resolvido ou 
 
 ### Importar CSV ou Excel
 
+Quando um item importado sinalizar `SourceMovementChanged` e retornar `sourceChange`, compare os campos
+`current` e `proposed`. Envie `POST /api/imports/{lote}/items/{número}/source-change` com
+`{"acceptUpdate":true,"version":123}` para aplicar valor, data e vencimento. Use `false` para manter o
+lançamento e reconhecer essa versão da origem. Substitua `123` pela versão da consulta. Uma versão
+desatualizada retorna `409`. A revisão mantém o ID e a categoria do lançamento.
+
 Consulte os [cabeçalhos e modelos fictícios](../docs/spreadsheet-import.md). Cadastre as contas **Conta corrente** e **Cartão** no mesmo espaço e anote os IDs retornados. Os endpoints aceitam `multipart/form-data` e usam o cookie de sessão e o cabeçalho `X-CSRF-Token`, conforme o [acesso individual](#acesso-individual).
 
 | Operação | Rota `POST` | Campos do formulário | Resposta `200` |

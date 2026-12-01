@@ -169,6 +169,9 @@ export function ImportsPage() {
                 <ImportBatchItems
                   items={detail.items}
                   disabled={imports.busy}
+                  onResolveSourceChange={(number, accept, version) =>
+                    void imports.resolveSourceChange(number, accept, version)
+                  }
                   onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
                   onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
                 />

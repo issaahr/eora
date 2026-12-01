@@ -29,7 +29,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         }
         catch (DbUpdateException exception)
         {
-            throw new ImportWriteException(exception);
+            throw new ImportWriteException(exception, exception is DbUpdateConcurrencyException);
         }
         finally
         {
@@ -118,7 +118,8 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .Select(entry => entry.CategoryId).Distinct().Take(limit).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(
+        Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken)
     {
         Guid workspaceId = WorkspaceId;
         bool bankConnection = await context.IngestionSources.AnyAsync(source =>
@@ -130,7 +131,9 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             entry.Amount == proposed.Amount && entry.Type == proposed.Type &&
             (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||
                 (entry.BillingDueDate == null || proposed.BillingDueDate == null) && entry.TransactionDate == proposed.TransactionDate) &&
-            (bankConnection && entry.Description.Trim().ToUpper() == normalizedDescription ||
+            (bankConnection && entry.Description.Trim().ToUpper() == normalizedDescription &&
+                !context.ImportBatchItems.Any(item => item.WorkspaceId == workspaceId && item.BatchId == batchId &&
+                    item.TransactionId == entry.Id) ||
                 !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == workspaceId &&
                     reference.SourceId == sourceId && reference.TransactionId == entry.Id)))
             .OrderBy(entry => entry.Id).Take(MatchLimit).ToListAsync(cancellationToken);

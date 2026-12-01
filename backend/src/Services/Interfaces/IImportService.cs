@@ -46,4 +46,13 @@ public interface IImportService
     /// <returns>Resultado do lote após reconciliar a cobrança confirmada.</returns>
     Task<ImportBatchDetail> ConfirmBillingDateAsync(Guid batchId, int number, ConfirmImportBillingDateRequest request,
         CancellationToken cancellationToken);
+
+    /// <summary>Aplica ou reconhece uma divergência financeira sem criar outro lançamento.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="number">Número do item no lote.</param>
+    /// <param name="request">Decisão e versão do Livro-caixa mostrada na revisão.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Resultado atualizado do lote.</returns>
+    Task<ImportBatchDetail> ResolveSourceChangeAsync(Guid batchId, int number, ResolveImportSourceChangeRequest request,
+        CancellationToken cancellationToken);
 }

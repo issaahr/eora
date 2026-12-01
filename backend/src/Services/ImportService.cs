@@ -96,16 +96,20 @@ internal sealed class ImportService(
                 var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
                 if (binding is not null && await billPayments.ProposeAsync(movement, binding.AccountId, cancellationToken) is { } proposed)
                 {
-                    var candidates = await store.FindMatchesAsync(movement.SourceRef, proposed, cancellationToken);
+                    var candidates = await store.FindMatchesAsync(movement.SourceRef, batchId, proposed, cancellationToken);
                     matches.AddRange(candidates.Select(entry => new ImportMatch(
                         entry.Id, entry.Description, FormatAmount(entry.Amount), entry.BillingDueDate ?? entry.TransactionDate,
                         entry.BillingDueDate is null ? proposed.BillingDueDate : null)));
                 }
             }
+            var change = await ReadSourceChangeAsync(item, movement, cancellationToken);
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
                 movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId, item.Reason?.ToString(),
-                issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues)));
+                issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
+                change is { } current
+                    ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))
+                    : null));
         }
         var summary = new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, results.Count,
             results.Count(item => item.Status is ImportItemStatus.Imported or ImportItemStatus.AlreadyImported),
@@ -180,6 +184,66 @@ internal sealed class ImportService(
     private static IngestionIssue[] ReadIssues(ImportBatchItem item) =>
         item.Issues is null ? [] : JsonSerializer.Deserialize<IngestionIssue[]>(item.Issues)!;
 
+    /// <inheritdoc />
+    public async Task<ImportBatchDetail> ResolveSourceChangeAsync(Guid batchId, int number,
+        ResolveImportSourceChangeRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await store.InTransactionAsync(async () =>
+            {
+                var item = await store.GetItemAsync(batchId, number, cancellationToken);
+                var movement = ReadMovement(item);
+                var change = await ReadSourceChangeAsync(item, movement, cancellationToken);
+                if (change is not { } current || current.Entry.Version != request.Version)
+                {
+                    throw new ConflictException("O lançamento mudou. Confira a revisão atual.");
+                }
+
+                var reference = await store.GetReferenceAsync(movement, cancellationToken);
+                if (reference.TransactionId != current.Entry.Id)
+                {
+                    throw new ConflictException("O vínculo do lançamento mudou. Confira a revisão atual.");
+                }
+                if (request.AcceptUpdate == true)
+                {
+                    current.Entry.Amount = current.Proposed.Amount;
+                    current.Entry.TransactionDate = current.Proposed.TransactionDate;
+                    current.Entry.BillingDueDate = current.Proposed.BillingDueDate;
+                }
+                Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, null), ImportItemStatus.AlreadyImported);
+                item.Reason = request.AcceptUpdate == true ? null : ImportItemReason.SourceChangeDismissed;
+                await store.SaveAsync(cancellationToken);
+            }, cancellationToken);
+        }
+        catch (ImportWriteException exception) when (exception.IsConcurrencyConflict)
+        {
+            throw new ConflictException("O lançamento mudou. Confira a revisão atual.");
+        }
+        return await GetAsync(batchId, cancellationToken);
+    }
+
+    private async Task<(Transaction Entry, Transaction Proposed)?> ReadSourceChangeAsync(
+        ImportBatchItem item, IngestionMovementInput movement, CancellationToken cancellationToken)
+    {
+        if (item.Reason != ImportItemReason.SourceMovementChanged || item.TransactionId is not int transactionId ||
+            movement.OperationHint == IngestionOperationHint.CardBillPayment)
+        {
+            return null;
+        }
+        var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
+        var entry = await store.FindTransactionAsync(transactionId, cancellationToken);
+        if (binding is null || entry is null || entry.AccountId != binding.AccountId || entry.Type == TransactionType.Transfer)
+        {
+            return null;
+        }
+        var proposed = CreateEntry(movement, binding.AccountId, store.WorkspaceId);
+        return proposed.Type == entry.Type ? (entry, proposed) : null;
+    }
+
+    private static ImportFinancialValues FinancialValues(Transaction entry) =>
+        new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate);
+
     private static bool CanConfirmBillingDate(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
         item.Status == ImportItemStatus.NeedsReview && movement.OperationHint == IngestionOperationHint.CardCharge &&
         movement.Card is { BillingStatus: IngestionBillingStatus.Unknown } &&
@@ -246,7 +310,7 @@ internal sealed class ImportService(
             return;
         }
 
-        var matches = await store.FindMatchesAsync(movement.SourceRef, proposed, cancellationToken);
+        var matches = await store.FindMatchesAsync(movement.SourceRef, item.BatchId, proposed, cancellationToken);
         var payer = await billPayments.PreparePayerReferenceAsync(movement, proposed, cancellationToken);
         if (payer is { Reference.AppliedFingerprint: not null })
         {

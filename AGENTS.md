@@ -16,6 +16,7 @@
 ## Backend
 
 - Mantenha em controllers o tratamento HTTP, em validators a validação da entrada, em services as regras financeiras e em EF Core a persistência.
+- Modele conjuntos fechados de negócio com enums e centralize valores fixos das regras em constantes nomeadas. Reaproveite as definições existentes e converta valores específicos de fornecedores nos adaptadores.
 - Ao alterar um contrato, alinhe DTOs, validação da API, schema do formulário e restrições do banco. Declare no Swagger os códigos de resposta que o endpoint realmente retorna.
 - Documente métodos públicos de controllers e serviços com comentários XML. Use `<summary>`, `<param>` e `<returns>` conforme o contrato. Quando a interface do próprio projeto já documentar o contrato, use `<inheritdoc />` na implementação.
 - Ao adicionar ou alterar um fluxo público da API, documente o contrato no Swagger e mantenha um exemplo reproduzível com dados fictícios no README do backend.

@@ -1,0 +1,155 @@
+# Contrato interno de ingestão
+
+A HEM-12 define como um adaptador bancário ou de planilha entrega movimentos ao Eora. O adaptador traduz os dados da fonte. O Eora valida os movimentos e entrega os registros normalizados à reconciliação. A gravação usa as regras financeiras do Livro-caixa. Os exemplos descrevem o formato interno a implementar. [HEM-12](https://github.com/issaahr/eora/issues/12) · [HEM-14](https://github.com/issaahr/eora/issues/14)
+
+## Origem e vínculo com a conta
+
+| Campo | Obrigatório | Significado |
+| --- | --- | --- |
+| `sourceRef` | Sim | Referência interna da conexão bancária ou do lote de planilha. O servidor estabelece esse contexto após autorizar a origem. |
+| `externalAccountRef` | Sim | Referência da conta na origem. Em planilhas, o importador gera a referência a partir do vínculo com a conta selecionada ou mapeada. |
+| `externalMovementRef` | Sim | Identificador opaco do movimento dentro da conta na origem. Em planilhas, identifica a linha dentro do lote. |
+
+O servidor resolve o espaço pessoal e a conta interna pelo vínculo da origem autorizada com a conta externa. Uma conta da origem ainda sem vínculo segue para revisão. Um vínculo com outro espaço é rejeitado. O mesmo espaço pode ter várias origens ligadas à mesma conta interna.
+
+A chave de rastreio combina espaço, origem, conta externa e referência do movimento. Repetir essa chave indica o mesmo registro da origem, inclusive quando ele chega com informações atualizadas. A reimportação da mesma planilha para a mesma conta deve reutilizar a identidade do lote, conforme o fluxo da HEM-15. Quando outro provedor traz um ID diferente para o mesmo movimento, a HEM-14 encaminha a possível correspondência para revisão. Confirmar a correspondência preserva o ID interno, as categorias corrigidas e os vínculos existentes. [HEM-14](https://github.com/issaahr/eora/issues/14) · [HEM-15](https://github.com/issaahr/eora/issues/15)
+
+## Dados do movimento
+
+| Campo | Obrigatório | Regra |
+| --- | --- | --- |
+| `movementDate` | Sim | Data civil da movimentação informada pela fonte, em `AAAA-MM-DD`. O adaptador preserva datas civis e converte instantes com fuso para `America/Fortaleza` quando o campo representa um instante real. |
+| `description` | Sim | Descrição preenchida após remover espaços nas pontas. Usa o limite de tamanho dos lançamentos do Livro-caixa. |
+| `direction` | Sim | `Debit` ou `Credit`, da perspectiva da conta. |
+| `amount` | Sim | Valor positivo em `decimal`, com a precisão e a escala do Livro-caixa. No JSON ilustrativo, usa texto decimal com ponto. |
+| `currency` | Sim | Moeda do valor normalizado. O MVP consolida em `BRL`. Se a fonte informar uma compra em outra moeda e o valor correspondente na conta em reais, use o valor em reais. Sem esse valor, encaminhe para revisão. |
+| `settlementStatus` | — | `Pending` ou `Settled`, quando a fonte informar a situação da movimentação. É independente da confirmação do vencimento da fatura. |
+| `suggestedCategory` | — | Texto sugerido pela origem. É separado da categoria efetiva e respeita a decisão manual, inclusive quando o usuário deixa a transação sem categoria. |
+| `operationHint` | — | Indício traduzido pelo adaptador. `CardCharge` e `CardBillPayment` identificam, respectivamente, cobrança no cartão e possível pagamento de fatura. A direção por si só não define receita, despesa ou transferência. |
+| `card` | Para `CardCharge` | Metadados da compra, da parcela e da fatura. |
+
+Na implementação, use **enums para os conjuntos fechados** de direção, situação, indício de operação, estado de fatura e resultado da validação. Use **constantes nomeadas e centralizadas** para valores fixos da regra de negócio, como moeda, fuso, precisão, escala e limites de campos. Reaproveite as definições do Livro-caixa. O adaptador converte os valores da fonte para essas definições antes de entregá-los ao contrato.
+
+## Cobranças de cartão e mês do consolidado
+
+Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` e traz `card` mesmo quando o vencimento ainda é desconhecido. Em `card`, preserve `purchaseDate` em `AAAA-MM-DD` quando a origem informar a data original. `installmentNumber` e `totalInstallments` são opcionais. Valide a faixa quando os dois estiverem presentes. Cada parcela recebida tem sua referência de movimento e seu próprio valor. Cada parcela confirmada entra apenas no mês da fatura correspondente.
+
+| `card.billingStatus` | Campos de data | Efeito |
+| --- | --- | --- |
+| `Confirmed` | `billingDueDate` obrigatório em `AAAA-MM-DD`. A previsão é descartada. | A cobrança entra no Livro-caixa consolidado, no Resumo e no limite da categoria no mês do vencimento. |
+| `Forecast` | `forecastBillingMonth` obrigatório em `AAAA-MM`. O vencimento permanece ausente. | A cobrança pode aparecer como provisória no mês previsto. Fica fora dos totais consolidados e do consumo do limite. |
+| `Unknown` | Vencimento e mês previsto ausentes. | A cobrança fica para revisão, sem entrar no consolidado. |
+
+**Compras à vista e parcelas só entram no consolidado com o vencimento da própria fatura confirmado.** Uma previsão, a data da compra, a data de lançamento na fatura e o vencimento da fatura atual do cartão não confirmam, por si sós, o vencimento daquela cobrança. Quando a mesma referência chega com o vencimento confirmado, a reconciliação atualiza a cobrança existente. Fora do cartão, o mês de referência segue a data da movimentação. [Escopo do MVP](project-scope.md)
+
+O adaptador Pluggy usa `purchaseDate` quando disponível e consulta o `dueDate` da fatura vinculada pelo `billId` da cobrança. `billForecastDate` pode preencher a previsão. Credenciais, paginação, webhooks e nomes de campos do Pluggy ficam no adaptador da HEM-13. A disponibilidade para uma conta e um cartão reais é verificada na HEM-11. [Transações do Pluggy](https://docs.pluggy.ai/en/reference/transaction/transactions-retrieve) · [Faturas do Pluggy](https://docs.pluggy.ai/en/reference/bill/bills-retrieve) · [HEM-11](https://github.com/issaahr/eora/issues/11) · [HEM-13](https://github.com/issaahr/eora/issues/13)
+
+Se o pagamento da fatura for identificado, a reconciliação verifica a cobertura das cobranças e o vínculo com a conta pagadora antes de tratá-lo como transferência própria. Se só chegar o pagamento, sinalize cobertura incompleta e encaminhe para revisão. O pagamento fica fora das despesas e não consome o limite. [Escopo do MVP](project-scope.md)
+
+## Resultado da validação
+
+- `Ready` encaminha o item validado à reconciliação. Uma previsão de fatura válida segue com estado provisório.
+- `NeedsReview` mantém a referência e um motivo de revisão, como conta sem vínculo, valor em reais indisponível, cobrança sem mês conhecido ou pagamento sem correspondência.
+- `Invalid` rejeita entradas fora do contrato, como campo obrigatório ausente, valor zero, valor negativo ou precisão incompatível. Informa o motivo por item.
+
+## Exemplos fictícios
+
+Os registros abaixo representam duas entradas comuns, uma compra à vista cobrada no mês seguinte, a chegada e a confirmação de uma parcela e um possível pagamento. As referências são fictícias. Os dois registros com referência `parcela-2` representam recebimentos sucessivos do mesmo movimento.
+
+```json
+[
+  {
+    "sourceRef": "banco-exemplo",
+    "externalAccountRef": "conta-corrente-exemplo",
+    "externalMovementRef": "debito-1",
+    "movementDate": "2026-10-05",
+    "description": "Mercado fictício",
+    "direction": "Debit",
+    "amount": "83.42",
+    "currency": "BRL",
+    "suggestedCategory": "Alimentação"
+  },
+  {
+    "sourceRef": "lote-planilha-exemplo",
+    "externalAccountRef": "conta-mapeada-exemplo",
+    "externalMovementRef": "linha-7",
+    "movementDate": "2026-10-06",
+    "description": "Recebimento fictício",
+    "direction": "Credit",
+    "amount": "1800.00",
+    "currency": "BRL"
+  },
+  {
+    "sourceRef": "banco-exemplo",
+    "externalAccountRef": "cartao-exemplo",
+    "externalMovementRef": "compra-a-vista",
+    "movementDate": "2026-10-29",
+    "description": "Compra à vista fictícia",
+    "direction": "Debit",
+    "amount": "50.25",
+    "currency": "BRL",
+    "operationHint": "CardCharge",
+    "card": {
+      "purchaseDate": "2026-10-29",
+      "billingStatus": "Confirmed",
+      "billingDueDate": "2026-11-10"
+    }
+  },
+  {
+    "sourceRef": "banco-exemplo",
+    "externalAccountRef": "cartao-exemplo",
+    "externalMovementRef": "parcela-2",
+    "movementDate": "2026-10-29",
+    "description": "Compra parcelada fictícia",
+    "direction": "Debit",
+    "amount": "300.00",
+    "currency": "BRL",
+    "settlementStatus": "Pending",
+    "operationHint": "CardCharge",
+    "card": {
+      "purchaseDate": "2026-10-29",
+      "installmentNumber": 2,
+      "totalInstallments": 3,
+      "billingStatus": "Forecast",
+      "forecastBillingMonth": "2026-12"
+    }
+  },
+  {
+    "sourceRef": "banco-exemplo",
+    "externalAccountRef": "cartao-exemplo",
+    "externalMovementRef": "parcela-2",
+    "movementDate": "2026-10-29",
+    "description": "Compra parcelada fictícia",
+    "direction": "Debit",
+    "amount": "300.00",
+    "currency": "BRL",
+    "settlementStatus": "Settled",
+    "operationHint": "CardCharge",
+    "card": {
+      "purchaseDate": "2026-10-29",
+      "installmentNumber": 2,
+      "totalInstallments": 3,
+      "billingStatus": "Confirmed",
+      "billingDueDate": "2026-12-10"
+    }
+  },
+  {
+    "sourceRef": "banco-exemplo",
+    "externalAccountRef": "cartao-exemplo",
+    "externalMovementRef": "pagamento-fatura",
+    "movementDate": "2026-11-10",
+    "description": "Pagamento de fatura fictício",
+    "direction": "Credit",
+    "amount": "50.25",
+    "currency": "BRL",
+    "operationHint": "CardBillPayment"
+  }
+]
+```
+
+## Resultados esperados
+
+- Em **outubro**, o débito bancário soma R$ 83,42 em despesas e a linha da planilha soma R$ 1.800,00 em receitas.
+- Em **novembro**, a compra à vista soma R$ 50,25 em despesas e, quando categorizada, consome o limite. O crédito do pagamento segue para a reconciliação como possível transferência própria.
+- Em **dezembro**, a parcela prevista fica fora do consolidado. A confirmação da mesma referência acrescenta R$ 300,00 uma vez. Sem previsão e sem vencimento, o estado seria `Unknown` e a parcela continuaria fora do total.
+- Na **troca de provedor**, um segundo adaptador fictício envia o débito de outubro com outra referência externa vinculada à mesma conta interna. A HEM-12 normaliza os dois registros pelo mesmo contrato. A HEM-14 verifica a correspondência e mantém o lançamento interno quando ela for confirmada.

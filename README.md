@@ -70,6 +70,7 @@ Consulte os guias específicos:
 
 - [Decisões técnicas](./docs/technical-decisions.md)
 - [Escopo do MVP](./docs/project-scope.md)
+- [Contrato interno de ingestão](./docs/ingestion-contract.md)
 - [Instruções de desenvolvimento](./AGENTS.md)
 
 ## Integração contínua

@@ -13,7 +13,7 @@ O Household Expense Manager é um gerenciador privado de finanças pessoais para
 
 - O painel usa BRL e mês-calendário no fuso `America/Fortaleza`. Fora do cartão, vale a data da movimentação. Despesas sem categoria entram no total e passam a consumir o limite da categoria quando classificadas.
 - Cada compra à vista ou parcela no cartão entra como despesa no mês de vencimento da fatura que a contém. Esse mês também determina o consumo do limite da categoria. A data original da compra aparece no histórico quando disponível.
-- Parcelas futuras já identificadas aparecem nos meses correspondentes. Uma cobrança cujo mês de referência é incerto fica marcada como provisória até confirmação.
+- Parcelas futuras com mês previsto podem aparecer como provisórias. Compras à vista e parcelas entram no consolidado e no consumo do limite somente quando o vencimento da própria fatura estiver confirmado. Cobranças sem mês conhecido seguem para revisão.
 - Transferências entre contas próprias ficam fora dos totais de receitas e despesas. O pagamento da fatura é tratado como transferência quando identificado e com cobertura dos lançamentos do cartão. Se chegar só o pagamento, a cobertura fica sinalizada como incompleta e o movimento segue para revisão.
 
 ## Limites, metas e navegação

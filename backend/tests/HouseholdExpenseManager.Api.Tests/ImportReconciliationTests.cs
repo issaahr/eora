@@ -744,6 +744,41 @@ public sealed class ImportReconciliationTests
         using var forbidden = await secondClient.GetAsync($"/api/imports/{initial.Batch.Id}");
         Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
         Assert.NotEqual(initial.Batch.Id, (await RunAsync(secondClient, 1)).Batch.Id);
+
+        var period = initial.Items[0].Date;
+        var (accountId, categoryId) = await InWorkspaceAsync(factory, first.Workspace.Id, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>()
+                .CreateAsync(new("Carteira de teste"), default);
+            var category = await services.GetRequiredService<ICategoryService>().CreateAsync(new("Mercado"), default);
+            await services.GetRequiredService<ICategoryLimitService>().CreateAsync(new(category.Id, 100m), default);
+            return (account.Id, category.Id);
+        });
+        using var manual = await PostAsync(firstClient, "/api/transaction/manual-expense",
+            new ManualTransactionRequest(accountId, "Despesa manual fictícia", 20m, period));
+        manual.EnsureSuccessStatusCode();
+
+        string mapping = JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId, kind = "BankAccount" } }
+        });
+        string csvDate = period.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        byte[] csv = Encoding.UTF8.GetBytes($"data;valor;descricao;tipo\n{csvDate};12,00;Despesa CSV fictícia;debito");
+        string csrf = await TestSession.GetCsrfAsync(firstClient);
+        using var previewResponse = await SendSpreadsheetAsync(firstClient, "preview", "demo.csv", csv, csrf, mapping);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        using var confirmed = await SendSpreadsheetAsync(firstClient, "confirm", "demo.csv", csv, csrf, mapping, preview.PreviewToken);
+        confirmed.EnsureSuccessStatusCode();
+        var month = period.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var history = (await firstClient.GetFromJsonAsync<MonthlyHistoryResponse>($"/api/transaction/history/paged?month={month}"))!;
+        Assert.Equal("160.67", history.ExpenseDecimal);
+        var demoExpense = Assert.Single(history.Items, item => item.Description == "Mercado fictício");
+        await ReviewCategoryAsync(firstClient, demoExpense, categoryId);
+        var insights = (await firstClient.GetFromJsonAsync<MonthlyInsightsResponse>($"/api/transaction/history/insights?month={month}"))!;
+        var limits = (await firstClient.GetFromJsonAsync<CategoryLimitUsageResponse>($"/api/category-limits/usage?month={month}"))!;
+        Assert.Equal(history.ExpenseDecimal, insights.ExpenseDecimal);
+        Assert.Equal("83.42", Assert.Single(limits.Items).SpentDecimal);
     }
 
     [PostgresFact]
@@ -926,6 +961,38 @@ public sealed class ImportReconciliationTests
         Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports?page=2"))!.Items);
         using var invalid = await client.GetAsync("/api/imports?page=0");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task ManualCardExpenseMovesToTheConfirmedMonthAndKeepsItsVersionedIdentity()
+    {
+        using var factory = CreateFactory();
+        var (owner, _) = await CreateUsersAsync(factory);
+        var account = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
+            services.GetRequiredService<IAccountService>().CreateAsync(new("Cartão fictício", IngestionAccountKind.CreditCard), default));
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: owner.Username);
+        using var created = await PostAsync(client, "/api/transaction/manual-expense",
+            new ManualTransactionRequest(account.Id, "Compra fictícia", 54.31m, October.AddDays(19)));
+        created.EnsureSuccessStatusCode();
+        var pending = (await created.Content.ReadFromJsonAsync<AccountTransactionResponse>())!;
+        Assert.True(pending.IsBillingPending);
+        using var update = new HttpRequestMessage(HttpMethod.Put, $"/api/transaction/manual-expense/{pending.Id}")
+        {
+            Content = JsonContent.Create(new ManualTransactionRequest(account.Id, pending.Description, pending.Amount,
+                pending.TransactionDate, November.AddDays(9)))
+        };
+        update.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        update.Headers.Add("X-Transaction-Version", pending.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var applied = await client.SendAsync(update);
+        applied.EnsureSuccessStatusCode();
+
+        var october = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        var november = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Empty(october.Items);
+        Assert.Equal("54.31", november.ExpenseDecimal);
+        Assert.Equal(pending.Id, Assert.Single(november.Items).Id);
+        Assert.False(Assert.Single(november.Items).IsBillingPending);
     }
 
     [PostgresFact]

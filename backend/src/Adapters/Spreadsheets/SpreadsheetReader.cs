@@ -2,13 +2,16 @@ using System.Globalization;
 using System.Text;
 using CsvHelper;
 using CsvHelper.Configuration;
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Rules;
 
 namespace HouseholdExpenseManager.Api.Adapters.Spreadsheets;
 
 public sealed record SpreadsheetRow(int Number, IReadOnlyDictionary<string, string> Cells,
-    IReadOnlyDictionary<string, string> Errors);
+    IReadOnlyDictionary<string, string> Errors, DateOnly? MovementDate, decimal? Amount, string Description,
+    IngestionDirection? Direction, string AccountLabel, DateOnly? BillingDueDate, IngestionOperationHint? OperationHint);
 
 public sealed record SpreadsheetTable(IReadOnlyList<string> Sheets, string? Sheet,
     bool HasAccountColumn, IReadOnlyList<SpreadsheetRow> Rows, bool Incomplete = false);
@@ -17,7 +20,7 @@ public sealed record SpreadsheetTable(IReadOnlyList<string> Sheets, string? Shee
 public sealed class SpreadsheetReader
 {
     public const int MaxFileBytes = 60 * 1024;
-    internal const int MaxCellCharacters = Entities.Transaction.DescriptionMaxLength;
+    private const int MaxCellCharacters = Transaction.DescriptionMaxLength;
     private const int DisplaySampleCharacters = 80;
     private const int MaxPreviewCellCharacters = 24 * 1024;
     public const string Date = "data";
@@ -27,7 +30,7 @@ public sealed class SpreadsheetReader
     public const string Account = "conta";
     public const string DueDate = "vencimento_fatura";
     public const string Operation = "operacao";
-    internal const string Line = "linha";
+    public const string Line = "linha";
     internal const string DateFormat = "dd/MM/yyyy";
     internal const string Debit = "debito";
     internal const string Credit = "credito";
@@ -107,24 +110,12 @@ public sealed class SpreadsheetReader
                     continue;
                 }
 
-                if (cell.Text.Length > MaxCellCharacters)
-                {
-                    int end = DisplaySampleCharacters;
-                    if (char.IsHighSurrogate(cell.Text[end - 1])) end--;
-                    cells[name] = cell.Text[..end] + "…";
-                    errors[name] = $"Limite o conteúdo da célula a {MaxCellCharacters} caracteres.";
-                }
-                else
-                {
-                    cells[name] = cell.Text.Trim();
-                }
+                cells[name] = cell.Text.Trim();
                 previewCharacters += cells[name].Length;
                 if (previewCharacters > MaxPreviewCellCharacters)
                 {
                     throw new BusinessException("A prévia excede o limite de conteúdo. Divida os movimentos em arquivos menores.");
                 }
-                if (errors.ContainsKey(name)) continue;
-
                 if (cell.Error is { } error)
                 {
                     errors[name] = error;
@@ -152,7 +143,7 @@ public sealed class SpreadsheetReader
                     }
                 }
             }
-            result.Add(new(row.Number, cells, errors));
+            result.Add(Translate(row.Number, cells, errors));
         }
 
         return new(sheets, sheet, columns.Values.Contains(Account), result, incomplete);
@@ -195,7 +186,7 @@ public sealed class SpreadsheetReader
             else if (fields.Any(field => !string.IsNullOrWhiteSpace(field)))
             {
                 yield return new(number, fields.Select((text, index) => (text, index))
-                    .ToDictionary(field => field.index, field => new RawCell(field.text)));
+                    .ToDictionary(field => field.index, field => LimitCell(new RawCell(field.text))));
             }
             malformed = false;
             number = parser.RawRow + 1;
@@ -224,6 +215,45 @@ public sealed class SpreadsheetReader
     }
 
     private static string NormalizeHeader(string header) => header.Trim().ToLowerInvariant();
+
+    internal static RawCell LimitCell(RawCell cell)
+    {
+        if (cell.Text.Length <= MaxCellCharacters) return cell;
+        int end = DisplaySampleCharacters;
+        if (char.IsHighSurrogate(cell.Text[end - 1])) end--;
+        return new(cell.Text[..end] + "…", Error: $"Limite o conteúdo da célula a {MaxCellCharacters} caracteres.");
+    }
+
+    private static SpreadsheetRow Translate(int number, Dictionary<string, string> cells, Dictionary<string, string> errors)
+    {
+        string Value(string field) => cells.GetValueOrDefault(field) ?? "";
+        DateOnly? movementDate = ParseDate(Date, required: true);
+        DateOnly? due = ParseDate(DueDate, required: false);
+        decimal? amount = null;
+        if (!errors.ContainsKey(Amount))
+        {
+            if (SpreadsheetValues.TryAmount(Value(Amount), out decimal value)) amount = value;
+            else errors[Amount] = $"Informe um valor em reais com até {Transaction.AmountScale} casas decimais significativas.";
+        }
+        IngestionDirection? direction = SpreadsheetValues.Direction(Value(Type));
+        if (direction is null) errors.TryAdd(Type, "Use debito ou credito.");
+
+        string operation = Value(Operation);
+        IngestionOperationHint? hint = null;
+        if (string.Equals(operation, BillPayment, StringComparison.OrdinalIgnoreCase)) hint = IngestionOperationHint.CardBillPayment;
+        else if (operation.Length > 0) errors.TryAdd(Operation, "Use pagamento_fatura ou deixe o campo vazio.");
+
+        return new(number, cells, errors, movementDate, amount, Value(Description), direction, Value(Account), due, hint);
+
+        DateOnly? ParseDate(string field, bool required)
+        {
+            string value = Value(field);
+            if (errors.ContainsKey(field) || (!required && value.Length == 0)) return null;
+            if (SpreadsheetValues.TryDate(value, out DateOnly date)) return date;
+            errors[field] = "Informe uma data válida em DD/MM/AAAA.";
+            return null;
+        }
+    }
 
     internal sealed record RawRow(int Number, IReadOnlyDictionary<int, RawCell> Cells,
         bool Date1904 = false, bool Malformed = false, bool Incomplete = false);

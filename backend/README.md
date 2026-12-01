@@ -365,10 +365,12 @@ Consulte os [cabeçalhos e modelos fictícios](../docs/spreadsheet-import.md). C
 | Operação | Rota `POST` | Campos do formulário | Resposta `200` |
 | --- | --- | --- | --- |
 | Inspecionar | `/api/imports/spreadsheet/inspect` | `file`, `sheet` opcional | Abas visíveis, aba selecionada, valores da coluna `conta` e contagem de linhas. |
-| Gerar prévia | `/api/imports/spreadsheet/preview` | `file`, `sheet` quando aplicável, `mapping` | Linhas com número original, erros por campo, avisos, `amountDecimal`, total aceito e `previewToken` se houver linhas aceitas. |
+| Gerar prévia | `/api/imports/spreadsheet/preview` | `file`, `sheet` quando aplicável, `mapping` | Linhas com número original, erros por campo, avisos, `amountDecimal`, total aceito, indicador `incomplete` e `previewToken` se houver linhas aceitas em uma prévia completa. |
 | Confirmar | `/api/imports/spreadsheet/confirm` | Mesmos campos da prévia e `previewToken` | Resultado do lote no contrato de `/api/imports/{batchId}`. |
 
 Em `mapping`, envie texto JSON. Para uma conta única use `{"mode":"SingleAccount","accounts":[{"accountId":1,"kind":"BankAccount"}]}`. Para mapear a coluna, use `AccountColumn` com o `label` de cada valor vinculado. Linhas sem vínculo entram na prévia com erro. O tipo de vínculo é `BankAccount` ou `CreditCard`. A prévia expira em 30 minutos. Um token expirado ou incompatível com o arquivo, aba, mapeamento ou espaço retorna `409`. Arquivos ilegíveis ou mapeamentos inválidos retornam `400`. O limite padrão do corpo multipart inteiro é de 64 KiB.
+
+Um tipo incompatível com os vínculos já confirmados retorna `409`. A chave do lote considera o arquivo, a aba e os destinos das linhas aceitas. Cada confirmação usa o token da prévia do próprio mapeamento. Informe `operacao` com `pagamento_fatura` para encaminhar um pagamento à revisão sem incluí-lo nas despesas.
 
 Exemplo no PowerShell, a partir da raiz, após o login e com `$csrfToken` e `$cookieJar` obtidos na sessão autenticada. Substitua os IDs das contas pelos retornados no seu ambiente fictício.
 

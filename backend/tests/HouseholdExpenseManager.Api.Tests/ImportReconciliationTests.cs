@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
@@ -15,6 +16,7 @@ using HouseholdExpenseManager.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -270,6 +272,16 @@ public sealed class ImportReconciliationTests
 
         Guid[] ids = await Task.WhenAll(ConfirmAsync(Single(account.Id)), ConfirmAsync(column));
         Assert.Equal(ids[0], ids[1]);
+        byte[] legacyKey = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Hash = SHA256.HashData(file), Extension = ".csv", Sheet = (string?)null,
+            Mode = SpreadsheetMappingMode.SingleAccount,
+            Accounts = new[] { new { Label = (string?)null, AccountId = account.Id, Kind = IngestionAccountKind.BankAccount } }
+        }));
+        await InWorkspaceAsync(factory, user.Workspace.Id, services => services.GetRequiredService<AppDbContext>().Database
+            .ExecuteSqlInterpolatedAsync($"""UPDATE "ImportBatches" SET "SpreadsheetKey" = {legacyKey} WHERE "WorkspaceId" = {user.Workspace.Id} AND "Id" = {ids[0]}"""));
+        Assert.Equal(ids[0], await ConfirmAsync(Single(account.Id)));
+        Assert.Equal(ids[0], await ConfirmAsync(column));
         Assert.NotEqual(ids[0], await ConfirmAsync(Single(alternative.Id)));
         var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
         Assert.Equal(2, history.TotalCount);

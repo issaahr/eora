@@ -145,7 +145,7 @@ internal static class ExcelSpreadsheetReader
                 column = next;
                 if (cell.CellValue is not null || cell.InlineString is not null || cell.CellFormula is not null)
                 {
-                    cells.Add(column - 1, ReadCell(cell, sharedStrings, dateStyles));
+                    cells.Add(column - 1, LimitCell(ReadCell(cell, sharedStrings, dateStyles)));
                 }
             }
             if (cells.Count > 0)

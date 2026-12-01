@@ -36,7 +36,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
     {
         var prepared = await PrepareAsync(file, extension, sheet, mapping, cancellationToken);
         string? token = prepared.Incomplete || prepared.Movements.Count == 0 ? null :
-            previewProtector.Protect(PreviewIdentity(prepared.Key), PreviewLifetime);
+            previewProtector.Protect(PreviewIdentity(prepared), PreviewLifetime);
         return new(prepared.Rows, prepared.Movements.Count, token, prepared.Incomplete);
     }
 
@@ -45,7 +45,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         SpreadsheetMapping mapping, string token, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(file, extension, sheet, mapping, cancellationToken);
-        if (prepared.Incomplete || prepared.Movements.Count == 0 || !MatchesPreview(token, prepared.Key))
+        if (prepared.Incomplete || prepared.Movements.Count == 0 || !MatchesPreview(token, prepared))
         {
             throw new ConflictException("A prévia mudou ou expirou. Gere uma nova prévia antes de confirmar.");
         }
@@ -115,16 +115,14 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
 
         foreach (var row in table.Rows)
         {
-            var binding = bindings.GetValueOrDefault(single ? "" : ReadCell(row, SpreadsheetReader.Account));
+            var binding = bindings.GetValueOrDefault(single ? "" : row.AccountLabel);
             var errors = new Dictionary<string, string>(row.Errors);
-            var movement = Translate(row, binding, prospectiveSource, errors);
+            var movement = PrepareMovement(row, binding, prospectiveSource, errors);
             var validation = await movementValidator.ValidateAsync(movement, cancellationToken);
             foreach (var failure in validation.Errors)
             {
-                if (FieldError(failure.PropertyName) is { } field)
-                {
-                    errors.TryAdd(field.Name, field.Message);
-                }
+                var field = FieldError(failure.PropertyName);
+                errors.TryAdd(field.Name, field.Message);
             }
             if (errors.Count == 0 && binding is not null)
             {
@@ -164,76 +162,51 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         return new(rows, movements, usedBindings.Values.ToArray(), key, legacyKey, table.Incomplete);
     }
 
-    private static IngestionMovementInput Translate(SpreadsheetRow row, SpreadsheetAccountMapping? binding,
+    private static IngestionMovementInput PrepareMovement(SpreadsheetRow row, SpreadsheetAccountMapping? binding,
         Guid source, Dictionary<string, string> errors)
     {
         if (binding is null)
         {
             errors.TryAdd(SpreadsheetReader.Account, "Associe a linha a uma conta do Eora.");
         }
-        if (!SpreadsheetValues.TryDate(ReadCell(row, SpreadsheetReader.Date), out DateOnly date))
-        {
-            errors.TryAdd(SpreadsheetReader.Date, "Informe uma data válida em DD/MM/AAAA.");
-        }
-        if (!SpreadsheetValues.TryAmount(ReadCell(row, SpreadsheetReader.Amount), out decimal amount))
-        {
-            errors.TryAdd(SpreadsheetReader.Amount, $"Informe um valor em reais com até {Transaction.AmountScale} casas decimais significativas.");
-        }
-        IngestionDirection? direction = SpreadsheetValues.Direction(ReadCell(row, SpreadsheetReader.Type));
-        if (direction is null)
-        {
-            errors.TryAdd(SpreadsheetReader.Type, "Use debito ou credito.");
-        }
-
-        string operation = ReadCell(row, SpreadsheetReader.Operation);
-        bool isPayment = string.Equals(operation, SpreadsheetReader.BillPayment, StringComparison.OrdinalIgnoreCase);
-        if (operation.Length > 0 && !isPayment)
-        {
-            errors.TryAdd(SpreadsheetReader.Operation, "Use pagamento_fatura ou deixe o campo vazio.");
-        }
-        else if (isPayment && binding is not null && direction.HasValue &&
-            (direction == IngestionDirection.Credit) != (binding.Kind == IngestionAccountKind.CreditCard))
+        bool isPayment = row.OperationHint == IngestionOperationHint.CardBillPayment;
+        if (isPayment && binding is not null && row.Direction.HasValue &&
+            (row.Direction == IngestionDirection.Credit) != (binding.Kind == IngestionAccountKind.CreditCard))
         {
             errors.TryAdd(SpreadsheetReader.Operation, "Use débito na conta pagadora ou crédito no cartão para pagamento de fatura.");
         }
 
-        DateOnly? due = null;
-        string dueCell = ReadCell(row, SpreadsheetReader.DueDate);
-        bool isCharge = !isPayment && binding?.Kind == IngestionAccountKind.CreditCard && direction == IngestionDirection.Debit;
-        if (dueCell.Length > 0)
+        DateOnly? due = row.BillingDueDate;
+        bool isCharge = !isPayment && binding?.Kind == IngestionAccountKind.CreditCard && row.Direction == IngestionDirection.Debit;
+        if (due.HasValue && (!isCharge || due < row.MovementDate))
         {
-            if (!isCharge || !SpreadsheetValues.TryDate(dueCell, out DateOnly parsedDue) || parsedDue < date)
-            {
-                errors.TryAdd(SpreadsheetReader.DueDate, "Use uma data válida a partir da compra, somente em débitos de cartão.");
-            }
-            else
-            {
-                due = parsedDue;
-            }
+            errors.TryAdd(SpreadsheetReader.DueDate, "Use uma data válida a partir da compra, somente em débitos de cartão.");
         }
 
         return new(source, binding is null ? SpreadsheetReader.Account : AccountReference(binding.AccountId),
-            $"linha-{row.Number.ToString(CultureInfo.InvariantCulture)}", date, ReadCell(row, SpreadsheetReader.Description),
-            direction ?? default, amount, IngestionMovementRules.LedgerCurrency,
-            OperationHint: isPayment ? IngestionOperationHint.CardBillPayment : isCharge ? IngestionOperationHint.CardCharge : null,
+            $"linha-{row.Number.ToString(CultureInfo.InvariantCulture)}", row.MovementDate ?? default, row.Description,
+            row.Direction ?? default, row.Amount ?? default, IngestionMovementRules.LedgerCurrency,
+            OperationHint: isCharge ? IngestionOperationHint.CardCharge : row.OperationHint,
             Card: isCharge ? new(due.HasValue ? IngestionBillingStatus.Confirmed : IngestionBillingStatus.Unknown,
-                date, BillingDueDate: due) : null);
+                row.MovementDate, BillingDueDate: due) : null);
     }
 
-    private static (string Name, string Message)? FieldError(string property) => property switch
+    private static (string Name, string Message) FieldError(string property) => property switch
     {
         nameof(IngestionMovementInput.Description) => (SpreadsheetReader.Description,
             $"Preencha a descrição com até {Transaction.DescriptionMaxLength} caracteres válidos."),
         nameof(IngestionMovementInput.Amount) => (SpreadsheetReader.Amount, "Informe um valor positivo dentro do limite do Livro-caixa."),
-        _ => null
+        nameof(IngestionMovementInput.MovementDate) => (SpreadsheetReader.Date, "Informe uma data de movimentação válida."),
+        nameof(IngestionMovementInput.Direction) => (SpreadsheetReader.Type, "Informe um tipo de movimento válido."),
+        nameof(IngestionMovementInput.Card) => (SpreadsheetReader.DueDate, "Confira os dados de vencimento da fatura."),
+        nameof(IngestionMovementInput.OperationHint) => (SpreadsheetReader.Operation, "Confira a operação informada."),
+        _ => (SpreadsheetReader.Line, "A linha não atende ao contrato de ingestão. Confira os dados do movimento.")
     };
 
     private static string[] GetLabels(SpreadsheetTable table) => table.Rows
         .Where(row => !row.Errors.ContainsKey(SpreadsheetReader.Account))
-        .Select(row => ReadCell(row, SpreadsheetReader.Account)).Where(label => label.Length > 0)
+        .Select(row => row.AccountLabel).Where(label => label.Length > 0)
         .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-
-    private static string ReadCell(SpreadsheetRow row, string field) => row.Cells.GetValueOrDefault(field) ?? "";
 
     private async Task EnsureAccountKindsAsync(IReadOnlyList<SpreadsheetAccountMapping> bindings, CancellationToken cancellationToken)
     {
@@ -245,13 +218,14 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         }
     }
     private static string AccountReference(int id) => $"conta-{id.ToString(CultureInfo.InvariantCulture)}";
-    private string PreviewIdentity(byte[] key) => $"{store.WorkspaceId:D}:{Convert.ToBase64String(key)}";
+    private string PreviewIdentity(PreparedSpreadsheet prepared) =>
+        $"{store.WorkspaceId:D}:{Convert.ToBase64String(prepared.Key)}:{Convert.ToBase64String(prepared.LegacyKey)}";
 
-    private bool MatchesPreview(string token, byte[] key)
+    private bool MatchesPreview(string token, PreparedSpreadsheet prepared)
     {
         try
         {
-            return previewProtector.Unprotect(token) == PreviewIdentity(key);
+            return previewProtector.Unprotect(token) == PreviewIdentity(prepared);
         }
         catch (CryptographicException)
         {

@@ -14,11 +14,11 @@ Prepare um arquivo `.xlsx` ou `.csv` com os cabeçalhos abaixo na primeira linha
 
 Exclua transferências entre contas próprias do arquivo de importação. Para pagamentos de fatura, preencha `operacao` antes de importar o extrato. Por exemplo, `10/11/2026;50,25;Pagamento fictício;debito;Conta corrente;;pagamento_fatura` indica a saída na conta pagadora.
 
-O limite é de 100 linhas de movimentação e 60 KiB por arquivo. Linhas vazias são ignoradas. Se um campo importado no Excel contém fórmula, cole o resultado como valor antes de enviar. Uma data inválida ou um valor fora da precisão do Livro-caixa aparece na prévia com o motivo. A confirmação informa quantas linhas válidas serão enviadas.
+O limite é de 100 linhas de movimentação, 60 KiB por arquivo e 250 caracteres por célula. A prévia pede que o arquivo seja dividido quando o conjunto de células excede o limite de conteúdo. Linhas vazias são ignoradas. Se um campo importado no Excel contém fórmula, cole o resultado como valor antes de enviar. Use o formato de data nas células de data e vencimento do Excel ou insira o texto `DD/MM/AAAA`. Valores com casas decimais significativas além da escala do Livro-caixa recebem erro. A confirmação informa quantas linhas válidas serão enviadas. Um CSV com aspas abertas que impeçam identificar o restante dos registros exige correção do arquivo antes de confirmar.
 
 As amostras fictícias incluem uma receita, uma despesa com centavos e duas compras no cartão. A compra com vencimento em 10/11/2026 entra em novembro. A outra fica em revisão. [Modelo CSV](../frontend/public/modelo-importacao.csv) · [Modelo Excel](../frontend/public/modelo-importacao.xlsx)
 
-Reenviar o mesmo arquivo com a mesma aba e o mesmo mapeamento no mesmo espaço reutiliza o lote. Possíveis correspondências com outra origem aparecem no resultado para revisão. Consulte o [contrato de ingestão](ingestion-contract.md) para as regras de conciliação.
+Reenviar o mesmo arquivo com a mesma aba e os mesmos destinos efetivos no mesmo espaço reutiliza o lote. Ao encontrar a chave de um lote criado no formato anterior, o servidor passa a reconhecer os destinos efetivos desse lote. A conta de destino deve manter a classificação que já foi confirmada pelos vínculos de ingestão. Possíveis correspondências com outra origem aparecem no resultado para revisão. Para uma compra que ficou pendente, use **Confirmar vencimento** no próprio lote quando a data estiver confirmada. Consulte o [contrato de ingestão](ingestion-contract.md) para as regras de conciliação.
 
 ## Conferir o fluxo com dados fictícios
 

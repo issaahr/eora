@@ -27,6 +27,9 @@ public sealed class SpreadsheetReaderTests
         Assert.Equal("05/10/2026", table.Rows[0].Cells[SpreadsheetReader.Date]);
         Assert.Equal("Cartão", table.Rows[2].Cells[SpreadsheetReader.Account]);
         Assert.Equal("10/11/2026", table.Rows[2].Cells[SpreadsheetReader.DueDate]);
+        Assert.Equal(new DateOnly(2026, 10, 5), table.Rows[0].MovementDate);
+        Assert.Equal(83.42m, table.Rows[0].Amount);
+        Assert.Equal(new DateOnly(2026, 11, 10), table.Rows[2].BillingDueDate);
     }
 
     [Fact]
@@ -78,6 +81,32 @@ public sealed class SpreadsheetReaderTests
         string line = $"05/10/2026;83,42;{new string('x', 250)};debito";
         byte[] large = Encoding.UTF8.GetBytes(header + "\n" + string.Join('\n', Enumerable.Repeat(line, 100)));
         Assert.Contains("Divida", Assert.Throws<BusinessException>(() => reader.Read(large, ".csv", null)).Message);
+    }
+
+    [Fact]
+    public void ExcelBoundsSharedStringsBeforeReturningPreviewRows()
+    {
+        using var file = new MemoryStream();
+        using (var document = SpreadsheetDocument.Create(file, SpreadsheetDocumentType.Workbook))
+        {
+            var workbook = document.AddWorkbookPart();
+            var strings = workbook.AddNewPart<SharedStringTablePart>();
+            strings.SharedStringTable = new(new SharedStringItem(new Text(new string('x', 300))));
+            var sheets = new Sheets();
+            workbook.Workbook = new(sheets);
+            var header = new Row(SpreadsheetCells("data", "valor", "descricao", "tipo"));
+            Row Movement() => new(TextCell("05/10/2026"), TextCell("83,42"),
+                new Cell { DataType = CellValues.SharedString, CellValue = new("0") }, TextCell("debito"));
+            AppendSheet(workbook, sheets, "Movimentos", 1, SheetStateValues.Visible, header, Movement(), Movement());
+        }
+
+        var table = new SpreadsheetReader().Read(file.ToArray(), ".xlsx", null);
+        Assert.Equal(2, table.Rows.Count);
+        Assert.All(table.Rows, row =>
+        {
+            Assert.Contains(SpreadsheetReader.Description, row.Errors.Keys);
+            Assert.True(row.Description.Length < 100);
+        });
     }
 
     [Fact]

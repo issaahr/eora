@@ -199,6 +199,15 @@ internal sealed class ImportService(
         }
 
         var movement = candidate.Movement;
+        if (candidate.AccountId is int linkedAccount && (await store.ListAccountKindsAsync([linkedAccount], cancellationToken)).Count > 1)
+        {
+            item.Issues = JsonSerializer.Serialize(new[]
+            {
+                new IngestionIssue(nameof(movement.ExternalAccountRef), IngestionIssueCode.AccountKindMismatch)
+            });
+            item.Status = ImportItemStatus.NeedsReview;
+            return;
+        }
         var paymentReview = result.Issues.Count == 1 &&
             result.Issues[0].Code == IngestionIssueCode.BillPaymentNeedsReconciliation;
         if (candidate.AccountId is not int accountId ||

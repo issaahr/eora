@@ -26,6 +26,7 @@ public class Transaction
     public int? DestinationAccountId { get; set; }
     public Account? DestinationAccount { get; set; }
     public DateOnly? TransactionDate { get; set; }
+    public DateOnly? BillingDueDate { get; set; }
     public TransactionOrigin? Origin { get; set; }
     public int? CategoryId { get; set; }
     public Category? Category { get; set; }

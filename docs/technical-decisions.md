@@ -76,7 +76,7 @@ Contas e transações têm identidade interna. As referências externas ficam as
 
 ### Datas
 
-A data da movimentação tem significado financeiro e `CreatedAt` registra a criação do lançamento. No cartão, o histórico pode apresentar a data original da compra e os agregados mensais usam o mês de vencimento da fatura. Cada parcela segue a sua própria fatura. As regras de fechamento estão no [escopo do MVP](project-scope.md).
+A data da movimentação fica em `TransactionDate` e `CreatedAt` registra a criação do lançamento. Quando uma despesa tem vencimento confirmado em `BillingDueDate`, o histórico e os agregados mensais usam o mês desse vencimento. O histórico conserva a data original da compra. Cada parcela segue a sua própria fatura. O contrato de ingestão da HEM-12 deve preencher o vencimento a partir de dados normalizados. As regras de fechamento estão no [escopo do MVP](project-scope.md).
 
 ### Classificação
 

@@ -72,6 +72,7 @@ export interface AccountTransaction {
   type: TransactionType;
   transactionDate: string;
   isManualExpense: boolean;
+  billingDueDate?: string;
   isManualIncome: boolean;
   categoryId: number | null;
   categoryName: string | null;

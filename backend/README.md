@@ -274,3 +274,71 @@ WHERE account."Id" = 1;
 ```
 
 Consulte o mês da carga com o filtro da conta, `type=Expense` e `uncategorized=true`. A primeira página traz 20 despesas manuais e a segunda traz a despesa de ingestão fictícia. O total de despesas é `"23.02"` nas duas páginas. Atribua uma categoria à despesa da segunda página e repita a consulta. O total passa para `"20.00"` e a resposta volta à página 1. Depois de limpar a categoria, confira o total original e `categoryManuallySet: true` no registro da segunda página.
+
+### Limites recorrentes por categoria
+
+Use uma sessão autenticada e obtenha o token CSRF para cada gravação, conforme o [fluxo de acesso individual](#acesso-individual). Crie a categoria fictícia **Mercado** com `POST /api/Category` e use o ID retornado. O exemplo usa o ID `1`.
+
+| Operação | Requisição | Resultado esperado |
+| --- | --- | --- |
+| Criar | `POST /api/category-limits` com `{"categoryId":1,"amount":"500.25"}` | `201` com `Location` apontando para a consulta do limite. |
+| Listar | `GET /api/category-limits` | `200` e lista dos limites do espaço, ordenada por categoria. |
+| Consultar | `GET /api/category-limits/1` | `200` com `categoryId`, `categoryName`, `amountDecimal: "500.25"` e `version`. |
+| Editar | `PUT /api/category-limits/1` com `{"amount":"550.75"}` e o cabeçalho `X-Category-Limit-Version` | `200` com o valor atualizado e uma nova versão. |
+| Remover | `DELETE /api/category-limits/1` com o cabeçalho `X-Category-Limit-Version` | `204`. Uma nova consulta ao item retorna `404`. |
+
+Use no cabeçalho o UUID retornado em `version` na leitura do teto ou no item do consumo mensal. Por exemplo, use `X-Category-Limit-Version: a6bafb84-03ab-4bf6-9415-2adece04a091` se esse for o valor consultado. Cabeçalho ausente ou inválido retorna `400`. Se outra sessão editar ou recriar o teto após a leitura, a versão antiga retorna `409`. Consulte o teto atualizado antes de editar ou confirmar uma exclusão novamente.
+
+Cada categoria aceita um único limite por espaço pessoal. Repetir a criação retorna `409`. Acesso a um limite ou categoria de outro espaço retorna `404`, como ocorre para um registro inexistente. A API aceita um número JSON ou texto decimal com ponto, até duas casas decimais e até dezesseis dígitos antes do ponto. Um valor inválido retorna `400`. O teto vigente é recorrente e o cadastro independe do mês. A remoção do teto preserva a categoria e seus lançamentos.
+
+### Consumo mensal dos limites
+
+Com uma sessão autenticada, consulte `GET /api/category-limits/usage?month=2026-10-01`. Informe o primeiro dia do mês. A API retorna `400` se a data estiver ausente, inválida ou apontar para outro dia do mês. A resposta `200` usa o teto recorrente vigente e contém uma lista vazia quando o espaço não tem limites.
+
+Para reproduzir com dados fictícios, cadastre um teto de R$ 500 para **Mercado**. Lance uma despesa de R$ 450 em outubro e classifique-a nessa categoria usando o [fluxo acima](#classificar-um-lançamento). A consulta retorna o seguinte item, com o ID da categoria usada.
+
+```json
+{
+  "month": "2026-10-01",
+  "items": [
+    {
+      "categoryId": 1,
+      "categoryName": "Mercado",
+      "amountDecimal": "500.00",
+      "spentDecimal": "450.00",
+      "remainingDecimal": "50.00",
+      "exceededDecimal": "0.00",
+      "version": "a6bafb84-03ab-4bf6-9415-2adece04a091"
+    }
+  ]
+}
+```
+
+Acrescente uma despesa de R$ 100 à mesma categoria. Consulte de novo e confira `spentDecimal: "550.00"`, `remainingDecimal: "0.00"` e `exceededDecimal: "50.00"`. Mova essa despesa para outra categoria para conferir o recálculo na consulta seguinte. Em um mês sem despesas de Mercado, o teto continua em R$ 500 e o gasto volta a zero. A consulta usa a mesma agregação do Resumo e soma apenas despesas categorizadas do espaço, de todas as contas e origens registradas.
+
+### Verificação relacional de faturas
+
+Use um PostgreSQL descartável com as migrations aplicadas. Crie uma conta fictícia para o cartão e uma categoria com teto de R$ 500. Substitua os IDs `1` pela conta e pela categoria retornadas pela API. A carga deve gravar quatro despesas já normalizadas no mesmo espaço pessoal. A data original é 30/11/2026, e cada cobrança tem seu próprio vencimento.
+
+```sql
+WITH fixture(description, amount, due_date) AS (
+    VALUES ('Compra à vista fictícia', 50.25, DATE '2026-12-10'),
+           ('Parcela fictícia 1/3', 300.00, DATE '2026-12-10'),
+           ('Parcela fictícia 2/3', 300.00, DATE '2027-01-10'),
+           ('Parcela fictícia 3/3', 300.00, DATE '2027-02-10')
+)
+INSERT INTO "Transactions" (
+    "AccountId", "WorkspaceId", "CategoryId", "Description", "Type", "Amount",
+    "TransactionDate", "BillingDueDate", "CreatedAt"
+)
+SELECT account."Id", account."WorkspaceId", category."Id", fixture.description,
+       'Expense', fixture.amount, DATE '2026-11-30', fixture.due_date, NOW()
+FROM "Accounts" AS account
+JOIN "Categories" AS category ON category."WorkspaceId" = account."WorkspaceId"
+CROSS JOIN fixture
+WHERE account."Id" = 1 AND category."Id" = 1;
+```
+
+Confira gastos de R$ 0 em novembro, R$ 350,25 em dezembro, R$ 300 em janeiro e R$ 300 em fevereiro. Compare `/api/category-limits/usage`, `/api/transaction/history/insights` e `/api/transaction/history/paged` com o filtro do mesmo mês. O histórico retorna a data original em `transactionDate` e o vencimento em `billingDueDate`. Registre o pagamento fictício de R$ 350,25 como transferência para a conta do cartão em dezembro. Os gastos permanecem iguais.
+
+A carga simula a saída da ingestão para validar o cálculo local. O preenchimento do vencimento e a identificação do pagamento na ingestão pertencem às entregas do contrato e dos adaptadores.

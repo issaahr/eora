@@ -67,6 +67,23 @@ Use uma instância local com PostgreSQL e dados fictícios. Para incluir um regi
 3. Use a categoria exibida na linha para classificar um lançamento manual e o registro que simula a importação. Confira se cada lançamento sai de **Sem categoria**, aparece na categoria escolhida e altera os totais dos filtros correspondentes. Troque a categoria e depois salve como **Sem categoria** para limpar.
 4. Simule uma falha de rede na consulta ao histórico e use **Tentar novamente** após restaurar a conexão. Confira se o histórico mantém filtro e página. Se apenas o catálogo falhar, o histórico continua disponível. Ao repetir a consulta do catálogo por teclado, o foco segue para **Nova categoria** quando ela volta a ficar disponível.
 
+### Limites mensais por categoria
+
+Com uma sessão ativa, abra `/limits`. O seletor começa no mês atual em Fortaleza e atualiza a consulta ao trocar de período. Também é possível abrir um mês diretamente, por exemplo `/limits?month=2026-10`. A entrada pelo Resumo será integrada na HEM-06.
+
+Se o navegador apresentar um campo de texto para o mês, digite no formato `AAAA-MM`. A consulta muda quando o valor está completo e válido.
+
+Use **Novo limite** para escolher uma categoria sem teto e informar o valor em reais. O teto é recorrente. O mês selecionado determina o gasto, o restante e o excedente exibidos na tabela do desktop ou na lista do celular. Use **Editar** para mudar o valor e **Excluir** para remover o teto de todos os meses.
+
+#### Verificação dos limites
+
+Use um PostgreSQL descartável com dados fictícios e repita o fluxo em desktop e celular.
+
+1. Crie as categorias **Mercado** e **Transporte** no Livro-caixa. Em `/limits?month=2026-10`, crie tetos de R$ 500 e R$ 200. Confira os estados vazio e de carregamento e repita a consulta após uma falha de rede simulada. Tente salvar um valor com três casas decimais.
+2. Classifique R$ 450 em despesas de Mercado no mês e confira R$ 50 restantes. Acrescente R$ 100 em despesas e confira R$ 50 excedidos. Em novembro, o teto é o mesmo e o gasto começa em zero.
+3. Volte para outubro. Recategorize a despesa de R$ 100 para Transporte no Livro-caixa e confira os dois limites. Uma transferência própria fica fora do gasto. Use a [carga relacional do cartão](../backend/README.md#verificação-relacional-de-faturas) para conferir compras que caem em meses posteriores.
+4. Edite um teto e confira o novo valor em ambos os meses. Cancele uma exclusão, depois confirme e veja o teto desaparecer nos dois meses. Confira que os lançamentos continuam no Livro-caixa.
+
 ## Executando sem Docker
 
 Instale as dependências:

@@ -278,6 +278,7 @@ public sealed class TransactionController(
     /// <summary>
     /// Lista uma página do mês, com filtros opcionais de conta, tipo e categoria.
     /// </summary>
+    /// <remarks>Despesas com fatura confirmada entram no mês de billingDueDate. A data original permanece em transactionDate.</remarks>
     /// <param name="query">Primeiro dia do mês, página a partir de 1, tamanho de 1 a 100 e filtros. Use uma categoria específica ou selecione Sem categoria.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Página em ordem decrescente de data e identificador, com totais de todo o conjunto filtrado.</returns>
@@ -298,8 +299,9 @@ public sealed class TransactionController(
     }
 
     /// <summary>
-    /// Lista uma página de lançamentos por conta no mês da movimentação.
+    /// Lista uma página de lançamentos por conta no mês da movimentação ou do vencimento da fatura.
     /// </summary>
+    /// <remarks>Despesas com fatura confirmada incluem billingDueDate e preservam a data original em transactionDate.</remarks>
     /// <param name="month" example="2026-10-01">Primeiro dia do mês, no formato AAAA-MM-01.</param>
     /// <param name="query">Página a partir de 1 e tamanho de 1 a 100.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>

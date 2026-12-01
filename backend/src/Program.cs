@@ -158,6 +158,7 @@ builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<ICategoryLimitService, CategoryLimitService>();
 
 string[] allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
 foreach (string origin in allowedOrigins)
@@ -174,7 +175,8 @@ foreach (string origin in allowedOrigins)
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(allowedOrigins)
     .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version", "X-CSRF-Token")
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version",
+        HouseholdExpenseManager.Api.Controllers.CategoryLimitController.VersionHeader, "X-CSRF-Token")
     .AllowCredentials()
     .WithExposedHeaders("Retry-After")));
 

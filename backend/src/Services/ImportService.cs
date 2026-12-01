@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
@@ -8,12 +7,13 @@ using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Rules;
 using HouseholdExpenseManager.Api.Services.Interfaces;
+using static HouseholdExpenseManager.Api.Services.ImportLedgerMovement;
 
 namespace HouseholdExpenseManager.Api.Services;
 
 /// <inheritdoc />
 internal sealed class ImportService(
-    IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references) : IImportService
+    IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references, BillPaymentReconciler billPayments) : IImportService
 {
     /// <inheritdoc />
     public async Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements, CancellationToken cancellationToken)
@@ -94,7 +94,7 @@ internal sealed class ImportService(
             if (item.Status == ImportItemStatus.PossibleDuplicate)
             {
                 var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
-                if (binding is not null && await ProposeAsync(movement, binding.AccountId, cancellationToken) is { } proposed)
+                if (binding is not null && await billPayments.ProposeAsync(movement, binding.AccountId, cancellationToken) is { } proposed)
                 {
                     var candidates = await store.FindMatchesAsync(movement.SourceRef, proposed, cancellationToken);
                     matches.AddRange(candidates.Select(entry => new ImportMatch(
@@ -221,7 +221,7 @@ internal sealed class ImportService(
         if (movement.OperationHint == IngestionOperationHint.CardBillPayment && movement.Direction == IngestionDirection.Debit &&
             reference.TransactionId is int paymentId &&
             await store.FindTransactionAsync(paymentId, cancellationToken) is { Type: TransactionType.Transfer } &&
-            SetAppliedResult(item, reference, Fingerprint(CreateEntry(movement, accountId), null)))
+            SetAppliedResult(item, reference, Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null)))
         {
             return;
         }
@@ -231,7 +231,7 @@ internal sealed class ImportService(
             item.TransactionId = reference.TransactionId;
             return;
         }
-        var proposed = await ProposeAsync(movement, accountId, cancellationToken);
+        var proposed = await billPayments.ProposeAsync(movement, accountId, cancellationToken);
         if (proposed is null)
         {
             item.Status = ImportItemStatus.NeedsReview;
@@ -247,10 +247,18 @@ internal sealed class ImportService(
         }
 
         var matches = await store.FindMatchesAsync(movement.SourceRef, proposed, cancellationToken);
-        var payer = await PreparePayerReferenceAsync(movement, proposed, cancellationToken);
+        var payer = await billPayments.PreparePayerReferenceAsync(movement, proposed, cancellationToken);
         if (payer is { Reference.AppliedFingerprint: not null })
         {
-            await ReconcileAppliedDebitAsync(item, reference, proposed, fingerprint, payer, matches, cancellationToken);
+            if (await billPayments.ResolveAppliedDebitAsync(proposed, payer, matches, cancellationToken) is int reconciledId)
+            {
+                Link(item, reference, reconciledId, fingerprint, ImportItemStatus.AlreadyImported);
+            }
+            else
+            {
+                item.Status = ImportItemStatus.NeedsReview;
+                item.Reason = ImportItemReason.BillPaymentConflict;
+            }
             return;
         }
         if (decision is null && matches.Count != 0)
@@ -299,92 +307,6 @@ internal sealed class ImportService(
         return choices.Count == 1 ? choices[0] : null;
     }
 
-    private async Task<PayerReference?> PreparePayerReferenceAsync(
-        IngestionMovementInput movement, Transaction proposed, CancellationToken cancellationToken)
-    {
-        if (movement.BillPayment is not { PayerDebit: { } debit } bill)
-        {
-            return null;
-        }
-        var payerMovement = movement with
-        {
-            ExternalAccountRef = bill.PayerExternalAccountRef,
-            ExternalMovementRef = debit.ExternalMovementRef,
-            MovementDate = debit.MovementDate,
-            Direction = IngestionDirection.Debit,
-            OperationHint = null,
-            BillPayment = null
-        };
-        await references.RegisterMovementReferenceAsync(payerMovement.SourceRef, payerMovement.ExternalAccountRef,
-            payerMovement.ExternalMovementRef, cancellationToken);
-        return new(await store.GetReferenceAsync(payerMovement, cancellationToken),
-            Fingerprint(CreateEntry(payerMovement, proposed.AccountId!.Value), null));
-    }
-
-    private async Task ReconcileAppliedDebitAsync(ImportBatchItem item, IngestionMovementReference cardReference,
-        Transaction proposed, string fingerprint, PayerReference payer, IReadOnlyList<Transaction> matches,
-        CancellationToken cancellationToken)
-    {
-        var existing = payer.Reference.TransactionId is int id
-            ? await store.FindTransactionAsync(id, cancellationToken)
-            : null;
-        if (existing is not null && payer.Reference.AppliedFingerprint == payer.Fingerprint)
-        {
-            if (existing.Type == TransactionType.Transfer && existing.AccountId == proposed.AccountId &&
-                existing.DestinationAccountId == proposed.DestinationAccountId &&
-                existing.Amount == proposed.Amount && existing.TransactionDate == proposed.TransactionDate)
-            {
-                Link(item, cardReference, existing.Id, fingerprint, ImportItemStatus.AlreadyImported);
-                return;
-            }
-            if (matches.Count == 0 && Fingerprint(existing, null) == payer.Fingerprint)
-            {
-                existing.Type = TransactionType.Transfer;
-                existing.DestinationAccountId = proposed.DestinationAccountId;
-                Link(item, cardReference, existing.Id, fingerprint, ImportItemStatus.AlreadyImported);
-                return;
-            }
-        }
-        item.Status = ImportItemStatus.NeedsReview;
-        item.Reason = ImportItemReason.BillPaymentConflict;
-    }
-
-    private async Task<Transaction?> ProposeAsync(IngestionMovementInput movement, int accountId, CancellationToken cancellationToken)
-    {
-        var transaction = CreateEntry(movement, accountId);
-        if (movement.OperationHint != IngestionOperationHint.CardBillPayment)
-        {
-            return transaction;
-        }
-
-        if (movement.BillPayment is not { } bill ||
-            await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken)
-                is not { Kind: IngestionAccountKind.CreditCard } ||
-            await references.ResolveAccountAsync(movement.SourceRef, bill.PayerExternalAccountRef, cancellationToken)
-                is not { Kind: IngestionAccountKind.BankAccount } payer ||
-            payer.AccountId == accountId ||
-            !await store.HasBillCoverageAsync(movement, accountId, bill, cancellationToken))
-        {
-            return null;
-        }
-        transaction.AccountId = payer.AccountId;
-        transaction.DestinationAccountId = accountId;
-        transaction.Type = TransactionType.Transfer;
-        transaction.TransactionDate = bill.PayerDebit?.MovementDate ?? movement.MovementDate;
-        return transaction;
-    }
-
-    private Transaction CreateEntry(IngestionMovementInput movement, int accountId) => new()
-    {
-        WorkspaceId = store.WorkspaceId,
-        AccountId = accountId,
-        Description = movement.Description,
-        Amount = movement.Amount,
-        TransactionDate = movement.Card?.PurchaseDate ?? movement.MovementDate,
-        BillingDueDate = movement.Card?.BillingDueDate,
-        Type = movement.Direction == IngestionDirection.Debit ? TransactionType.Expense : TransactionType.Income
-    };
-
     private static bool SetAppliedResult(ImportBatchItem item, IngestionMovementReference reference, string fingerprint)
     {
         if (reference.AppliedFingerprint is not { } applied)
@@ -399,9 +321,7 @@ internal sealed class ImportService(
         return true;
     }
 
-    private sealed record PayerReference(IngestionMovementReference Reference, string Fingerprint);
-
-    private static void LinkPayer(PayerReference? payer, int id)
+    private static void LinkPayer(BillPaymentReconciler.PayerReference? payer, int id)
     {
         if (payer is not null)
         {
@@ -440,14 +360,4 @@ internal sealed class ImportService(
         JsonSerializer.Deserialize<IngestionMovementInput>(item.Payload)!;
 
     private static string FormatAmount(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
-
-    private static string Fingerprint(Transaction transaction, DateOnly? paymentDueDate)
-    {
-        var fields = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            transaction.AccountId, transaction.DestinationAccountId, transaction.TransactionDate,
-            transaction.BillingDueDate, paymentDueDate, transaction.Type, Amount = FormatAmount(transaction.Amount)
-        });
-        return Convert.ToHexString(SHA256.HashData(fields));
-    }
 }

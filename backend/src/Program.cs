@@ -160,6 +160,7 @@ builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<IImportStore, EfImportStore>();
 builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddScoped<BillPaymentReconciler>();
 builder.Services.AddSingleton<SpreadsheetReader>();
 builder.Services.AddScoped<ISpreadsheetImportService, SpreadsheetImportService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();

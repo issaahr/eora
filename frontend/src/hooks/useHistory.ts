@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { readApiFailure } from '../services/apiFailure';
 import { historyService } from '../services/historyService';
 import type {
   Account,
@@ -124,7 +125,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setHistoryStatus('loading');
     setQuery((current) => ({
       ...current,
-      month: entry.transactionDate.slice(0, 7),
+      month: (entry.billingDueDate ?? entry.transactionDate).slice(0, 7),
       page: 1,
       accountId:
         current.accountId === entry.accountId || current.accountId === destinationAccountId ? current.accountId : null,
@@ -176,6 +177,12 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     categoriesStatus,
     result,
     historyStatus,
+    getConflict(error: unknown) {
+      const failure = readApiFailure(error);
+      if (failure.status !== 409) return undefined;
+      refreshHistory();
+      return failure;
+    },
     createAccount,
     createCategory,
     setTransactionCategory,

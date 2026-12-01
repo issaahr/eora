@@ -1,11 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
-import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { manualTransactionSchema } from '../../schemas/manualEntrySchema';
+import { readApiFailure } from '../../services/apiFailure';
 import type {
   Account,
   AccountTransaction,
@@ -21,6 +21,7 @@ interface ManualTransactionDialogProps {
   defaultAccountId: number | null;
   defaultDate: string;
   transaction: AccountTransaction | null;
+  conflict?: string;
   onSave(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest): Promise<void>;
   onClose(): void;
 }
@@ -30,6 +31,7 @@ export function ManualTransactionDialog({
   defaultAccountId,
   defaultDate,
   transaction,
+  conflict,
   onSave,
   onClose,
 }: ManualTransactionDialogProps) {
@@ -92,7 +94,7 @@ export function ManualTransactionDialog({
       );
     } catch (error) {
       setSubmitError(
-        !transaction && isAxiosError(error) && error.response?.status === 409
+        !transaction && readApiFailure(error).status === 409
           ? 'Confira o histórico antes de tentar criar este lançamento novamente.'
           : 'Não foi possível salvar o lançamento. Tente novamente.',
       );
@@ -104,7 +106,7 @@ export function ManualTransactionDialog({
       title={transaction ? 'Editar ' + label : 'Novo lançamento'}
       submitLabel={transaction ? 'Salvar alterações' : 'Lançar ' + label}
       busy={isSubmitting}
-      submitDisabled={needsAccounts}
+      submitDisabled={needsAccounts || Boolean(conflict)}
       onSubmit={submit}
       onClose={onClose}
     >
@@ -137,6 +139,9 @@ export function ManualTransactionDialog({
         </Alert>
       )}
       {submitError && <Alert severity="error">{submitError}</Alert>}
+      {conflict && (
+        <Alert severity="warning">{conflict} Feche e reabra este lançamento para editar a versão atual.</Alert>
+      )}
       <Controller
         name="accountId"
         control={control}

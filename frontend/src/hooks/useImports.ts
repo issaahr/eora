@@ -1,6 +1,6 @@
-import { isAxiosError } from 'axios';
 import { useEffect, useState } from 'react';
 
+import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
 import type { ImportBatchDetail, ImportBatchPage, ImportReviewRequest } from '../types/imports';
 
@@ -55,12 +55,12 @@ export function useImports(page: number, batchId: string | undefined) {
       refreshList();
       return true;
     } catch (error) {
-      const response = isAxiosError<{ detail?: string }>(error) ? error.response : undefined;
+      const { status, detail } = readApiFailure(error);
       setActionError({
         id: batchId,
         message:
-          response?.data?.detail ||
-          (response?.status === 409
+          detail ||
+          (status === 409
             ? 'A revisão mudou. Confira os dados atualizados do lote.'
             : 'Não foi possível concluir a ação. Tente novamente.'),
       });

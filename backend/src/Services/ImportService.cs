@@ -359,7 +359,8 @@ internal sealed class ImportService(
     }
 
     private static bool CanRetry(ImportBatchItem item) => item.Status is not
-        (ImportItemStatus.Imported or ImportItemStatus.AlreadyImported or ImportItemStatus.Invalid);
+        (ImportItemStatus.Imported or ImportItemStatus.AlreadyImported or
+         ImportItemStatus.Invalid or ImportItemStatus.PossibleDuplicate);
 
     private static IngestionMovementInput ReadMovement(ImportBatchItem item) =>
         JsonSerializer.Deserialize<IngestionMovementInput>(item.Payload)!;

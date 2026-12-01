@@ -32,10 +32,7 @@ export function ImportsPage() {
   const canProcess =
     detail &&
     (detail.batch.pendingCount > 0 ||
-      detail.items.some(
-        ({ status }) =>
-          status === 'Failed' || status === 'PossibleDuplicate' || status === 'NeedsReview' || status === 'Provisional',
-      ));
+      detail.items.some(({ status }) => status === 'Failed' || status === 'NeedsReview' || status === 'Provisional'));
 
   return (
     <FramedPanel labelledBy="imports-title">

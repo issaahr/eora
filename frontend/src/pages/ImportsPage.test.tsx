@@ -18,9 +18,9 @@ const batch = {
   id: 'lote-teste',
   createdAt: '2026-10-12T15:00:00Z',
   lastAttemptAt: '2026-10-12T15:01:00Z',
-  itemCount: 1,
+  itemCount: 2,
   pendingCount: 0,
-  failureCount: 0,
+  failureCount: 1,
   reviewCount: 1,
   appliedCount: 0,
 };
@@ -46,6 +46,18 @@ const detail: ImportBatchDetail = {
           billingDueDateToApply: null,
         },
       ],
+    },
+    {
+      number: 2,
+      description: 'Outro movimento fictício',
+      amountDecimal: '10.00',
+      currency: 'BRL',
+      date: '2026-10-12',
+      forecastBillingMonth: null,
+      status: 'Failed',
+      reason: 'ProcessingFailed',
+      issues: [],
+      matches: [],
     },
   ],
 };
@@ -73,7 +85,7 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
   vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/imports' ? [batch] : detail }));
   const resolved: ImportBatchDetail = {
     batch: { ...batch, appliedCount: 1, reviewCount: 0 },
-    items: [{ ...detail.items[0], status: 'AlreadyImported', reason: null, matches: [] }],
+    items: [{ ...detail.items[0], status: 'AlreadyImported', reason: null, matches: [] }, detail.items[1]],
   };
   vi.mocked(api.post).mockResolvedValueOnce({ data: detail }).mockResolvedValueOnce({ data: resolved });
   const user = userEvent.setup();

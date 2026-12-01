@@ -74,7 +74,11 @@ export function ImportBatchItems({
             ))}
           {item.status === 'PossibleDuplicate' && (
             <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
-              {item.matches.length === 0 && <Typography>As correspondências mudaram. Reprocesse o lote.</Typography>}
+              {item.matches.length === 0 && (
+                <Typography>
+                  As correspondências mudaram. Para registrar um novo lançamento, escolha Manter distinto.
+                </Typography>
+              )}
               {item.matches.map((match) => (
                 <Stack
                   key={match.id}
@@ -84,7 +88,8 @@ export function ImportBatchItems({
                   <Typography sx={{ overflowWrap: 'anywhere' }}>
                     {match.description} · {formatDecimalCurrency(match.amountDecimal)}
                     {match.date && ` · ${dateLabel(match.date)}`}
-                    {match.billingDueDateToApply && ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
+                    {match.billingDueDateToApply &&
+                      ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
                   </Typography>
                   <Button
                     variant="outlined"

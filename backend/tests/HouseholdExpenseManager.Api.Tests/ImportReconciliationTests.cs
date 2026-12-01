@@ -178,6 +178,68 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task RetryKeepsDuplicateInReviewWhenItsCandidateChanges()
+    {
+        await AssertReviewSurvivesCandidateChangeAsync(deleteCandidate: false);
+        await AssertReviewSurvivesCandidateChangeAsync(deleteCandidate: true);
+    }
+
+    private static async Task AssertReviewSurvivesCandidateChangeAsync(bool deleteCandidate)
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        var (accountId, entryId, movement) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var ledger = services.GetRequiredService<ITransactionService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var entry = await ledger.CreateManualExpenseAsync(new(account.Id, "Compra fictícia", 83.42m, October), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "conta", account.Id, IngestionAccountKind.BankAccount, default);
+            return (account.Id, entry.Id, new IngestionMovementInput(source, "conta", "compra", October,
+                "Compra da origem", IngestionDirection.Debit, 83.42m, "BRL"));
+        });
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        Guid batch = await RecordAsync(factory, workspace, movement);
+        var review = Assert.Single((await RetryAsync(client, batch)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Status);
+        Assert.Equal(entryId, Assert.Single(review.Matches).Id);
+
+        await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var ledger = services.GetRequiredService<ITransactionService>();
+            if (deleteCandidate)
+            {
+                await ledger.DeleteManualExpenseAsync(entryId, default);
+            }
+            else
+            {
+                await ledger.UpdateManualExpenseAsync(entryId, new(accountId, "Valor corrigido", 90m, October), default);
+            }
+            return true;
+        });
+        var retried = Assert.Single((await RetryAsync(client, batch)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, retried.Status);
+        Assert.Equal(review.Attempts, retried.Attempts);
+        Assert.Empty(retried.Matches);
+        Assert.Null(retried.TransactionId);
+        string history = "/api/transaction/history/paged?month=2026-10-01";
+        var beforeDecision = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        Assert.Equal(deleteCandidate ? "0.00" : "90.00", beforeDecision.ExpenseDecimal);
+
+        string resolve = $"/api/imports/{batch}/items/1/resolve";
+        using var outdated = await PostAsync(client, resolve, new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, entryId));
+        Assert.Equal(HttpStatusCode.Conflict, outdated.StatusCode);
+        using var separate = await PostAsync(client, resolve, new ResolveImportItemRequest(ImportReviewDecision.KeepSeparate, null));
+        separate.EnsureSuccessStatusCode();
+        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, batch)).Items).Status);
+        Assert.Equal(deleteCandidate ? "83.42" : "173.42",
+            (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!.ExpenseDecimal);
+    }
+
+    [PostgresFact]
     public async Task OnlyConfirmedChargesAndCoveredPaymentPostToLedger()
     {
         await AssertBillPaymentAsync(debitFirst: false, markedDebit: false);

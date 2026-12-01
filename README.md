@@ -1,6 +1,6 @@
-# Household Expense Manager
+# Eora
 
-Gerenciador privado de finanças pessoais, em desenvolvimento a partir da base de um desafio técnico.
+Gerenciador privado de finanças pessoais.
 
 ## Stack
 

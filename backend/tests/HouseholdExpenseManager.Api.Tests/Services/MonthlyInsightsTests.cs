@@ -74,9 +74,10 @@ public sealed class MonthlyInsightsTests
         Category market = CreateCategory("Mercado");
         Category transport = CreateCategory("Transporte");
         DateOnly month = new(2027, 1, 1);
+        CategoryLimit marketLimit = new() { WorkspaceId = market.WorkspaceId, Category = market, Amount = 500m };
+        CategoryLimit transportLimit = new() { WorkspaceId = transport.WorkspaceId, Category = transport, Amount = 200m };
         context.CategoryLimits.AddRange(
-            new CategoryLimit { WorkspaceId = market.WorkspaceId, Category = market, Amount = 500m },
-            new CategoryLimit { WorkspaceId = transport.WorkspaceId, Category = transport, Amount = 200m });
+            marketLimit, transportLimit);
         context.Transactions.AddRange(
             Entry(wallet, month.AddDays(-1), 90m, market),
             Entry(wallet, month.AddDays(30), 450.01m, market),
@@ -91,17 +92,17 @@ public sealed class MonthlyInsightsTests
         Assert.Equal(month, initial.Month);
         Assert.Collection(initial.Items,
             item => Assert.Equal(new CategoryLimitUsageItemResponse(
-                market.Id, "Mercado", "500.00", "450.01", "49.99", "0.00"), item),
+                market.Id, "Mercado", "500.00", "450.01", "49.99", "0.00", marketLimit.Version), item),
             item => Assert.Equal(new CategoryLimitUsageItemResponse(
-                transport.Id, "Transporte", "200.00", "0.00", "200.00", "0.00"), item));
+                transport.Id, "Transporte", "200.00", "0.00", "200.00", "0.00", transportLimit.Version), item));
 
         Transaction imported = Entry(reserve, month, 100.02m, market);
         imported.Origin = null;
         context.Transactions.Add(imported);
         await context.SaveChangesAsync();
         CategoryLimitUsageItemResponse exceeded = (await limits.GetMonthlyUsageAsync(month, default)).Items[0];
-        Assert.Equal(new CategoryLimitUsageItemResponse(market.Id, "Mercado", "500.00", "550.03", "0.00", "50.03"),
-            exceeded);
+        Assert.Equal(new CategoryLimitUsageItemResponse(
+            market.Id, "Mercado", "500.00", "550.03", "0.00", "50.03", marketLimit.Version), exceeded);
 
         await transactions.SetCategoryAsync(imported.Id, new SetTransactionCategoryRequest(transport.Id), default);
         CategoryLimitUsageResponse moved = await limits.GetMonthlyUsageAsync(month, default);

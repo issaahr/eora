@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
-import { categoryLimitService } from '../services/categoryLimitService';
+import { categoryLimitService, isStaleCategoryLimit } from '../services/categoryLimitService';
 import { historyService } from '../services/historyService';
-import type { CreateCategoryLimitRequest, MonthlyCategoryLimitUsage } from '../types/categoryLimit';
+import type { CategoryLimitUsage, CreateCategoryLimitRequest, MonthlyCategoryLimitUsage } from '../types/categoryLimit';
 import type { Category } from '../types/history';
 
 type Result<T> = { status: 'ready'; data: T } | { status: 'error' };
@@ -42,22 +42,33 @@ export function useCategoryLimits(month: string) {
 
   const retryUsage = () => setRevision((value) => value + 1);
 
+  async function changeExistingLimit(action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (error) {
+      if (isStaleCategoryLimit(error)) retryUsage();
+      throw error;
+    }
+    retryUsage();
+  }
+
   return {
     usage: usage?.month === month && usage.revision === revision ? usage.result : loading,
     catalog: catalog?.revision === catalogRevision ? catalog.result : loading,
     retryUsage,
     retryCatalog: () => setCatalogRevision((value) => value + 1),
-    async saveLimit(request: CreateCategoryLimitRequest, editing: boolean) {
-      if (editing) {
-        await categoryLimitService.update(request.categoryId, { amount: request.amount });
-      } else {
-        await categoryLimitService.create(request);
+    async saveLimit(request: CreateCategoryLimitRequest, version?: string) {
+      if (version !== undefined) {
+        await changeExistingLimit(() =>
+          categoryLimitService.update(request.categoryId, { amount: request.amount }, version),
+        );
+        return;
       }
+      await categoryLimitService.create(request);
       retryUsage();
     },
-    async removeLimit(categoryId: number) {
-      await categoryLimitService.remove(categoryId);
-      retryUsage();
+    removeLimit(limit: CategoryLimitUsage) {
+      return changeExistingLimit(() => categoryLimitService.remove(limit.categoryId, limit.version));
     },
   };
 }

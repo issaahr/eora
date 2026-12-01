@@ -8,6 +8,7 @@ import { MonthField } from '../components/common/MonthField';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
+import { isStaleCategoryLimit } from '../services/categoryLimitService';
 import { eoraTokens } from '../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
 import { isCalendarMonth, todayInFortaleza } from '../utils/calendar';
@@ -21,7 +22,7 @@ export function CategoryLimitsPage() {
   const { usage, catalog, retryUsage, retryCatalog, saveLimit, removeLimit } = useCategoryLimits(month);
   const [dialog, setDialog] = useState<LimitDialog>();
   const [removing, setRemoving] = useState(false);
-  const [removeError, setRemoveError] = useState(false);
+  const [removeError, setRemoveError] = useState<string>();
   const title = useRef<HTMLHeadingElement>(null);
   const restoreFocus = useRef(false);
   const items = usage.status === 'ready' ? usage.data.items : [];
@@ -37,20 +38,26 @@ export function CategoryLimitsPage() {
 
   function closeDialog() {
     setDialog(undefined);
-    setRemoveError(false);
+    setRemoveError(undefined);
   }
 
   async function confirmRemoval() {
     if (dialog?.type !== 'remove' || removing) return;
 
     setRemoving(true);
-    setRemoveError(false);
+    setRemoveError(undefined);
     try {
-      await removeLimit(dialog.limit.categoryId);
+      await removeLimit(dialog.limit);
       restoreFocus.current = true;
       closeDialog();
-    } catch {
-      setRemoveError(true);
+    } catch (error) {
+      const stale = isStaleCategoryLimit(error);
+      restoreFocus.current = stale;
+      setRemoveError(
+        stale
+          ? 'O teto mudou em outra sessão. Feche a confirmação e confira a lista atualizada.'
+          : 'Não foi possível excluir o teto mensal. Tente novamente.',
+      );
     } finally {
       setRemoving(false);
     }
@@ -123,7 +130,12 @@ export function CategoryLimitsPage() {
           limit={dialog.type === 'edit' ? dialog.limit : undefined}
           onClose={closeDialog}
           onSave={async (request) => {
-            await saveLimit(request, dialog.type === 'edit');
+            try {
+              await saveLimit(request, dialog.type === 'edit' ? dialog.limit.version : undefined);
+            } catch (error) {
+              restoreFocus.current = dialog.type === 'edit' && isStaleCategoryLimit(error);
+              throw error;
+            }
             restoreFocus.current = true;
             closeDialog();
           }}
@@ -136,7 +148,7 @@ export function CategoryLimitsPage() {
           message={`Remover o teto mensal de ${dialog.limit.categoryName}? A exclusão vale para todos os meses.`}
           confirmLabel="Excluir limite"
           isConfirming={removing}
-          error={removeError ? 'Não foi possível excluir o teto mensal. Tente novamente.' : undefined}
+          error={removeError}
           onConfirm={() => void confirmRemoval()}
           onCancel={closeDialog}
         />

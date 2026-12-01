@@ -236,7 +236,9 @@ public sealed class PrivateWorkspaceAccessTests
         string firstLimit = $"{path}/{firstCategory}";
         Assert.Equal(HttpStatusCode.Created, firstCreated.StatusCode);
         Assert.Equal(firstLimit, firstCreated.Headers.Location?.AbsolutePath);
-        Assert.Equal(new CategoryLimitResponse(firstCategory, "Mercado", "9999999999999999.99"),
+        var created = Assert.IsType<CategoryLimitResponse>(await firstCreated.Content.ReadFromJsonAsync<CategoryLimitResponse>());
+        Assert.NotEqual(Guid.Empty, created.Version);
+        Assert.Equal(new CategoryLimitResponse(firstCategory, "Mercado", "9999999999999999.99", created.Version),
             await first.GetFromJsonAsync<CategoryLimitResponse>(firstLimit));
         using HttpResponseMessage secondCreated = await SendMutationAsync(second, HttpMethod.Post, path,
             new { categoryId = secondCategory, amount = 100m });
@@ -249,22 +251,36 @@ public sealed class PrivateWorkspaceAccessTests
         Assert.Equal(HttpStatusCode.BadRequest, notFirstDay.StatusCode);
         CategoryLimitUsageResponse? usage = await second.GetFromJsonAsync<CategoryLimitUsageResponse>(
             path + "/usage?month=2026-11-01");
-        Assert.Equal(new CategoryLimitUsageItemResponse(secondCategory, "Mercado", "100.00", "0.00", "100.00", "0.00"),
+        var secondLimit = Assert.IsType<CategoryLimitResponse>(await secondCreated.Content.ReadFromJsonAsync<CategoryLimitResponse>());
+        Assert.Equal(new CategoryLimitUsageItemResponse(
+            secondCategory, "Mercado", "100.00", "0.00", "100.00", "0.00", secondLimit.Version),
             Assert.Single(Assert.IsType<CategoryLimitUsageResponse>(usage).Items));
 
         using HttpResponseMessage foreignGet = await second.GetAsync(firstLimit);
         using HttpResponseMessage foreignEdit = await SendMutationAsync(second, HttpMethod.Put, firstLimit,
-            new { amount = "1.00" });
-        using HttpResponseMessage foreignDelete = await SendMutationAsync(second, HttpMethod.Delete, firstLimit);
+            new { amount = "1.00" }, categoryLimitVersion: created.Version);
+        using HttpResponseMessage foreignDelete = await SendMutationAsync(second, HttpMethod.Delete, firstLimit,
+            categoryLimitVersion: created.Version);
         Assert.Equal(HttpStatusCode.NotFound, foreignGet.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignEdit.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignDelete.StatusCode);
 
+        using HttpResponseMessage missingVersion = await SendMutationAsync(first, HttpMethod.Delete, firstLimit);
+        Assert.Equal(HttpStatusCode.BadRequest, missingVersion.StatusCode);
         using HttpResponseMessage updated = await SendMutationAsync(first, HttpMethod.Put, firstLimit,
-            new { amount = "550.75" });
+            new { amount = "550.75" }, categoryLimitVersion: created.Version);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        Assert.Equal("550.75", (await updated.Content.ReadFromJsonAsync<CategoryLimitResponse>())?.AmountDecimal);
-        using HttpResponseMessage deleted = await SendMutationAsync(first, HttpMethod.Delete, firstLimit);
+        var current = Assert.IsType<CategoryLimitResponse>(await updated.Content.ReadFromJsonAsync<CategoryLimitResponse>());
+        Assert.Equal("550.75", current.AmountDecimal);
+        Assert.NotEqual(created.Version, current.Version);
+        using HttpResponseMessage staleEdit = await SendMutationAsync(first, HttpMethod.Put, firstLimit,
+            new { amount = "450.00" }, categoryLimitVersion: created.Version);
+        using HttpResponseMessage staleDelete = await SendMutationAsync(first, HttpMethod.Delete, firstLimit,
+            categoryLimitVersion: created.Version);
+        Assert.Equal(HttpStatusCode.Conflict, staleEdit.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, staleDelete.StatusCode);
+        using HttpResponseMessage deleted = await SendMutationAsync(first, HttpMethod.Delete, firstLimit,
+            categoryLimitVersion: current.Version);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.Empty((await first.GetFromJsonAsync<CategoryLimitResponse[]>(path))!);
         Assert.Equal(firstCategory,
@@ -280,13 +296,15 @@ public sealed class PrivateWorkspaceAccessTests
     }
 
     private static async Task<HttpResponseMessage> SendMutationAsync(
-        HttpClient client, HttpMethod method, string path, object? body = null, Guid? key = null)
+        HttpClient client, HttpMethod method, string path, object? body = null, Guid? key = null,
+        Guid? categoryLimitVersion = null)
     {
         using HttpRequestMessage request = new(method, path);
         request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         if (key is { } idempotencyKey) request.Headers.Add("Idempotency-Key", idempotencyKey.ToString("D"));
         if (method == HttpMethod.Put || method == HttpMethod.Delete)
             request.Headers.Add("X-Transaction-Version", "0");
+        if (categoryLimitVersion is Guid version) request.Headers.Add("X-Category-Limit-Version", version.ToString("D"));
         if (body is not null) request.Content = JsonContent.Create(body);
         return await client.SendAsync(request);
     }

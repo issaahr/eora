@@ -15,6 +15,8 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class CategoryLimitController(ICategoryLimitService service) : ControllerBase
 {
+    internal const string VersionHeader = "X-Category-Limit-Version";
+
     /// <summary>Lista os tetos recorrentes cadastrados no espaço autenticado.</summary>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Limites ordenados pelo nome da categoria.</returns>
@@ -73,6 +75,7 @@ public sealed class CategoryLimitController(ICategoryLimitService service) : Con
     /// <summary>Altera o valor de um teto recorrente existente.</summary>
     /// <param name="categoryId">Identificador interno da categoria.</param>
     /// <param name="request">Novo valor do teto. Aceita número ou texto decimal com ponto.</param>
+    /// <param name="version">Versão da última consulta ao teto.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>O teto atualizado.</returns>
     [HttpPut("{categoryId:int}")]
@@ -85,13 +88,15 @@ public sealed class CategoryLimitController(ICategoryLimitService service) : Con
     public async Task<ActionResult<CategoryLimitResponse>> Update(
         int categoryId,
         [Required(ErrorMessage = "Informe o corpo da requisição.")] UpdateCategoryLimitRequest request,
+        [FromHeader(Name = VersionHeader), Required(ErrorMessage = "Informe a versão do limite.")] Guid? version,
         CancellationToken cancellationToken)
     {
-        return Ok(await service.UpdateAsync(categoryId, request, cancellationToken));
+        return Ok(await service.UpdateAsync(categoryId, request, version!.Value, cancellationToken));
     }
 
     /// <summary>Remove o teto recorrente de uma categoria.</summary>
     /// <param name="categoryId">Identificador interno da categoria.</param>
+    /// <param name="version">Versão da última consulta ao teto.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resposta sem conteúdo após a remoção.</returns>
     [HttpDelete("{categoryId:int}")]
@@ -99,9 +104,12 @@ public sealed class CategoryLimitController(ICategoryLimitService service) : Con
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
-    public async Task<IActionResult> Delete(int categoryId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(
+        int categoryId,
+        [FromHeader(Name = VersionHeader), Required(ErrorMessage = "Informe a versão do limite.")] Guid? version,
+        CancellationToken cancellationToken)
     {
-        await service.DeleteAsync(categoryId, cancellationToken);
+        await service.DeleteAsync(categoryId, version!.Value, cancellationToken);
         return NoContent();
     }
 }

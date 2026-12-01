@@ -43,6 +43,7 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
                 limit.CategoryId,
                 CategoryName = limit.Category.Name,
                 limit.Amount,
+                limit.Version,
                 Spent = (decimal?)expense!.Amount ?? 0m
             }).ToListAsync(cancellationToken);
 
@@ -52,7 +53,8 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
             FormatDecimal(item.Amount),
             FormatDecimal(item.Spent),
             FormatDecimal(Math.Max(item.Amount - item.Spent, 0m)),
-            FormatDecimal(Math.Max(item.Spent - item.Amount, 0m)))).ToList());
+            FormatDecimal(Math.Max(item.Spent - item.Amount, 0m)),
+            item.Version)).ToList());
     }
 
     /// <inheritdoc />
@@ -104,18 +106,21 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
 
     /// <inheritdoc />
     public async Task<CategoryLimitResponse> UpdateAsync(
-        int categoryId, UpdateCategoryLimitRequest request, CancellationToken cancellationToken)
+        int categoryId, UpdateCategoryLimitRequest request, Guid version, CancellationToken cancellationToken)
     {
         CategoryLimit limit = await GetExistingLimitAsync(categoryId, cancellationToken);
+        EnsureVersion(limit, version);
         limit.Amount = request.Amount;
+        limit.Version = Guid.NewGuid();
         await SaveExistingLimitAsync(cancellationToken);
         return MapResponse(limit);
     }
 
     /// <inheritdoc />
-    public async Task DeleteAsync(int categoryId, CancellationToken cancellationToken)
+    public async Task DeleteAsync(int categoryId, Guid version, CancellationToken cancellationToken)
     {
         CategoryLimit limit = await GetExistingLimitAsync(categoryId, cancellationToken);
+        EnsureVersion(limit, version);
         context.CategoryLimits.Remove(limit);
         await SaveExistingLimitAsync(cancellationToken);
     }
@@ -125,6 +130,14 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
         return await context.PersonalCategoryLimits.Include(limit => limit.Category)
             .SingleOrDefaultAsync(limit => limit.CategoryId == categoryId, cancellationToken)
             ?? throw new NotFoundException("Limite da categoria não encontrado.");
+    }
+
+    private static void EnsureVersion(CategoryLimit limit, Guid version)
+    {
+        if (limit.Version != version)
+        {
+            throw new ConflictException("O limite foi alterado durante a operação. Consulte o limite atual.");
+        }
     }
 
     private async Task SaveExistingLimitAsync(CancellationToken cancellationToken)
@@ -144,7 +157,8 @@ public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitS
         return new(
             limit.CategoryId,
             limit.Category.Name,
-            FormatDecimal(limit.Amount));
+            FormatDecimal(limit.Amount),
+            limit.Version);
     }
 
     private static string FormatDecimal(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);

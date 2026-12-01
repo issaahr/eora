@@ -283,9 +283,11 @@ Use uma sessão autenticada e obtenha o token CSRF para cada gravação, conform
 | --- | --- | --- |
 | Criar | `POST /api/category-limits` com `{"categoryId":1,"amount":"500.25"}` | `201` com `Location` apontando para a consulta do limite. |
 | Listar | `GET /api/category-limits` | `200` e lista dos limites do espaço, ordenada por categoria. |
-| Consultar | `GET /api/category-limits/1` | `200` com `{"categoryId":1,"categoryName":"Mercado","amountDecimal":"500.25"}`. |
-| Editar | `PUT /api/category-limits/1` com `{"amount":"550.75"}` | `200` com o valor atualizado em `amountDecimal`. |
-| Remover | `DELETE /api/category-limits/1` | `204`. Uma nova consulta ao item retorna `404`. |
+| Consultar | `GET /api/category-limits/1` | `200` com `categoryId`, `categoryName`, `amountDecimal: "500.25"` e `version`. |
+| Editar | `PUT /api/category-limits/1` com `{"amount":"550.75"}` e o cabeçalho `X-Category-Limit-Version` | `200` com o valor atualizado e uma nova versão. |
+| Remover | `DELETE /api/category-limits/1` com o cabeçalho `X-Category-Limit-Version` | `204`. Uma nova consulta ao item retorna `404`. |
+
+Use no cabeçalho o UUID retornado em `version` na leitura do teto ou no item do consumo mensal. Por exemplo, use `X-Category-Limit-Version: a6bafb84-03ab-4bf6-9415-2adece04a091` se esse for o valor consultado. Cabeçalho ausente ou inválido retorna `400`. Se outra sessão editar ou recriar o teto após a leitura, a versão antiga retorna `409`. Consulte o teto atualizado antes de editar ou confirmar uma exclusão novamente.
 
 Cada categoria aceita um único limite por espaço pessoal. Repetir a criação retorna `409`. Acesso a um limite ou categoria de outro espaço retorna `404`, como ocorre para um registro inexistente. A API aceita um número JSON ou texto decimal com ponto, até duas casas decimais e até dezesseis dígitos antes do ponto. Um valor inválido retorna `400`. O teto vigente é recorrente e o cadastro independe do mês. A remoção do teto preserva a categoria e seus lançamentos.
 
@@ -305,7 +307,8 @@ Para reproduzir com dados fictícios, cadastre um teto de R$ 500 para **Mercado*
       "amountDecimal": "500.00",
       "spentDecimal": "450.00",
       "remainingDecimal": "50.00",
-      "exceededDecimal": "0.00"
+      "exceededDecimal": "0.00",
+      "version": "a6bafb84-03ab-4bf6-9415-2adece04a091"
     }
   ]
 }

@@ -32,13 +32,15 @@ public interface ICategoryLimitService
     /// <summary>Altera o valor do teto recorrente de uma categoria.</summary>
     /// <param name="categoryId">Identificador interno da categoria.</param>
     /// <param name="request">Novo valor positivo do teto.</param>
+    /// <param name="version">Versão consultada do teto.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <returns>Limite recorrente atualizado.</returns>
-    Task<CategoryLimitResponse> UpdateAsync(int categoryId, UpdateCategoryLimitRequest request, CancellationToken cancellationToken);
+    Task<CategoryLimitResponse> UpdateAsync(int categoryId, UpdateCategoryLimitRequest request, Guid version, CancellationToken cancellationToken);
 
     /// <summary>Remove o limite recorrente da categoria.</summary>
     /// <param name="categoryId">Identificador interno da categoria.</param>
+    /// <param name="version">Versão consultada do teto.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <returns>Tarefa que termina quando a remoção é persistida.</returns>
-    Task DeleteAsync(int categoryId, CancellationToken cancellationToken);
+    Task DeleteAsync(int categoryId, Guid version, CancellationToken cancellationToken);
 }

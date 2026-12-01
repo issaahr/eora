@@ -10,4 +10,5 @@ public sealed class CategoryLimit
     public int CategoryId { get; init; }
     public Category Category { get; init; } = null!;
     public decimal Amount { get; set; }
+    public Guid Version { get; set; } = Guid.NewGuid();
 }

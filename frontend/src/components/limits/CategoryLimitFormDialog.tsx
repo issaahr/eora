@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { categoryLimitSchema } from '../../schemas/categoryLimitSchema';
+import { isStaleCategoryLimit } from '../../services/categoryLimitService';
 import type { CategoryLimitUsage, CreateCategoryLimitRequest } from '../../types/categoryLimit';
 import type { Category } from '../../types/history';
 import { FormDialog } from '../common/FormDialog';
@@ -32,7 +33,9 @@ export function CategoryLimitFormDialog({ limit, categories, onClose, onSave }: 
       await onSave(request);
     } catch (cause) {
       const status = isAxiosError(cause) ? cause.response?.status : undefined;
-      if (status === 409 && !limit) {
+      if (limit && isStaleCategoryLimit(cause)) {
+        setError('O teto mudou em outra sessão. Feche o formulário e confira a lista atualizada.');
+      } else if (status === 409 && !limit) {
         setError('Esta categoria já tem um teto mensal.');
       } else {
         setError('Não foi possível salvar o teto mensal. Tente novamente.');

@@ -19,6 +19,7 @@ public sealed class CategoryLimitConfiguration : IEntityTypeConfiguration<Catego
             .HasPrincipalKey(category => new { category.WorkspaceId, category.Id })
             .HasConstraintName(CategoryForeignKeyName)
             .OnDelete(DeleteBehavior.Restrict);
+        builder.Property(limit => limit.Version).HasDefaultValueSql("gen_random_uuid()").IsConcurrencyToken();
         builder.Property(limit => limit.Amount).HasPrecision(CategoryLimit.AmountPrecision, CategoryLimit.AmountScale);
         builder.ToTable(table => table.HasCheckConstraint(
             "CK_CategoryLimits_PositiveAmount", """ "Amount" > 0 AND "Amount" <> 'NaN'::numeric """));

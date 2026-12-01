@@ -8,4 +8,5 @@ public sealed record CategoryLimitUsageItemResponse(
     string AmountDecimal,
     string SpentDecimal,
     string RemainingDecimal,
-    string ExceededDecimal);
+    string ExceededDecimal,
+    Guid Version);

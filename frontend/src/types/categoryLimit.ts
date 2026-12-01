@@ -5,6 +5,7 @@ export interface CategoryLimitUsage {
   spentDecimal: string;
   remainingDecimal: string;
   exceededDecimal: string;
+  version: string;
 }
 
 export interface MonthlyCategoryLimitUsage {

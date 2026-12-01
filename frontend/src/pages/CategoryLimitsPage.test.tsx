@@ -54,6 +54,7 @@ it.each([
               spentDecimal: october ? '52.31' : '0.00',
               remainingDecimal: '0.00',
               exceededDecimal: '0.00',
+              version: 'a6bafb84-03ab-4bf6-9415-2adece04a091',
             },
           ]
         : [];
@@ -107,7 +108,13 @@ it.each([
       fireEvent.change(input, { target: { value: '55,10' } });
       await user.click(edit.getByRole('button', { name: 'Salvar limite' }));
       expect(await screen.findByText(/55,10/)).toBeVisible();
-      expect(api.put).toHaveBeenCalledWith('/api/category-limits/2', { amount: '55.10' });
+      expect(api.put).toHaveBeenCalledWith(
+        '/api/category-limits/2',
+        { amount: '55.10' },
+        {
+          headers: { 'X-Category-Limit-Version': 'a6bafb84-03ab-4bf6-9415-2adece04a091' },
+        },
+      );
 
       await user.click(screen.getByRole('button', { name: 'Excluir limite de Mercado' }));
       let confirmation = within(await screen.findByRole('dialog'));
@@ -118,7 +125,9 @@ it.each([
       confirmation = within(await screen.findByRole('dialog'));
       await user.click(confirmation.getByRole('button', { name: 'Excluir limite' }));
       expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
-      expect(api.delete).toHaveBeenCalledWith('/api/category-limits/2');
+      expect(api.delete).toHaveBeenCalledWith('/api/category-limits/2', {
+        headers: { 'X-Category-Limit-Version': 'a6bafb84-03ab-4bf6-9415-2adece04a091' },
+      });
       expect(screen.getByRole('heading', { name: 'Limites mensais' })).toHaveFocus();
     } finally {
       vi.unstubAllGlobals();

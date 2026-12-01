@@ -14,6 +14,7 @@ import { TransactionCategoryDialog } from '../components/history/TransactionCate
 import { useHistory } from '../hooks/useHistory';
 import { eoraTokens } from '../theme/eoraTokens';
 import type {
+  AccountKind,
   AccountTransaction,
   ManualTransactionKind,
   ManualTransactionRequest,
@@ -124,8 +125,8 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     return true;
   }
 
-  async function createAccount(name: string) {
-    const account = await history.createAccount(name);
+  async function createAccount(name: string, kind: AccountKind) {
+    const account = await history.createAccount(name, kind);
     setDraft((current) => ({ ...current, accountId: account.id }));
     closeDialog();
   }

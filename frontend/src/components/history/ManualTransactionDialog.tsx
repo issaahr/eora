@@ -47,6 +47,7 @@ export function ManualTransactionDialog({
       description: transaction?.description ?? '',
       amount: transaction?.amountDecimal.replace('.', ',') ?? '',
       transactionDate: transaction?.transactionDate ?? defaultDate,
+      billingDueDate: transaction?.billingDueDate ?? '',
     },
   });
   const { errors, isSubmitting } = formState;
@@ -54,8 +55,14 @@ export function ManualTransactionDialog({
   const { ref: descriptionRef, ...descriptionField } = register('description');
   const { ref: dateRef, ...dateField } = register('transactionDate');
   const { ref: amountRef, ...amountField } = register('amount');
+  const { ref: dueRef, ...dueField } = register('billingDueDate');
+  const dueError = getFieldState('billingDueDate', formState).error;
 
   const kind = useWatch({ control, name: 'kind' });
+  const selectedAccount = useWatch({ control, name: 'accountId' });
+  const isCardExpense =
+    kind === 'expense' &&
+    accounts.some((account) => String(account.id) === selectedAccount && account.kind === 'CreditCard');
   const isTransfer = kind === 'transfer';
   const label = manualTransactionLabels[kind];
   const needsAccounts = accounts.length < (isTransfer ? 2 : 1);
@@ -64,7 +71,21 @@ export function ManualTransactionDialog({
     setSubmitError('');
     try {
       const { accountId, description, amount, transactionDate } = payload;
-      const entry = { accountId, description, amount, transactionDate };
+      const entry = {
+        accountId,
+        description,
+        amount,
+        transactionDate,
+        ...(isCardExpense &&
+          payload.kind === 'expense' &&
+          payload.billingDueDate && {
+            billingDueDate: payload.billingDueDate,
+          }),
+        ...(isCardExpense &&
+          payload.kind === 'expense' &&
+          transaction?.billingDueDate &&
+          !payload.billingDueDate && { clearBillingDueDate: true }),
+      };
       await onSave(
         payload.kind,
         payload.kind === 'transfer' ? { ...entry, destinationAccountId: payload.destinationAccountId } : entry,
@@ -122,6 +143,11 @@ export function ManualTransactionDialog({
         render={({ field: { ref, ...field } }) => (
           <TextField
             {...field}
+            onChange={(event) => {
+              field.onChange(event);
+              setValue('billingDueDate', '');
+              clearErrors('billingDueDate');
+            }}
             inputRef={ref}
             select
             label={isTransfer ? 'Conta de origem' : 'Conta'}
@@ -194,6 +220,18 @@ export function ManualTransactionDialog({
           fullWidth
         />
       </Stack>
+      {isCardExpense && (
+        <TextField
+          label="Vencimento da fatura"
+          type="date"
+          disabled={isSubmitting}
+          slotProps={{ inputLabel: { shrink: true } }}
+          {...dueField}
+          inputRef={dueRef}
+          error={!!dueError}
+          helperText={dueError?.message ?? 'Deixe em branco se o vencimento ainda não estiver confirmado.'}
+        />
+      )}
     </FormDialog>
   );
 }

@@ -80,6 +80,11 @@ Contas e transações têm identidade interna. As referências externas ficam as
 
 ### Datas
 
+A conta interna guarda a classificação usada por entradas manuais e importadas. A migração
+aproveita classificações de ingestão que concordam. Contas sem classificação coerente mantêm o
+estado `Unclassified`. Uma despesa manual de cartão sem vencimento aparece como pendente no
+Livro-caixa e só entra no consolidado quando o vencimento é confirmado.
+
 A data da movimentação fica em `TransactionDate` e `CreatedAt` registra a criação do lançamento. Quando uma despesa tem vencimento confirmado em `BillingDueDate`, o histórico e os agregados mensais usam o mês desse vencimento. O histórico conserva a data original da compra. Cada parcela segue a sua própria fatura. O contrato de ingestão da HEM-12 deve preencher o vencimento a partir de dados normalizados. As regras de fechamento estão no [escopo do MVP](project-scope.md).
 
 ### Classificação

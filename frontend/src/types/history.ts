@@ -3,7 +3,10 @@ import { TransactionType } from './transaction';
 export interface Account {
   id: number;
   name: string;
+  kind?: AccountKind;
 }
+
+export type AccountKind = 'Unclassified' | 'BankAccount' | 'CreditCard';
 
 export interface Category {
   id: number;
@@ -37,6 +40,8 @@ export interface ManualTransactionRequest {
   description: string;
   amount: string;
   transactionDate: string;
+  billingDueDate?: string;
+  clearBillingDueDate?: boolean;
 }
 
 export interface ManualTransferRequest extends ManualTransactionRequest {
@@ -74,6 +79,7 @@ export interface AccountTransaction {
   transactionDate: string;
   isManualExpense: boolean;
   billingDueDate?: string;
+  isBillingPending?: boolean;
   isManualIncome: boolean;
   categoryId: number | null;
   categoryName: string | null;

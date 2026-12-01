@@ -195,6 +195,11 @@ public sealed class TransactionService(AppDbContext context)
             Amount = request.Amount.ToString("0.00", CultureInfo.InvariantCulture),
             request.TransactionDate
         });
+        // Preserve a chave de replay das solicitações anteriores ao campo de vencimento.
+        if (request.BillingDueDate is DateOnly dueDate)
+        {
+            payload = [.. payload, .. JsonSerializer.SerializeToUtf8Bytes(dueDate)];
+        }
         return Convert.ToHexString(SHA256.HashData(payload));
     }
 
@@ -240,6 +245,14 @@ public sealed class TransactionService(AppDbContext context)
         Transaction transaction, ManualTransactionRequest request, Account? destination, CancellationToken cancellationToken)
     {
         transaction.Account = await GetAccountAsync(request.AccountId, cancellationToken);
+        bool cardExpense = transaction.Account.Kind == IngestionAccountKind.CreditCard &&
+            transaction.Type == TransactionType.Expense;
+        var dueDate = request.BillingDueDate ?? (cardExpense && !request.ClearBillingDueDate ? transaction.BillingDueDate : null);
+        if (dueDate is not null && (!cardExpense || dueDate < request.TransactionDate || request.ClearBillingDueDate))
+        {
+            throw new BusinessException("Informe um vencimento igual ou posterior à compra em uma despesa de cartão.");
+        }
+        transaction.BillingDueDate = dueDate;
         transaction.DestinationAccount = destination;
         transaction.Description = request.Description.Trim();
         transaction.Amount = request.Amount;
@@ -309,7 +322,10 @@ public sealed class TransactionService(AppDbContext context)
             transaction.CategoryId,
             transaction.Category?.Name,
             transaction.CategoryManuallySet,
-            transaction.Version
+            transaction.Version,
+            transaction.BillingDueDate,
+            transaction.Type == TransactionType.Expense && transaction.BillingDueDate is null &&
+                transaction.Account.Kind == IngestionAccountKind.CreditCard
         );
     }
 }

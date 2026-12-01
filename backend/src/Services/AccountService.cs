@@ -15,11 +15,11 @@ public sealed class AccountService(AppDbContext context) : IAccountService
         CreateAccountRequest request,
         CancellationToken cancellationToken)
     {
-        Account account = new() { WorkspaceId = context.WorkspaceId, Name = request.Name.Trim() };
+        Account account = new() { WorkspaceId = context.WorkspaceId, Name = request.Name.Trim(), Kind = request.Kind };
         context.Accounts.Add(account);
         await context.SaveChangesAsync(cancellationToken);
 
-        return new AccountResponse(account.Id, account.Name);
+        return new AccountResponse(account.Id, account.Name, account.Kind);
     }
 
     /// <inheritdoc />
@@ -29,7 +29,7 @@ public sealed class AccountService(AppDbContext context) : IAccountService
             .AsNoTracking()
             .OrderBy(account => account.Name)
             .ThenBy(account => account.Id)
-            .Select(account => new AccountResponse(account.Id, account.Name))
+            .Select(account => new AccountResponse(account.Id, account.Name, account.Kind))
             .ToListAsync(cancellationToken);
     }
 }

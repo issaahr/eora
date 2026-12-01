@@ -783,7 +783,10 @@ public sealed class ImportReconciliationTests
 
         using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
         using var login = await TestSession.LoginAsync(client, username: user.Username);
-        await AssertOctoberTotalsAsync(client, "50.25", "50.25");
+        await AssertOctoberTotalsAsync(client, "0.00", "0.00");
+        var pending = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.True(Assert.Single(pending.Items).IsBillingPending);
+        Assert.Equal("0.00", pending.ExpenseDecimal);
         var review = Assert.Single((await RetryAsync(client, batchId)).Items);
         Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Status);
         Assert.Equal(charge.Card!.BillingDueDate, Assert.Single(review.Matches).BillingDueDateToApply);

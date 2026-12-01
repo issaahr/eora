@@ -85,6 +85,14 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Kind")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Unclassified");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -95,7 +103,10 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Accounts");
+                    b.ToTable("Accounts", t =>
+                        {
+                            t.HasCheckConstraint("CK_Accounts_Kind", " \"Kind\" IN ('Unclassified', 'BankAccount', 'CreditCard') ");
+                        });
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.BrowserSession", b =>

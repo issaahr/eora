@@ -57,7 +57,10 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     public async Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken) =>
         await context.IngestionAccountLinks.Where(link => link.WorkspaceId == WorkspaceId && ids.Contains(link.AccountId) &&
                 link.Kind != IngestionAccountKind.Unclassified)
-            .Select(link => new IngestionAccountBinding(link.AccountId, link.Kind)).Distinct().ToArrayAsync(cancellationToken);
+            .Select(link => new { link.AccountId, link.Kind })
+            .Union(context.PersonalAccounts.Where(account => ids.Contains(account.Id) && account.Kind != IngestionAccountKind.Unclassified)
+                .Select(account => new { AccountId = account.Id, account.Kind }))
+            .Select(account => new IngestionAccountBinding(account.AccountId, account.Kind)).ToArrayAsync(cancellationToken);
 
     public async Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken) =>
         await context.ImportBatchItems.SingleOrDefaultAsync(item =>

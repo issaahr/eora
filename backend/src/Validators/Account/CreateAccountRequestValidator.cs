@@ -7,6 +7,7 @@ public sealed class CreateAccountRequestValidator : AbstractValidator<CreateAcco
 {
     public CreateAccountRequestValidator()
     {
+        RuleFor(request => request.Kind).IsInEnum().WithMessage("Informe um tipo de conta válido.");
         RuleFor(request => request.Name)
             .NotEmpty()
             .WithMessage("O nome da conta é obrigatório.")

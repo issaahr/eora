@@ -30,6 +30,8 @@ internal static class LedgerQueries
     {
         return history
             .Where(transaction => transaction.Type == TransactionType.Income || transaction.Type == TransactionType.Expense)
+            .Where(transaction => transaction.Type != TransactionType.Expense || transaction.BillingDueDate != null ||
+                transaction.Account!.Kind != IngestionAccountKind.CreditCard)
             .Select(transaction => new
             {
                 EffectiveDate = (transaction.BillingDueDate ?? transaction.TransactionDate)!.Value,
@@ -71,7 +73,9 @@ internal static class LedgerQueries
                 transaction.Category != null ? transaction.Category.Name : null,
                 transaction.CategoryManuallySet,
                 transaction.Version,
-                transaction.BillingDueDate
+                transaction.BillingDueDate,
+                transaction.Type == TransactionType.Expense && transaction.BillingDueDate == null &&
+                    transaction.Account.Kind == IngestionAccountKind.CreditCard
             ));
     }
 }

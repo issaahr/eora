@@ -1,0 +1,438 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
+using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Enums;
+using HouseholdExpenseManager.Api.Security;
+using HouseholdExpenseManager.Api.Services.Interfaces;
+using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace HouseholdExpenseManager.Api.Tests;
+
+public sealed class ImportReconciliationTests
+{
+    private static readonly DateOnly October = new(2026, 10, 1);
+    private static readonly DateOnly November = new(2026, 11, 1);
+
+    [PostgresFact]
+    public async Task ReplayAndProviderReplacementPreserveLedgerIdentityCategoryAndTotals()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/imports")).StatusCode);
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+
+        Guid workspace = user.Workspace.Id;
+        var (first, replacement, correctedCategory) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var categories = services.GetRequiredService<ICategoryService>();
+            var account = await accounts.CreateAsync(new("Conta fictícia"), default);
+            var originallySuggested = await categories.CreateAsync(new("Compras"), default);
+            var corrected = await categories.CreateAsync(new("Mercado"), default);
+            await services.GetRequiredService<ICategoryLimitService>().CreateAsync(new(corrected.Id, 500), default);
+            Guid originalId = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            Guid replacementId = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(originalId, "conta-a", account.Id, IngestionAccountKind.BankAccount, default);
+            await references.BindAccountAsync(replacementId, "conta-b", account.Id, IngestionAccountKind.BankAccount, default);
+            var movement = new IngestionMovementInput(originalId, "conta-a", "compra-a", October.AddDays(4),
+                "Mercado fictício", IngestionDirection.Debit, 83.42m, "BRL", SuggestedCategory: originallySuggested.Name);
+            return (movement, movement with
+            {
+                SourceRef = replacementId, ExternalAccountRef = "conta-b", ExternalMovementRef = "compra-b"
+            }, corrected.Id);
+        });
+        Guid initial = await RecordAsync(factory, workspace, first);
+        Guid concurrent = await RecordAsync(factory, workspace, first);
+        var outcomes = await Task.WhenAll(RetryAsync(client, initial), RetryAsync(client, concurrent));
+        int id = Assert.IsType<int>(Assert.Single(outcomes[0].Items).TransactionId);
+        Assert.Equal(id, Assert.Single(outcomes[1].Items).TransactionId);
+        Assert.Single(outcomes.SelectMany(outcome => outcome.Items), item => item.Status == ImportItemStatus.Imported);
+
+        await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var ledger = services.GetRequiredService<ITransactionService>();
+            return await ledger.SetCategoryAsync(id, new(correctedCategory), default);
+        });
+
+        Guid replacementBatch = await RecordAsync(factory, workspace, replacement,
+            replacement with { ExternalMovementRef = "compra-nova", Amount = 12.01m, SuggestedCategory = null });
+        string path = $"/api/imports/{replacementBatch}";
+        Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync(path)).StatusCode);
+        var review = await RetryAsync(client, replacementBatch);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Items[0].Status);
+        Assert.Equal(id, Assert.Single(review.Items[0].Matches).Id);
+        Assert.Equal(ImportItemStatus.Imported, review.Items[1].Status);
+        await AssertOctoberTotalsAsync(client, "95.43", "83.42");
+
+        using var response = await PostAsync(client, $"{path}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, id));
+        response.EnsureSuccessStatusCode();
+        var resolved = (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        Assert.Equal(id, resolved.Items[0].TransactionId);
+        Assert.Equal(ImportItemStatus.AlreadyImported, resolved.Items[0].Status);
+        Assert.Equal(id, (await RetryAsync(client, replacementBatch)).Items[0].TransactionId);
+        await AssertOctoberTotalsAsync(client, "95.43", "83.42");
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal(2, history.TotalCount);
+        Assert.Equal(correctedCategory, history.Items.Single(entry => entry.Id == id).CategoryId);
+        Assert.True(history.Items.Single(entry => entry.Id == id).CategoryManuallySet);
+
+        Guid changed = await RecordAsync(factory, workspace, replacement with { Amount = 90.00m });
+        Assert.Equal("SourceMovementChanged", Assert.Single((await RetryAsync(client, changed)).Items).Reason);
+        await AssertOctoberTotalsAsync(client, "95.43", "83.42");
+
+        Guid spreadsheet = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var bank = (await references.ResolveAccountAsync(first.SourceRef, first.ExternalAccountRef, default))!;
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, default);
+            await references.BindAccountAsync(source, "csv", bank.AccountId, bank.Kind, default);
+            return await services.GetRequiredService<IImportService>().RecordAsync(source,
+                [first with { SourceRef = source, ExternalAccountRef = "csv", ExternalMovementRef = "linha-1" }], default);
+        });
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, Assert.Single((await RetryAsync(client, spreadsheet)).Items).Status);
+        using var separate = await PostAsync(client, $"/api/imports/{spreadsheet}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.KeepSeparate, null));
+        separate.EnsureSuccessStatusCode();
+        var distinct = Assert.Single((await separate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items);
+        Assert.Equal(ImportItemStatus.Imported, distinct.Status);
+        Assert.NotEqual(id, distinct.TransactionId);
+        Assert.Equal(distinct.TransactionId, Assert.Single((await RetryAsync(client, spreadsheet)).Items).TransactionId);
+        await AssertOctoberTotalsAsync(client, "178.85", "83.42");
+
+        await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var database = services.GetRequiredService<AppDbContext>();
+            database.Transactions.Remove((await database.Transactions.FindAsync(id))!);
+            return await database.SaveChangesAsync();
+        });
+        Guid deleted = await RecordAsync(factory, workspace, first);
+        Assert.Equal("LedgerEntryRemoved", Assert.Single((await RetryAsync(client, deleted)).Items).Reason);
+        await AssertOctoberTotalsAsync(client, "95.43", "0.00");
+    }
+
+    [PostgresFact]
+    public async Task OlderPendingBatchRemainsReachableThroughPagination()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        Guid oldest = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var imports = services.GetRequiredService<IImportService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "conta", account.Id, IngestionAccountKind.BankAccount, default);
+            var movement = new IngestionMovementInput(source, "conta", "pendente", October, "Lote antigo fictício",
+                IngestionDirection.Debit, 83.42m, "BRL");
+            Guid first = await imports.RecordAsync(source, [movement], default);
+            for (int number = 1; number <= 50; number++)
+            {
+                await imports.RecordAsync(source, [movement with { ExternalMovementRef = $"novo-{number}" }], default);
+            }
+            return first;
+        });
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+
+        var firstPage = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        Assert.Equal(1, firstPage.Page);
+        Assert.Equal(50, firstPage.Items.Count);
+        Assert.True(firstPage.HasNext);
+        Assert.DoesNotContain(firstPage.Items, item => item.Id == oldest);
+        var secondPage = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports?page=2"))!;
+        Assert.Equal(2, secondPage.Page);
+        Assert.False(secondPage.HasNext);
+        var olderBatch = Assert.Single(secondPage.Items);
+        Assert.Equal(oldest, olderBatch.Id);
+        Assert.Equal(1, olderBatch.PendingCount);
+        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, olderBatch.Id)).Items).Status);
+        Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports?page=2"))!.Items);
+        using var invalid = await client.GetAsync("/api/imports?page=0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task MatchingConfirmedChargeMovesExistingEntryToItsBillingMonth()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        var (charge, entryId, categoryId, batchId) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            var ledger = services.GetRequiredService<ITransactionService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var card = await accounts.CreateAsync(new("Cartão fictício"), default);
+            var category = await services.GetRequiredService<ICategoryService>().CreateAsync(new("Mercado"), default);
+            await services.GetRequiredService<ICategoryLimitService>().CreateAsync(new(category.Id, 500), default);
+            var purchaseDate = October.AddDays(28);
+            var entry = await ledger.CreateManualExpenseAsync(new(card.Id, "Compra manual fictícia", 50.25m, purchaseDate), default);
+            await ledger.SetCategoryAsync(entry.Id, new(category.Id), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "cartao", card.Id, IngestionAccountKind.CreditCard, default);
+            var movement = new IngestionMovementInput(source, "cartao", "compra-1", purchaseDate, "Compra fictícia",
+                IngestionDirection.Debit, 50.25m, "BRL", OperationHint: IngestionOperationHint.CardCharge,
+                Card: new(IngestionBillingStatus.Confirmed, purchaseDate, BillingDueDate: November.AddDays(9)));
+            Guid batch = await services.GetRequiredService<IImportService>().RecordAsync(source, [movement], default);
+            return (movement, entry.Id, category.Id, batch);
+        });
+
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        await AssertOctoberTotalsAsync(client, "50.25", "50.25");
+        var review = Assert.Single((await RetryAsync(client, batchId)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Status);
+        Assert.Equal(charge.Card!.BillingDueDate, Assert.Single(review.Matches).BillingDueDateToApply);
+        using var confirmed = await PostAsync(client, $"/api/imports/{batchId}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, entryId));
+        confirmed.EnsureSuccessStatusCode();
+
+        Guid replay = await RecordAsync(factory, workspace, charge);
+        Assert.Equal(entryId, Assert.Single((await RetryAsync(client, replay)).Items).TransactionId);
+        await AssertOctoberTotalsAsync(client, "0.00", "0.00");
+        var november = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        var entryInBill = Assert.Single(november.Items);
+        Assert.Equal((entryId, categoryId, charge.MovementDate, charge.Card.BillingDueDate),
+            (entryInBill.Id, entryInBill.CategoryId!.Value, entryInBill.TransactionDate, entryInBill.BillingDueDate));
+        Assert.True(entryInBill.CategoryManuallySet);
+        var summary = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-11-01"))!;
+        var limit = (await client.GetFromJsonAsync<CategoryLimitUsageResponse>("/api/category-limits/usage?month=2026-11-01"))!;
+        Assert.Equal("50.25", november.ExpenseDecimal);
+        Assert.Equal(november.ExpenseDecimal, summary.ExpenseDecimal);
+        Assert.Equal(november.ExpenseDecimal, Assert.Single(limit.Items).SpentDecimal);
+    }
+
+    [PostgresFact]
+    public async Task RetryKeepsDuplicateInReviewWhenItsCandidateChanges()
+    {
+        await AssertReviewSurvivesCandidateChangeAsync(deleteCandidate: false);
+        await AssertReviewSurvivesCandidateChangeAsync(deleteCandidate: true);
+    }
+
+    private static async Task AssertReviewSurvivesCandidateChangeAsync(bool deleteCandidate)
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        var (accountId, entryId, movement) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var ledger = services.GetRequiredService<ITransactionService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var entry = await ledger.CreateManualExpenseAsync(new(account.Id, "Compra fictícia", 83.42m, October), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "conta", account.Id, IngestionAccountKind.BankAccount, default);
+            return (account.Id, entry.Id, new IngestionMovementInput(source, "conta", "compra", October,
+                "Compra da origem", IngestionDirection.Debit, 83.42m, "BRL"));
+        });
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        Guid batch = await RecordAsync(factory, workspace, movement);
+        var review = Assert.Single((await RetryAsync(client, batch)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Status);
+        Assert.Equal(entryId, Assert.Single(review.Matches).Id);
+
+        await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var ledger = services.GetRequiredService<ITransactionService>();
+            if (deleteCandidate)
+            {
+                await ledger.DeleteManualExpenseAsync(entryId, default);
+            }
+            else
+            {
+                await ledger.UpdateManualExpenseAsync(entryId, new(accountId, "Valor corrigido", 90m, October), default);
+            }
+            return true;
+        });
+        var retried = Assert.Single((await RetryAsync(client, batch)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, retried.Status);
+        Assert.Equal(review.Attempts, retried.Attempts);
+        Assert.Empty(retried.Matches);
+        Assert.Null(retried.TransactionId);
+        string history = "/api/transaction/history/paged?month=2026-10-01";
+        var beforeDecision = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        Assert.Equal(deleteCandidate ? "0.00" : "90.00", beforeDecision.ExpenseDecimal);
+
+        string resolve = $"/api/imports/{batch}/items/1/resolve";
+        using var outdated = await PostAsync(client, resolve, new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, entryId));
+        Assert.Equal(HttpStatusCode.Conflict, outdated.StatusCode);
+        using var separate = await PostAsync(client, resolve, new ResolveImportItemRequest(ImportReviewDecision.KeepSeparate, null));
+        separate.EnsureSuccessStatusCode();
+        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, batch)).Items).Status);
+        Assert.Equal(deleteCandidate ? "83.42" : "173.42",
+            (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!.ExpenseDecimal);
+    }
+
+    [PostgresFact]
+    public async Task OnlyConfirmedChargesAndCoveredPaymentPostToLedger()
+    {
+        await AssertBillPaymentAsync(debitFirst: false, markedDebit: false);
+        await AssertBillPaymentAsync(debitFirst: true, markedDebit: true);
+        await AssertBillPaymentAsync(debitFirst: true, markedDebit: false);
+    }
+
+    private static async Task AssertBillPaymentAsync(bool debitFirst, bool markedDebit)
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        var (charge, pay) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var card = await accounts.CreateAsync(new("Cartão fictício"), default);
+            var bank = await accounts.CreateAsync(new("Banco fictício"), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "cartao", card.Id, IngestionAccountKind.CreditCard, default);
+            await references.BindAccountAsync(source, "pagadora", bank.Id, IngestionAccountKind.BankAccount, default);
+            var purchase = new IngestionMovementInput(source, "cartao", "parcela-1", October.AddDays(28), "Compra fictícia",
+                IngestionDirection.Debit, 300m, "BRL", OperationHint: IngestionOperationHint.CardCharge,
+                Card: new(IngestionBillingStatus.Forecast, October.AddDays(28), 1, 3, ForecastBillingMonth: November));
+            var payment = new IngestionMovementInput(source, "cartao", "pagamento", November.AddDays(9), "Pagamento fictício",
+                IngestionDirection.Credit, 300m, "BRL", OperationHint: IngestionOperationHint.CardBillPayment,
+                BillPayment: new("pagadora", November.AddDays(9), ["parcela-1"], new("debito-fatura", November.AddDays(8))));
+            return (purchase, payment);
+        });
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        var debit = new IngestionMovementInput(pay.SourceRef, "pagadora", "debito-fatura", November.AddDays(8),
+            "Débito fictício", IngestionDirection.Debit, 300m, "BRL",
+            OperationHint: markedDebit ? IngestionOperationHint.CardBillPayment : null);
+        Guid debitBatch = await RecordAsync(factory, workspace, debit);
+        int? previousDebitId = null;
+        if (debitFirst)
+        {
+            var firstDebit = Assert.Single((await RetryAsync(client, debitBatch)).Items);
+            Assert.Equal(markedDebit ? ImportItemStatus.NeedsReview : ImportItemStatus.Imported, firstDebit.Status);
+            previousDebitId = firstDebit.TransactionId;
+        }
+        Guid provisional = await RecordAsync(factory, workspace, charge);
+        Assert.Equal(ImportItemStatus.Provisional, Assert.Single((await RetryAsync(client, provisional)).Items).Status);
+        Guid paymentBatch = await RecordAsync(factory, workspace, pay);
+        Assert.Equal("BillCoverageIncomplete", Assert.Single((await RetryAsync(client, paymentBatch)).Items).Reason);
+        Guid confirmed = await RecordAsync(factory, workspace, charge with
+        {
+            Card = charge.Card! with
+            {
+                BillingStatus = IngestionBillingStatus.Confirmed, BillingDueDate = November.AddDays(9), ForecastBillingMonth = null
+            }
+        });
+        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, confirmed)).Items).Status);
+        var transfer = Assert.Single((await RetryAsync(client, paymentBatch)).Items);
+        Assert.Equal(previousDebitId is null ? ImportItemStatus.Imported : ImportItemStatus.AlreadyImported, transfer.Status);
+        Assert.NotNull(transfer.TransactionId);
+        if (previousDebitId.HasValue)
+        {
+            Assert.Equal(previousDebitId, transfer.TransactionId);
+        }
+        Assert.Equal(transfer.TransactionId, Assert.Single((await RetryAsync(client, debitBatch)).Items).TransactionId);
+        Guid replay = await RecordAsync(factory, workspace, debit, pay);
+        Assert.All((await RetryAsync(client, replay)).Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.AlreadyImported, item.Status);
+            Assert.Equal(transfer.TransactionId, item.TransactionId);
+        });
+        var november = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Equal("300.00", november.ExpenseDecimal);
+        Assert.Equal("0.00", november.IncomeDecimal);
+        Assert.Equal(transfer.TransactionId, Assert.Single(november.Items, transaction => transaction.Type == TransactionType.Transfer).Id);
+        Assert.Equal(2, november.TotalCount);
+        var october = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-10-01"))!;
+        Assert.Equal("0.00", october.ExpenseDecimal);
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory() =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            string? connection = Environment.GetEnvironmentVariable(PostgresFactAttribute.Variable);
+            if (string.IsNullOrWhiteSpace(connection))
+            {
+                throw new InvalidOperationException($"Configure {PostgresFactAttribute.Variable} para executar os testes relacionais.");
+            }
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+        });
+
+    private static async Task<(EoraUser, EoraUser)> CreateUsersAsync(WebApplicationFactory<Program> factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = TestSession.CreateUser($"importacao-{Guid.NewGuid():N}");
+        var other = TestSession.CreateUser($"isolamento-{Guid.NewGuid():N}");
+        database.Users.AddRange(user, other);
+        await database.SaveChangesAsync();
+        return (user, other);
+    }
+
+    private static async Task<T> InWorkspaceAsync<T>(WebApplicationFactory<Program> factory, Guid workspace, Func<IServiceProvider, Task<T>> action)
+    {
+        using var scope = factory.Services.CreateScope();
+        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        accessor.HttpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(WorkspaceScope.Claim, workspace.ToString("D"))]))
+        };
+        try { return await action(scope.ServiceProvider); }
+        finally { accessor.HttpContext = null; }
+    }
+
+    private static Task<Guid> RecordAsync(WebApplicationFactory<Program> factory, Guid workspace, params IngestionMovementInput[] inputs) =>
+        InWorkspaceAsync(factory, workspace,
+            services => services.GetRequiredService<IImportService>().RecordAsync(inputs[0].SourceRef, inputs, default));
+
+    private static async Task<ImportBatchDetail> RetryAsync(HttpClient client, Guid batch)
+    {
+        using var response = await PostAsync(client, $"/api/imports/{batch}/retry");
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, object? payload = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        if (payload is not null) request.Content = JsonContent.Create(payload);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task AssertOctoberTotalsAsync(HttpClient client, string ledger, string limit)
+    {
+        var insights = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-10-01"))!;
+        var limits = (await client.GetFromJsonAsync<CategoryLimitUsageResponse>("/api/category-limits/usage?month=2026-10-01"))!;
+        Assert.Equal(ledger, insights.ExpenseDecimal);
+        Assert.Equal(limit, Assert.Single(limits.Items).SpentDecimal);
+    }
+
+    private sealed class PostgresFactAttribute : FactAttribute
+    {
+        public const string Variable = "EORA_TEST_INGESTION_POSTGRES";
+
+        public PostgresFactAttribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)) &&
+                !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                Skip = $"Configure {Variable} para rodar a reconciliação no PostgreSQL.";
+            }
+        }
+    }
+}

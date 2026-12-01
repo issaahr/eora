@@ -31,12 +31,7 @@ internal static class TestSession
             .UseInMemoryDatabase(name, root).Options, new WorkspaceScope(() => null));
         foreach (string username in new[] { Username, OtherUsername })
         {
-            string normalized = username.ToUpperInvariant();
-            database.Users.Add(new EoraUser
-            {
-                Username = username, NormalizedUsername = normalized,
-                PasswordHash = new PasswordHasher<string>().HashPassword(normalized, password)
-            });
+            database.Users.Add(CreateUser(username));
         }
         database.SaveChanges();
 
@@ -45,6 +40,16 @@ internal static class TestSession
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(name, root));
         });
+    }
+
+    public static EoraUser CreateUser(string username)
+    {
+        string normalized = username.ToUpperInvariant();
+        return new EoraUser
+        {
+            Username = username, NormalizedUsername = normalized,
+            PasswordHash = new PasswordHasher<string>().HashPassword(normalized, password)
+        };
     }
 
     public static async Task<string> GetCsrfAsync(HttpClient client)

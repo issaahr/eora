@@ -157,6 +157,8 @@ builder.Services.AddScoped<IPersonService, PersonService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
+builder.Services.AddScoped<IImportStore, EfImportStore>();
+builder.Services.AddScoped<IImportService, ImportService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ICategoryLimitService, CategoryLimitService>();
 

@@ -16,6 +16,7 @@ interface ConfirmDialogProps {
   message: string;
   error?: string;
   confirmLabel?: string;
+  confirmColor?: 'primary' | 'error';
   isConfirming?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -33,6 +34,7 @@ export function ConfirmDialog({
   message,
   error,
   confirmLabel = 'Confirmar',
+  confirmColor = 'error',
   isConfirming = false,
   onConfirm,
   onCancel,
@@ -64,7 +66,7 @@ export function ConfirmDialog({
         </Button>
 
         <Button
-          color="error"
+          color={confirmColor}
           variant="contained"
           onClick={onConfirm}
           disabled={isConfirming}

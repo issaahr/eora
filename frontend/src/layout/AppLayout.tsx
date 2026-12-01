@@ -9,6 +9,7 @@ import { EoraBrand } from './EoraBrand';
 const navigation = [
   { to: '/summary', label: 'Resumo' },
   { to: '/history', label: 'Livro-caixa' },
+  { to: '/imports', label: 'Importar' },
 ];
 const bottomInset = 'env(safe-area-inset-bottom)';
 function horizontalPadding(theme: Theme, gutter = 4) {

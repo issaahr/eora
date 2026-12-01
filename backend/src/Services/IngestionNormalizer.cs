@@ -81,6 +81,11 @@ public sealed class IngestionNormalizer(
         {
             issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.AccountKindMismatch));
         }
+        else if (movement.OperationHint == IngestionOperationHint.CardBillPayment &&
+            (movement.Direction == IngestionDirection.Credit) != (binding.Kind == IngestionAccountKind.CreditCard))
+        {
+            issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.AccountKindMismatch));
+        }
         if (movement.Currency != IngestionMovementRules.LedgerCurrency)
         {
             issues.Add(new(nameof(movement.Currency), IngestionIssueCode.LedgerCurrencyUnavailable));

@@ -3,7 +3,7 @@ WORKDIR /src
 COPY ["src/HouseholdExpenseManager.Api.csproj", "./"]
 RUN dotnet restore "HouseholdExpenseManager.Api.csproj"
 COPY ["src/", "./"]
-RUN dotnet publish "HouseholdExpenseManager.Api.csproj" -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "HouseholdExpenseManager.Api.csproj" -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

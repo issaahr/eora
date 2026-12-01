@@ -1,0 +1,65 @@
+using System.ComponentModel.DataAnnotations;
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.Services.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HouseholdExpenseManager.Api.Controllers;
+
+/// <summary>Monitora e reprocessa os lotes registrados por adaptadores do espaço autenticado.</summary>
+[ApiController]
+[Route("api/imports")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
+public sealed class ImportController(IImportService service) : ControllerBase
+{
+    /// <summary>Lista os lotes do espaço autenticado em páginas de até 50 registros.</summary>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <param name="page">Número da página, a partir de um.</param>
+    /// <returns>Lotes com contagens, horário da última tentativa e indicação de próxima página.</returns>
+    [HttpGet]
+    [ProducesResponseType<ImportBatchPage>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchPage>> List(
+        CancellationToken cancellationToken, [FromQuery, Range(1, int.MaxValue)] int page = 1) =>
+        Ok(await service.ListAsync(page, cancellationToken));
+
+    /// <summary>Consulta um lote com os resultados e as correspondências disponíveis.</summary>
+    /// <param name="batchId">Identificador retornado na lista de lotes.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resumo e resultados por item.</returns>
+    [HttpGet("{batchId:guid}")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> Get(Guid batchId, CancellationToken cancellationToken) =>
+        Ok(await service.GetAsync(batchId, cancellationToken));
+
+    /// <summary>Executa sob demanda os itens elegíveis de um lote registrado.</summary>
+    /// <param name="batchId">Identificador do lote a processar ou reprocessar.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resultados atualizados do lote.</returns>
+    [HttpPost("{batchId:guid}/retry")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> Retry(Guid batchId, CancellationToken cancellationToken) =>
+        Ok(await service.ProcessAsync(batchId, cancellationToken));
+
+    /// <summary>Resolve uma possível duplicata sem substituir o lançamento existente.</summary>
+    /// <param name="batchId">Identificador do lote em revisão.</param>
+    /// <param name="number">Número do item no lote.</param>
+    /// <param name="request">Decisão de manter separado ou ID de uma correspondência atual.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resultados atualizados do lote.</returns>
+    [HttpPost("{batchId:guid}/items/{number:int}/resolve")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> Resolve(
+        Guid batchId, int number, [Required] ResolveImportItemRequest request, CancellationToken cancellationToken) =>
+        Ok(await service.ResolveAsync(batchId, number, request, cancellationToken));
+}

@@ -1,0 +1,121 @@
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Entities.Ingestion;
+using HouseholdExpenseManager.Api.Enums;
+using HouseholdExpenseManager.Api.Exceptions;
+using HouseholdExpenseManager.Api.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace HouseholdExpenseManager.Api.Data.Ingestion;
+
+internal sealed class EfImportStore(AppDbContext context) : IImportStore
+{
+    private const int BatchPageSize = 50;
+    private const int MatchLimit = 20;
+
+    public Guid WorkspaceId => context.WorkspaceId;
+
+    public async Task InTransactionAsync(Func<Task> action, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            // Serialize import decisions in this workspace, including different sources of the same movement.
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT "Id" FROM "PersonalWorkspaces" WHERE "Id" = {WorkspaceId} FOR NO KEY UPDATE""",
+                cancellationToken);
+            await action();
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            throw new ImportWriteException(exception);
+        }
+        finally
+        {
+            context.ChangeTracker.Clear();
+        }
+    }
+
+    public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
+    public void Add(ImportBatch batch) => context.ImportBatches.Add(batch);
+    public void Add(Transaction transaction) => context.Transactions.Add(transaction);
+
+    public async Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken) =>
+        await context.ImportBatches.AsNoTracking().Include(batch => batch.Items)
+            .SingleOrDefaultAsync(batch => batch.WorkspaceId == WorkspaceId && batch.Id == id, cancellationToken)
+        ?? throw new NotFoundException("Lote de importação não encontrado.");
+
+    public async Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken) =>
+        await context.ImportBatchItems.SingleOrDefaultAsync(item =>
+            item.WorkspaceId == WorkspaceId && item.BatchId == batchId && item.Number == number, cancellationToken)
+        ?? throw new NotFoundException("Item de importação não encontrado.");
+
+    public async Task MarkAttemptAsync(Guid batchId, DateTimeOffset time, CancellationToken cancellationToken)
+    {
+        await context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.Id == batchId &&
+                (batch.LastAttemptAt == null || batch.LastAttemptAt < time))
+            .ExecuteUpdateAsync(update => update.SetProperty(batch => batch.LastAttemptAt, time), cancellationToken);
+    }
+
+    public async Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken)
+    {
+        if (page - 1 > int.MaxValue / BatchPageSize)
+        {
+            return new(page, [], false);
+        }
+        var batches = await context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId)
+            .OrderByDescending(batch => batch.CreatedAt).ThenByDescending(batch => batch.Id)
+            .Skip((page - 1) * BatchPageSize).Take(BatchPageSize + 1)
+            .Select(batch => new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, batch.Items.Count,
+                batch.Items.Count(item => item.Status == ImportItemStatus.Imported || item.Status == ImportItemStatus.AlreadyImported),
+                batch.Items.Count(item => item.Status == ImportItemStatus.Pending),
+                batch.Items.Count(item => item.Status == ImportItemStatus.PossibleDuplicate ||
+                    item.Status == ImportItemStatus.NeedsReview || item.Status == ImportItemStatus.Provisional),
+                batch.Items.Count(item => item.Status == ImportItemStatus.Failed || item.Status == ImportItemStatus.Invalid)))
+            .ToListAsync(cancellationToken);
+        bool hasNext = batches.Count > BatchPageSize;
+        if (hasNext)
+        {
+            batches.RemoveAt(BatchPageSize);
+        }
+        return new(page, batches, hasNext);
+    }
+
+    public Task<IngestionMovementReference> GetReferenceAsync(IngestionMovementInput movement, CancellationToken cancellationToken) =>
+        context.IngestionMovementReferences.SingleAsync(reference =>
+            reference.WorkspaceId == WorkspaceId && reference.SourceId == movement.SourceRef &&
+            reference.ExternalAccountRef == movement.ExternalAccountRef &&
+            reference.ExternalMovementRef == movement.ExternalMovementRef, cancellationToken);
+
+    public Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken) =>
+        context.PersonalTransactions.SingleOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+
+    public Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken) =>
+        context.PersonalCategories.Where(category => category.NormalizedName == normalizedName)
+            .Select(category => (int?)category.Id).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken) =>
+        await context.PersonalTransactions.AsNoTracking().Where(entry =>
+            entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&
+            entry.Amount == proposed.Amount && entry.Type == proposed.Type &&
+            (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||
+                (entry.BillingDueDate == null || proposed.BillingDueDate == null) && entry.TransactionDate == proposed.TransactionDate) &&
+            !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == WorkspaceId &&
+                reference.SourceId == sourceId && reference.TransactionId == entry.Id))
+            .OrderBy(entry => entry.Id).Take(MatchLimit).ToListAsync(cancellationToken);
+
+    public async Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,
+        IngestionBillPaymentInput bill, CancellationToken cancellationToken)
+    {
+        var covered = await (from reference in context.IngestionMovementReferences
+            join entry in context.PersonalTransactions on reference.TransactionId equals (int?)entry.Id
+            where reference.WorkspaceId == WorkspaceId && reference.SourceId == movement.SourceRef &&
+                  reference.ExternalAccountRef == movement.ExternalAccountRef &&
+                  bill.ChargeReferences.Contains(reference.ExternalMovementRef) &&
+                  entry.AccountId == cardAccountId && entry.Type == TransactionType.Expense &&
+                  entry.BillingDueDate == bill.BillingDueDate
+            select new { entry.Id, entry.Amount }).Distinct().ToListAsync(cancellationToken);
+        return covered.Count == bill.ChargeReferences.Count && covered.Sum(entry => entry.Amount) == movement.Amount;
+    }
+}

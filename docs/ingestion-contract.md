@@ -46,9 +46,15 @@ Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` 
 
 **Compras à vista e parcelas só entram no consolidado com o vencimento da própria fatura confirmado.** Uma previsão, a data da compra, a data de lançamento na fatura e o vencimento da fatura atual do cartão não confirmam, por si sós, o vencimento daquela cobrança. Quando a mesma referência chega com o vencimento confirmado, a reconciliação atualiza a cobrança existente. Fora do cartão, o mês de referência segue a data da movimentação. [Escopo do MVP](project-scope.md)
 
+Ao confirmar que uma cobrança importada corresponde a um lançamento que ainda não tem vencimento, o Eora aplica o vencimento confirmado ao registro existente. O lançamento conserva o ID, a categoria e a data original da compra. O consolidado passa a usar o mês da fatura.
+
 O adaptador Pluggy usa `purchaseDate` quando disponível e consulta o `dueDate` da fatura vinculada pelo `billId` da cobrança. `billForecastDate` pode preencher a previsão. Credenciais, paginação, webhooks e nomes de campos do Pluggy ficam no adaptador da HEM-13. A disponibilidade para uma conta e um cartão reais é verificada na HEM-11. [Transações do Pluggy](https://docs.pluggy.ai/en/reference/transaction/transactions-retrieve) · [Faturas do Pluggy](https://docs.pluggy.ai/en/reference/bill/bills-retrieve) · [HEM-11](https://github.com/issaahr/eora/issues/11) · [HEM-13](https://github.com/issaahr/eora/issues/13)
 
 Se o pagamento da fatura for identificado, a reconciliação verifica a cobertura das cobranças e o vínculo com a conta pagadora antes de tratá-lo como transferência própria. Se só chegar o pagamento, sinalize cobertura incompleta e encaminhe para revisão. O pagamento fica fora das despesas e não consome o limite. [Escopo do MVP](project-scope.md)
+
+Em um crédito de cartão com `operationHint: CardBillPayment`, o adaptador pode enviar `billPayment` com `payerExternalAccountRef` (conta pagadora da mesma origem), `billingDueDate` (vencimento confirmado) e `chargeReferences` (referências únicas das cobranças cobertas da conta do cartão). A reconciliação confere o vínculo da conta pagadora e exige que todas as referências correspondam a cobranças confirmadas desse cartão para o vencimento e que a soma corresponda ao pagamento. Com cobertura incompleta, o item fica em revisão e pode ser reprocessado quando as cobranças chegarem.
+
+Quando a origem fornece as duas pontas, use `billPayment.payerDebit` no crédito para informar `externalMovementRef` e `movementDate` do débito. Um débito reconhecido pelo adaptador usa `operationHint: CardBillPayment` e aguarda a confirmação pelo crédito. O Eora usa a data do débito para a transferência e associa as duas referências ao mesmo lançamento. Se o débito já entrou como despesa com os mesmos dados financeiros, a reconciliação atualiza esse lançamento para transferência preservando seu ID. Divergências mantêm o item em revisão.
 
 ## Resultado da validação e encaminhamento
 

@@ -94,6 +94,16 @@ A conexão bancária ou o lote de planilha determina o espaço pessoal de destin
 
 O [contrato interno de ingestão](ingestion-contract.md) define os campos normalizados, as referências da origem e os estados de confirmação da fatura.
 
+### Lotes e reprocessamento
+
+Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.
+
+Cada referência aplicada preserva a identidade e as correções do lançamento. Alterações de valor, data, conta, tipo ou vencimento na origem seguem para revisão. Alterações de descrição e sugestão da origem preservam os dados já gravados. Uma referência associada a um lançamento excluído permanece registrada para evitar recriação automática. Referências distintas que podem apontar para a mesma operação aguardam decisão explícita.
+
+O reprocessamento pula itens que aguardam decisão sobre uma possível duplicata. A consulta do lote apresenta as correspondências atuais. Se elas mudarem, o usuário ainda pode decidir manter o movimento distinto.
+
+Um worker pode buscar lotes pendentes no PostgreSQL quando houver necessidade de sincronizações agendadas ou importações maiores. Volume, duração e concorrência orientam a escolha de infraestrutura de fila. [Decisão da HEM-14](https://github.com/issaahr/eora/issues/14)
+
 ---
 
 ## Docker

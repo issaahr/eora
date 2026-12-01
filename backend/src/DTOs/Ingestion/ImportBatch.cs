@@ -1,0 +1,51 @@
+using System.Text.Json.Serialization;
+
+namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
+
+[JsonConverter(typeof(JsonStringEnumConverter<ImportItemStatus>))]
+public enum ImportItemStatus
+{
+    Pending = 1,
+    Imported,
+    AlreadyImported,
+    Provisional,
+    NeedsReview,
+    PossibleDuplicate,
+    Invalid,
+    Failed
+}
+
+public enum ImportItemReason
+{
+    SourceMovementChanged = 1,
+    LedgerEntryRemoved,
+    PossibleDuplicate,
+    BillCoverageIncomplete,
+    ProcessingFailed,
+    BillPaymentConflict
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ImportReviewDecision>))]
+public enum ImportReviewDecision
+{
+    MatchExisting = 1,
+    KeepSeparate
+}
+
+public sealed record ImportBatchSummary(
+    Guid Id, DateTimeOffset CreatedAt, DateTimeOffset? LastAttemptAt, int ItemCount,
+    int AppliedCount, int PendingCount, int ReviewCount, int FailureCount);
+
+public sealed record ImportBatchPage(int Page, IReadOnlyList<ImportBatchSummary> Items, bool HasNext);
+
+public sealed record ImportMatch(
+    int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply);
+
+public sealed record ImportItemResult(
+    int Number, string Description, string AmountDecimal, string Currency, DateOnly Date, DateOnly? ForecastBillingMonth,
+    ImportItemStatus Status, int Attempts, int? TransactionId, string? Reason,
+    IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches);
+
+public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
+
+public sealed record ResolveImportItemRequest(ImportReviewDecision Decision, int? TransactionId);

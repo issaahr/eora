@@ -6,6 +6,7 @@ import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
 import { CategoryLimitsPage } from './pages/CategoryLimitsPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { ImportsPage } from './pages/ImportsPage';
 import { SignInPage } from './pages/SignInPage';
 import { SummaryPage } from './pages/SummaryPage';
 import { theme } from './theme';
@@ -65,6 +66,7 @@ export function App() {
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
               <Route path="/history" element={<HistoryRoute />} />
+              <Route path="/imports" element={<ImportsPage />} />
               <Route path="/person" element={<Navigate to="/history" replace />} />
               <Route path="/transactions" element={<Navigate to="/history" replace />} />
               <Route path="/transactions/:personId" element={<Navigate to="/history" replace />} />

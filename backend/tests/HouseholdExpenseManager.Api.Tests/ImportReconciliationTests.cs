@@ -28,7 +28,14 @@ public sealed class ImportReconciliationTests
     private static readonly DateOnly November = new(2026, 11, 1);
 
     [PostgresFact]
-    public async Task ExcelSpreadsheetRejectsInactiveDateFormatsBeforePostingCardCharges()
+    public Task ExcelSpreadsheetRejectsInactiveDateFormatsBeforePostingCardCharges() =>
+        AssertOnlyValidBillingDatePostsAsync(SpreadsheetBillingDateFixture.Create("0;dd/mm/yyyy", "47000"), rejectedRows: 1);
+
+    [PostgresFact]
+    public Task ExcelSpreadsheetRejectsAllSixAmbiguousBuiltInBillingDateFormats() =>
+        AssertOnlyValidBillingDatePostsAsync(SpreadsheetBillingDateFixture.CreateForBuiltInFormats(34, 35, 52, 53, 55, 56), rejectedRows: 6);
+
+    private static async Task AssertOnlyValidBillingDatePostsAsync(byte[] file, int rejectedRows)
     {
         await using var factory = CreateFactory();
         var (user, _) = await CreateUsersAsync(factory);
@@ -39,17 +46,22 @@ public sealed class ImportReconciliationTests
         string csrf = await TestSession.GetCsrfAsync(client);
         string mapping = SerializeSpreadsheetMapping(new(SpreadsheetMappingMode.SingleAccount,
             [new(null, account.Id, IngestionAccountKind.CreditCard)]));
-        byte[] file = SpreadsheetBillingDateFixture.Create("0;dd/mm/yyyy", "47000");
         using var previewResponse = await SendSpreadsheetAsync(client, "preview", "fatura.xlsx", file, csrf, mapping);
         previewResponse.EnsureSuccessStatusCode();
         var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
         Assert.Equal(1, preview.AcceptedCount);
-        Assert.Contains("vencimento_fatura", preview.Rows[0].Errors.Keys);
+        Assert.Equal(rejectedRows + 1, preview.Rows.Count);
+        Assert.All(preview.Rows.Take(rejectedRows), row => Assert.Contains("vencimento_fatura", row.Errors.Keys));
+        Assert.Empty(preview.Rows[^1].Errors);
         using var confirmation = await SendSpreadsheetAsync(client, "confirm", "fatura.xlsx", file, csrf, mapping, preview.PreviewToken);
         confirmation.EnsureSuccessStatusCode();
         var item = Assert.Single((await confirmation.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items);
         Assert.Equal("Compra com vencimento em texto", item.Description);
+        Assert.Equal(ImportItemStatus.Imported, item.Status);
 
+        var purchaseMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Empty(purchaseMonth.Items);
+        Assert.Equal("0.00", purchaseMonth.ExpenseDecimal);
         var invalidMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2028-09-01"))!;
         Assert.Empty(invalidMonth.Items);
         Assert.Equal("0.00", invalidMonth.ExpenseDecimal);

@@ -179,6 +179,35 @@ public sealed class SpreadsheetReaderTests
         Assert.Empty(table.Rows[1].Errors);
     }
 
+    [Theory]
+    [InlineData(34u)]
+    [InlineData(35u)]
+    [InlineData(52u)]
+    [InlineData(53u)]
+    [InlineData(55u)]
+    [InlineData(56u)]
+    public void ExcelRejectsAmbiguousBuiltInFormatsForBillingDates(uint formatId)
+    {
+        var table = new SpreadsheetReader().Read(SpreadsheetBillingDateFixture.CreateForBuiltInFormats(formatId), ".xlsx", null);
+        Assert.Contains(SpreadsheetReader.DueDate, table.Rows[0].Errors.Keys);
+        Assert.Null(table.Rows[0].BillingDueDate);
+        Assert.Equal(new DateOnly(2026, 11, 10), table.Rows[1].BillingDueDate);
+        Assert.Empty(table.Rows[1].Errors);
+    }
+
+    [Theory]
+    [InlineData(14u)]
+    [InlineData(15u)]
+    [InlineData(16u)]
+    [InlineData(17u)]
+    [InlineData(22u)]
+    public void ExcelAcceptsStandardBuiltInCalendarFormats(uint formatId)
+    {
+        var table = new SpreadsheetReader().Read(SpreadsheetBillingDateFixture.CreateForBuiltInFormats(formatId), ".xlsx", null);
+        Assert.Equal(new DateOnly(2028, 9, 4), table.Rows[0].BillingDueDate);
+        Assert.Empty(table.Rows[0].Errors);
+    }
+
     private static Cell TextCell(string value) => new(new InlineString(new Text(value))) { DataType = CellValues.InlineString };
     private static IEnumerable<Cell> SpreadsheetCells(params string[] values) => values.Select(TextCell);
 

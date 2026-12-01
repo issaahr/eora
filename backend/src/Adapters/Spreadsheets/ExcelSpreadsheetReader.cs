@@ -18,6 +18,9 @@ internal static class ExcelSpreadsheetReader
     private const int MaxSheetNameCharacters = 31;
     private const int ExcelLeapBugSerial = 60;
     private const int MaxDateSerialDigits = 7;
+    private const uint FirstBuiltInCalendarFormatId = 14;
+    private const uint LastBuiltInCalendarFormatId = 17;
+    private const uint BuiltInCalendarWithTimeFormatId = 22;
     private static readonly Regex FormatLiterals = new("\"[^\"]*\"|\\[(?<annotation>[^\\]]*)\\]|[\\\\_*].",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly DateOnly Epoch1900 = new(1899, 12, 31);
@@ -108,8 +111,8 @@ internal static class ExcelSpreadsheetReader
             uint? baseId = format.FormatId?.Value is uint baseIndex && baseIndex < baseFormats.Length
                 ? baseFormats[baseIndex].NumberFormatId?.Value : null;
             uint id = (format.ApplyNumberFormat?.Value == false ? baseId : format.NumberFormatId?.Value ?? baseId) ?? 0;
-            // ECMA-376 built-in calendar date formats, including the date-and-time format.
-            var sections = id is >= 14 and <= 17 or 22 or >= 27 and <= 31 or >= 34 and <= 36 or >= 50 and <= 58
+            // Localized implicit formats can represent either a date or a time depending on the Excel locale.
+            var sections = id is >= FirstBuiltInCalendarFormatId and <= LastBuiltInCalendarFormatId or BuiltInCalendarWithTimeFormatId
                 ? CalendarSections.Positive | CalendarSections.Zero : customDates.GetValueOrDefault(id);
             if (sections != CalendarSections.None)
             {

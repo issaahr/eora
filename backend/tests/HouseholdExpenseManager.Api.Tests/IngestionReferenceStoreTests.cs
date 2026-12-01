@@ -4,19 +4,18 @@ using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Security;
 using HouseholdExpenseManager.Api.Services;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 using HouseholdExpenseManager.Api.Validators.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
+using static HouseholdExpenseManager.Api.Tests.Fixtures.IngestionTestDatabase;
 
 namespace HouseholdExpenseManager.Api.Tests;
 
 public sealed class IngestionReferenceStoreTests
 {
-    private const string TestConnectionVariable = "EORA_TEST_INGESTION_POSTGRES";
     private const string FirstExternalAccount = "conta-A";
     private const string SecondExternalAccount = "conta-B";
     private const string MovementReference = "movimento-1";
@@ -251,26 +250,5 @@ public sealed class IngestionReferenceStoreTests
         {
             return false;
         }
-    }
-
-    private static DbContextOptions<AppDbContext> CreateOptions()
-    {
-        var builder = new DbContextOptionsBuilder<AppDbContext>();
-        string? connection = Environment.GetEnvironmentVariable(TestConnectionVariable);
-        return string.IsNullOrWhiteSpace(connection)
-            ? builder.UseInMemoryDatabase(Guid.NewGuid().ToString()).Options
-            : builder.UseNpgsql(connection).Options;
-    }
-
-    private static AppDbContext CreateContext(DbContextOptions<AppDbContext> options, Guid workspaceId) =>
-        new(options, new WorkspaceScope(() => workspaceId));
-
-    private static EoraUser CreateUser()
-    {
-        string username = $"ingestao-teste-{Guid.NewGuid():N}";
-        return new EoraUser
-        {
-            Username = username, NormalizedUsername = username.ToUpperInvariant(), PasswordHash = Guid.NewGuid().ToString("N")
-        };
     }
 }

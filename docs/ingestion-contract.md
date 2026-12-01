@@ -166,12 +166,17 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
 
 ## Verificação no PostgreSQL
 
-Use um banco descartável e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode o teste com a mesma conexão.
+Use um banco descartável e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode os testes com a mesma conexão.
 
 ```powershell
 dotnet ef database update --project backend/src
 $env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter FullyQualifiedName~IngestionReferenceStoreTests
+dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter "FullyQualifiedName~IngestionReferenceStoreTests|FullyQualifiedName~IngestionAdapterContractTests"
+Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
 ```
 
-Os testes criam espaços fictícios, resolvem duas origens na mesma conta interna e confirmam que a aplicação e o banco rejeitam vínculos entre espaços. Também conferem valores inválidos, itens em revisão e a transição de uma parcela prevista para confirmada com a mesma referência. Com PostgreSQL, verificam vínculos e registros de movimento concorrentes.
+O teste de contrato cadastra uma conta com um lançamento manual fictício e normaliza três versões da mesma despesa de R$ 83,42. O primeiro provedor envia valor decimal com sinal, o segundo envia centavos como inteiro e a planilha de teste usa CSV com data e valor no formato brasileiro. Cada adaptador traduz a entrada para `IngestionMovementInput` e usa a mesma porta `IIngestionNormalizer`. Os três candidatos retornam a mesma conta interna e preservam referências externas distintas.
+
+Ao repetir os movimentos em um novo contexto, a aplicação reconhece cada referência como existente e ainda entrega os candidatos à reconciliação. O Livro-caixa contém o lançamento manual original. A correspondência entre os três candidatos e o lançamento é responsabilidade da HEM-14. O leitor CSV do teste exercita o contrato interno. O importador com upload, prévia e validação por linha pertence à HEM-15.
+
+Os demais testes conferem o isolamento entre espaços, valores inválidos, itens em revisão e a transição de uma parcela prevista para confirmada com a mesma referência. Com PostgreSQL, verificam também vínculos e registros de movimento concorrentes.

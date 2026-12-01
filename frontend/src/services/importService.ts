@@ -21,6 +21,10 @@ function upload(file: File, sheet: string | null, mapping?: SpreadsheetMapping, 
 }
 
 export const importService = {
+  async runDemo(cycle: 1 | 2) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);
+    return data;
+  },
   async inspectSpreadsheet(file: File, sheet: string | null) {
     const { data } = await api.postForm<SpreadsheetInspection>(`${spreadsheet}/inspect`, upload(file, sheet));
     return data;

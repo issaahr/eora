@@ -13,6 +13,7 @@ export function useImports(page: number, batchId: string | undefined) {
   const [list, setList] = useState<{ page: number; revision: number; result: Result<ImportBatchPage> }>();
   const [detail, setDetail] = useState<{ id: string; revision: number; result: Result<ImportBatchDetail> }>();
   const [busy, setBusy] = useState(false);
+  const [demoError, setDemoError] = useState(false);
   const [actionError, setActionError] = useState<{ id: string; message: string }>();
 
   useEffect(() => {
@@ -75,6 +76,20 @@ export function useImports(page: number, batchId: string | undefined) {
     list: list?.page === page && list.revision === listRevision ? list.result : loading,
     detail: detail && detail.id === batchId && detail.revision === detailRevision ? detail.result : loading,
     busy,
+    demoError,
+    async runDemo(cycle: 1 | 2) {
+      if (busy) return undefined;
+      setBusy(true);
+      setDemoError(false);
+      try {
+        return await importService.runDemo(cycle);
+      } catch {
+        setDemoError(true);
+        return undefined;
+      } finally {
+        setBusy(false);
+      }
+    },
     actionError: actionError?.id === batchId ? actionError?.message : undefined,
     refreshList,
     refreshDetail,

@@ -713,6 +713,37 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task DemoUsesRepeatableCyclesAndKeepsVisitorsIsolated()
+    {
+        using var factory = CreateFactory(demoEnabled: true);
+        var (first, second) = await CreateUsersAsync(factory);
+        using var firstClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var secondClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var firstLogin = await TestSession.LoginAsync(firstClient, username: first.Username);
+        using var secondLogin = await TestSession.LoginAsync(secondClient, username: second.Username);
+
+        async Task<ImportBatchDetail> RunAsync(HttpClient client, int cycle)
+        {
+            using var response = await PostAsync(client, $"/api/imports/demo/{cycle}", new { });
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        }
+
+        var initial = await RunAsync(firstClient, 1);
+        Assert.Contains(initial.Items, item => item.Status == ImportItemStatus.Provisional);
+        Assert.Contains(initial.Items, item => item.Reason == "BillCoverageIncomplete");
+        Assert.Equal(initial.Batch.Id, (await RunAsync(firstClient, 1)).Batch.Id);
+        var update = await RunAsync(firstClient, 2);
+        Assert.Contains(update.Items, item => item.Status == ImportItemStatus.PossibleDuplicate);
+        Assert.Contains(update.Items, item => item.Reason == "SourceMovementChanged");
+        Assert.Contains(update.Items, item => item.Description == "Pagamento de fatura fictícia" &&
+            item.Status == ImportItemStatus.Imported);
+        using var forbidden = await secondClient.GetAsync($"/api/imports/{initial.Batch.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
+        Assert.NotEqual(initial.Batch.Id, (await RunAsync(secondClient, 1)).Batch.Id);
+    }
+
+    [PostgresFact]
     public async Task OlderPendingBatchRemainsReachableThroughPagination()
     {
         await using var factory = CreateFactory();
@@ -1189,7 +1220,7 @@ public sealed class ImportReconciliationTests
         accounts = mapping.Accounts.Select(binding => new { label = binding.Label, accountId = binding.AccountId, kind = binding.Kind.ToString() })
     });
 
-    private static WebApplicationFactory<Program> CreateFactory() =>
+    private static WebApplicationFactory<Program> CreateFactory(bool demoEnabled = false) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             string? connection = Environment.GetEnvironmentVariable(PostgresFactAttribute.Variable);
@@ -1199,6 +1230,7 @@ public sealed class ImportReconciliationTests
             }
             builder.UseEnvironment("Production");
             builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+            builder.UseSetting("Demo:Enabled", demoEnabled ? "true" : "false");
         });
 
     private static async Task<(EoraUser, EoraUser)> CreateUsersAsync(WebApplicationFactory<Program> factory)

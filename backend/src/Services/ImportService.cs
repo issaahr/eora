@@ -16,7 +16,8 @@ internal sealed class ImportService(
     IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references, BillPaymentReconciler billPayments) : IImportService
 {
     /// <inheritdoc />
-    public async Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements, CancellationToken cancellationToken)
+    public async Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements,
+        CancellationToken cancellationToken, Guid? batchIdentity = null)
     {
         if (movements.Count is < 1 or > ImportBatchRules.MaxMovements || movements.Any(movement => movement.SourceRef != sourceId))
         {
@@ -27,7 +28,7 @@ internal sealed class ImportService(
             throw new NotFoundException("Origem de ingestão não encontrada.");
         }
 
-        Guid batchId = Guid.NewGuid();
+        Guid batchId = batchIdentity ?? Guid.NewGuid();
         Guid workspaceId = store.WorkspaceId;
         store.Add(new ImportBatch
         {

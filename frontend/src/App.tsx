@@ -67,7 +67,12 @@ export function App() {
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
               <Route path="/history" element={<HistoryRoute />} />
-              <Route path="/imports" element={<ImportsPage />} />
+              <Route
+                path="/imports"
+                element={
+                  <ImportsPage demoEnabled={session.result.status === 'ready' && session.result.user.demoEnabled} />
+                }
+              />
               <Route path="/goals" element={<SavingsGoalsPage />} />
               <Route path="/person" element={<Navigate to="/history" replace />} />
               <Route path="/transactions" element={<Navigate to="/history" replace />} />

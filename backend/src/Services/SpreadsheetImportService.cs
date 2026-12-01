@@ -61,7 +61,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
                 return;
             }
 
-            id = await store.FindSpreadsheetAsync(prepared.LegacyKey, cancellationToken);
+            id = await FindLegacyBatchAsync(prepared.LegacyKeys, cancellationToken);
             if (id is not null)
             {
                 await EnsureReplayMatchesPreviewAsync(id.Value, prepared.Movements, cancellationToken);
@@ -81,6 +81,21 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         }, cancellationToken);
 
         return await imports.ProcessAsync(id!.Value, cancellationToken);
+    }
+
+    private async Task<Guid?> FindLegacyBatchAsync(IReadOnlyList<byte[]> keys, CancellationToken cancellationToken)
+    {
+        Guid? match = null;
+        foreach (byte[] key in keys)
+        {
+            if (await store.FindSpreadsheetAsync(key, cancellationToken) is not Guid id) continue;
+            if (match.HasValue && match != id)
+            {
+                throw new ConflictException("Mais de um lote anterior corresponde à planilha. Confira os lotes existentes antes de confirmar.");
+            }
+            match = id;
+        }
+        return match;
     }
 
     private async Task EnsureReplayMatchesPreviewAsync(Guid id, IReadOnlyList<IngestionMovementInput> movements,
@@ -158,14 +173,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         foreach (var row in table.Rows)
         {
             var binding = bindings.GetValueOrDefault(single ? "" : row.AccountLabel);
-            var errors = new Dictionary<string, string>(row.Errors);
-            var movement = PrepareMovement(row, binding, prospectiveSource, errors);
-            var validation = await movementValidator.ValidateAsync(movement, cancellationToken);
-            foreach (var failure in validation.Errors)
-            {
-                var field = FieldError(failure.PropertyName);
-                errors.TryAdd(field.Name, field.Message);
-            }
+            var (movement, errors) = await ValidateMovementAsync(row, binding, prospectiveSource, cancellationToken);
             if (errors.Count == 0 && binding is not null)
             {
                 movements.Add(movement);
@@ -187,21 +195,76 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
 
         byte[] hash = SHA256.HashData(file);
         string format = extension.ToLowerInvariant();
-        var legacyManifest = new
-        {
-            Hash = hash,
-            Extension = format,
-            table.Sheet,
-            mapping.Mode,
-            Accounts = mapping.Accounts.OrderBy(binding => binding.Label, StringComparer.Ordinal)
-                .Select(binding => new { binding.Label, binding.AccountId, binding.Kind })
-        };
-        byte[] legacyKey = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(legacyManifest));
         byte[] key = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             Hash = hash, Extension = format, table.Sheet, Destinations = destinations
         }));
-        return new(rows, movements, usedBindings.Values.ToArray(), key, legacyKey, table.Incomplete);
+        var legacyMappings = await ListLegacyMappingsAsync(mapping, table, destinations, prospectiveSource, cancellationToken);
+        var legacyKeys = legacyMappings.Select(legacy => LegacyKey(hash, format, table.Sheet, legacy))
+            .DistinctBy(Convert.ToBase64String).ToArray();
+        return new(rows, movements, usedBindings.Values.ToArray(), key, legacyKeys, table.Incomplete);
+    }
+
+    private async Task<IReadOnlyList<SpreadsheetMapping>> ListLegacyMappingsAsync(SpreadsheetMapping mapping,
+        SpreadsheetTable table, IReadOnlyList<EffectiveDestination> destinations, Guid source, CancellationToken cancellationToken)
+    {
+        List<SpreadsheetMapping> candidates = [mapping];
+        if (!table.HasAccountColumn || destinations.Count == 0 || table.Incomplete) return candidates;
+
+        var accepted = destinations.Select(destination => destination.Row).ToHashSet();
+        var acceptedLabels = table.Rows.Where(row => accepted.Contains(row.Number)).Select(row => row.AccountLabel)
+            .ToHashSet(StringComparer.Ordinal);
+        if (mapping.Mode == SpreadsheetMappingMode.SingleAccount)
+        {
+            if (!acceptedLabels.Contains(""))
+            {
+                var target = mapping.Accounts[0];
+                candidates.Add(new(SpreadsheetMappingMode.AccountColumn,
+                    acceptedLabels.Select(label => target with { Label = label }).ToArray()));
+                candidates.Add(new(SpreadsheetMappingMode.AccountColumn,
+                    GetLabels(table).Select(label => target with { Label = label }).ToArray()));
+            }
+            return candidates;
+        }
+
+        candidates.Add(new(SpreadsheetMappingMode.AccountColumn,
+            mapping.Accounts.Where(binding => acceptedLabels.Contains(binding.Label!)).ToArray()));
+        if (destinations.Select(destination => (destination.AccountId, destination.Kind)).Distinct().Take(2).ToArray()
+            is not [{ } common]) return candidates;
+
+        var single = new SpreadsheetAccountMapping(null, common.AccountId, common.Kind);
+        foreach (var row in table.Rows.Where(row => !accepted.Contains(row.Number)))
+        {
+            var (_, errors) = await ValidateMovementAsync(row, single, source, cancellationToken);
+            if (errors.Count == 0) return candidates;
+        }
+        candidates.Add(new(SpreadsheetMappingMode.SingleAccount, [single]));
+        return candidates;
+    }
+
+    private static byte[] LegacyKey(byte[] hash, string format, string? sheet, SpreadsheetMapping mapping) =>
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Hash = hash,
+            Extension = format,
+            Sheet = sheet,
+            mapping.Mode,
+            Accounts = mapping.Accounts.OrderBy(binding => binding.Label, StringComparer.Ordinal)
+                .Select(binding => new { binding.Label, binding.AccountId, binding.Kind })
+        }));
+
+    private async Task<(IngestionMovementInput Movement, Dictionary<string, string> Errors)> ValidateMovementAsync(
+        SpreadsheetRow row, SpreadsheetAccountMapping? binding, Guid source, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string>(row.Errors);
+        var movement = PrepareMovement(row, binding, source, errors);
+        var validation = await movementValidator.ValidateAsync(movement, cancellationToken);
+        foreach (var failure in validation.Errors)
+        {
+            var field = FieldError(failure.PropertyName);
+            errors.TryAdd(field.Name, field.Message);
+        }
+        return (movement, errors);
     }
 
     private static IngestionMovementInput PrepareMovement(SpreadsheetRow row, SpreadsheetAccountMapping? binding,
@@ -261,7 +324,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
     }
     private static string AccountReference(int id) => $"conta-{id.ToString(CultureInfo.InvariantCulture)}";
     private string PreviewIdentity(PreparedSpreadsheet prepared) =>
-        $"{store.WorkspaceId:D}:{Convert.ToBase64String(prepared.Key)}:{Convert.ToBase64String(prepared.LegacyKey)}";
+        $"{store.WorkspaceId:D}:{Convert.ToBase64String(prepared.Key)}:{Convert.ToBase64String(prepared.LegacyKeys[0])}";
 
     private bool MatchesPreview(string token, PreparedSpreadsheet prepared)
     {
@@ -277,6 +340,6 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
 
     private sealed record PreparedSpreadsheet(IReadOnlyList<SpreadsheetRowPreview> Rows,
         IReadOnlyList<IngestionMovementInput> Movements, IReadOnlyList<SpreadsheetAccountMapping> Bindings,
-        byte[] Key, byte[] LegacyKey, bool Incomplete);
+        byte[] Key, IReadOnlyList<byte[]> LegacyKeys, bool Incomplete);
     private sealed record EffectiveDestination(int Row, int AccountId, IngestionAccountKind Kind);
 }

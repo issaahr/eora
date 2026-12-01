@@ -339,6 +339,68 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task FirstReplayOfPendingLegacyBatchesReusesEitherEquivalentMappingMode()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        Guid workspace = user.Workspace.Id;
+        var (account, otherAccount) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            return (await accounts.CreateAsync(new("Conta fictícia"), default),
+                await accounts.CreateAsync(new("Outra conta fictícia"), default));
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        var single = new SpreadsheetMapping(SpreadsheetMappingMode.SingleAccount,
+            [new(null, account.Id, IngestionAccountKind.BankAccount)]);
+        var column = new SpreadsheetMapping(SpreadsheetMappingMode.AccountColumn,
+            [new("Origem", account.Id, IngestionAccountKind.BankAccount)]);
+
+        async Task<Guid> ConfirmAsync(byte[] file, SpreadsheetMapping mapping)
+        {
+            string serialized = SerializeSpreadsheetMapping(mapping);
+            using var previewResponse = await SendSpreadsheetAsync(client, "preview", "legacy.csv", file, csrf, serialized);
+            previewResponse.EnsureSuccessStatusCode();
+            var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+            using var result = await SendSpreadsheetAsync(client, "confirm", "legacy.csv", file, csrf, serialized, preview.PreviewToken);
+            result.EnsureSuccessStatusCode();
+            var batch = (await result.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+            Assert.Equal(ImportItemStatus.Imported, Assert.Single(batch.Items).Status);
+            return batch.Batch.Id;
+        }
+
+        byte[] last = [];
+        foreach (var (legacy, replay, day) in new[] { (single, column, 2), (column, single, 3) })
+        {
+            var date = new DateOnly(2026, 10, day);
+            byte[] file = Encoding.UTF8.GetBytes($"data;valor;descricao;tipo;conta\n{day:D2}/10/2026;4,50;Compra fictícia;debito;Origem");
+            Guid id = await InWorkspaceAsync(factory, workspace, async services =>
+            {
+                var references = services.GetRequiredService<IIngestionReferenceStore>();
+                Guid source = await references.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, default);
+                string accountRef = $"conta-{account.Id}";
+                await references.BindAccountAsync(source, accountRef, account.Id, IngestionAccountKind.BankAccount, default);
+                Guid batch = await services.GetRequiredService<IImportService>().RecordAsync(source,
+                    [new(source, accountRef, "linha-2", date, "Compra fictícia", IngestionDirection.Debit, 4.50m, "BRL")], default);
+                await SetLegacySpreadsheetKeyAsync(services, workspace, batch, file, legacy);
+                return batch;
+            });
+            var results = await Task.WhenAll(ConfirmAsync(file, replay), ConfirmAsync(file, replay));
+            Assert.All(results, actual => Assert.Equal(id, actual));
+            last = file;
+        }
+
+        Assert.Equal(2, (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items.Count);
+        var before = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal(2, before.TotalCount);
+        Assert.Equal("9.00", before.ExpenseDecimal);
+        await ConfirmAsync(last, single with { Accounts = [new(null, otherAccount.Id, IngestionAccountKind.BankAccount)] });
+        Assert.Equal(3, (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items.Count);
+    }
+
+    [PostgresFact]
     public async Task ReplayAndProviderReplacementPreserveLedgerIdentityCategoryAndTotals()
     {
         await using var factory = CreateFactory();

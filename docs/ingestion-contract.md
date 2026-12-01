@@ -32,6 +32,8 @@ Ao criar o vínculo, a origem autorizada informa o tipo interno `BankAccount` ou
 | `operationHint` | — | Indício traduzido pelo adaptador. `CardCharge` e `CardBillPayment` identificam, respectivamente, cobrança no cartão e possível pagamento de fatura. A direção por si só não define receita, despesa ou transferência. |
 | `card` | Para `CardCharge` | Metadados da compra, da parcela e da fatura. |
 
+Na criação de uma despesa, a ingestão procura a sugestão pelo nome normalizado no catálogo do espaço. Sem correspondência, usa a mesma descrição após aparar espaços nas pontas e ignorar diferenças entre maiúsculas e minúsculas. A categoria só é sugerida se todas as decisões manuais anteriores para a descrição no espaço apontarem para a mesma categoria. Um histórico vazio, decisões divergentes ou uma escolha explícita de deixar sem categoria impedem essa sugestão por descrição.
+
 Na implementação, use **enums para os conjuntos fechados** de direção, situação, indício de operação, estado de fatura e resultado da validação. Use **constantes nomeadas e centralizadas** para valores fixos da regra de negócio, como moeda, fuso, precisão, escala e limites de campos. Reaproveite as definições do Livro-caixa. O adaptador converte os valores da fonte para essas definições antes de entregá-los ao contrato.
 
 ## Cobranças de cartão e mês do consolidado

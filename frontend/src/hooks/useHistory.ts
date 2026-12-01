@@ -32,6 +32,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     accountId: null,
     type: initialFilters.type ?? null,
     category: initialFilters.category ?? null,
+    pendingCategoryReview: false,
   });
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -121,6 +122,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     const destinationAccountId = 'destinationAccountId' in entry ? entry.destinationAccountId : null;
     setHistoryStatus('loading');
     setQuery((current) => ({
+      ...current,
       month: entry.transactionDate.slice(0, 7),
       page: 1,
       accountId:
@@ -165,6 +167,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setAccount: (accountId: number | null) => changeQuery({ accountId, page: 1 }),
     setType: (type: TransactionType | null) => changeQuery({ type, page: 1 }),
     setCategoryFilter: (category: CategoryFilter) => changeQuery({ category, page: 1 }),
+    setPendingCategoryReview: (pendingCategoryReview: boolean) => changeQuery({ pendingCategoryReview, page: 1 }),
     setPage: (page: number) => changeQuery({ page }),
     accounts,
     accountsStatus,

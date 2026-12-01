@@ -276,14 +276,27 @@ internal sealed class ImportService(
             LinkPayer(payer, match.Id);
             return;
         }
-        if (proposed.Type == TransactionType.Expense && movement.SuggestedCategory is { } name)
+        if (proposed.Type == TransactionType.Expense)
         {
-            proposed.CategoryId = await store.FindCategoryAsync(Category.NormalizeName(name), cancellationToken);
+            proposed.CategoryId = await SuggestCategoryAsync(movement, cancellationToken);
         }
         store.Add(proposed);
         await store.SaveAsync(cancellationToken);
         Link(item, reference, proposed.Id, fingerprint, ImportItemStatus.Imported);
         LinkPayer(payer, proposed.Id);
+    }
+
+    private async Task<int?> SuggestCategoryAsync(IngestionMovementInput movement, CancellationToken cancellationToken)
+    {
+        if (movement.SuggestedCategory is { } name &&
+            await store.FindCategoryAsync(Category.NormalizeName(name), cancellationToken) is int sourceCategoryId)
+        {
+            return sourceCategoryId;
+        }
+
+        const int conflictingChoiceCount = 2;
+        var choices = await store.FindManualCategoryChoicesAsync(movement.Description, conflictingChoiceCount, cancellationToken);
+        return choices.Count == 1 ? choices[0] : null;
     }
 
     private async Task<PayerReference?> PreparePayerReferenceAsync(

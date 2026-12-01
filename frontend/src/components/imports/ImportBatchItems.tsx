@@ -1,4 +1,6 @@
-import { Button, Divider, Stack, Typography } from '@mui/material';
+import { Button, Divider, Stack, TextField, Typography } from '@mui/material';
+import { useState } from 'react';
+import { z } from 'zod';
 
 import type { ImportItem, ImportReviewRequest, ImportStatus } from '../../types/imports';
 import { monthLabel } from '../../utils/calendar';
@@ -36,14 +38,65 @@ function dateLabel(value: string) {
   return value === '0001-01-01' ? 'Data indisponível' : value.split('-').reverse().join('/');
 }
 
+function BillingDateForm({
+  item,
+  disabled,
+  onConfirm,
+}: {
+  item: ImportItem;
+  disabled: boolean;
+  onConfirm: (number: number, billingDueDate: string) => void;
+}) {
+  const [date, setDate] = useState('');
+  const [error, setError] = useState<string>();
+  return (
+    <Stack
+      component="form"
+      noValidate
+      direction={{ xs: 'column', sm: 'row' }}
+      spacing={2}
+      sx={{ alignItems: { sm: 'flex-start' } }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (disabled) return;
+        if (!z.iso.date().safeParse(date).success || date < item.date) {
+          setError('Informe um vencimento igual ou posterior à data da compra.');
+          return;
+        }
+        setError(undefined);
+        onConfirm(item.number, date);
+      }}
+    >
+      <TextField
+        type="date"
+        label="Vencimento da fatura"
+        value={date}
+        disabled={disabled}
+        error={Boolean(error)}
+        helperText={error}
+        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: item.date } }}
+        onChange={(event) => {
+          setDate(event.target.value);
+          setError(undefined);
+        }}
+      />
+      <Button type="submit" variant="outlined" disabled={disabled}>
+        Confirmar vencimento
+      </Button>
+    </Stack>
+  );
+}
+
 export function ImportBatchItems({
   items,
   disabled,
   onReview,
+  onConfirmBillingDate,
 }: {
   items: ImportItem[];
   disabled: boolean;
   onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
+  onConfirmBillingDate: (number: number, billingDueDate: string) => void;
 }) {
   return (
     <Stack component="ul" divider={<Divider component="li" />} spacing={3} sx={{ listStyle: 'none', p: 0, m: 0 }}>
@@ -69,9 +122,14 @@ export function ImportBatchItems({
           {!item.reason &&
             item.issues.map(({ code, field }) => (
               <Typography key={`${field}:${code}`} color="text.secondary">
-                {messages[code] ?? 'Confira os dados do movimento na origem.'}
+                {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
+                  ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
+                  : (messages[code] ?? 'Confira os dados do movimento na origem.')}
               </Typography>
             ))}
+          {item.canConfirmBillingDate && (
+            <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
+          )}
           {item.status === 'PossibleDuplicate' && (
             <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
               {item.matches.length === 0 && (

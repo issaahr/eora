@@ -128,6 +128,32 @@ public sealed class ImportReconciliationTests
         });
         using var incompatible = await SendSpreadsheetAsync(client, "preview", "movimentos.csv", csv, token, bankMappingForCard);
         Assert.Equal(HttpStatusCode.Conflict, incompatible.StatusCode);
+
+        var pending = csvBatch.Items[3];
+        Assert.True(pending.CanConfirmBillingDate);
+        string billingPath = $"/api/imports/{csvBatch.Batch.Id}/items/{pending.Number}/billing-date";
+        DateOnly due = new(2026, 12, 10);
+        using var foreignDate = await PostAsync(otherClient, billingPath, new ConfirmImportBillingDateRequest(due));
+        Assert.Equal(HttpStatusCode.NotFound, foreignDate.StatusCode);
+        using var invalidDate = await PostAsync(client, billingPath, new ConfirmImportBillingDateRequest(October));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDate.StatusCode);
+        using var confirmedDate = await PostAsync(client, billingPath, new ConfirmImportBillingDateRequest(due));
+        confirmedDate.EnsureSuccessStatusCode();
+        var confirmedItem = (await confirmedDate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3];
+        Assert.Equal(ImportItemStatus.Imported, confirmedItem.Status);
+        Assert.False(confirmedItem.CanConfirmBillingDate);
+        using var repeatedDate = await PostAsync(client, billingPath, new ConfirmImportBillingDateRequest(due));
+        repeatedDate.EnsureSuccessStatusCode();
+        Assert.Equal(confirmedItem.TransactionId, (await repeatedDate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3].TransactionId);
+        using var duplicateDate = await PostAsync(client, $"/api/imports/{excelBatch.Batch.Id}/items/{pending.Number}/billing-date",
+            new ConfirmImportBillingDateRequest(due));
+        duplicateDate.EnsureSuccessStatusCode();
+        var duplicateItem = (await duplicateDate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3];
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, duplicateItem.Status);
+        Assert.Equal(confirmedItem.TransactionId, Assert.Single(duplicateItem.Matches).Id);
+        var december = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-12-01"))!;
+        Assert.Equal("12.34", december.ExpenseDecimal);
+        Assert.Equal(due, Assert.Single(december.Items).BillingDueDate);
     }
 
     [PostgresFact]

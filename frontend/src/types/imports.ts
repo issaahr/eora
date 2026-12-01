@@ -30,6 +30,7 @@ export type ImportMatch = {
 };
 
 export type ImportItem = {
+  canConfirmBillingDate: boolean;
   number: number;
   description: string;
   amountDecimal: string;

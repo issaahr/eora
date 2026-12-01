@@ -52,4 +52,8 @@ export const importService = {
     const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/resolve`, request);
     return data;
   },
+  async confirmBillingDate(id: string, item: number, billingDueDate: string) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/billing-date`, { billingDueDate });
+    return data;
+  },
 };

@@ -14,6 +14,23 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class ImportController(IImportService service) : ControllerBase
 {
+    /// <summary>Confirma o vencimento de uma cobrança de cartão pendente em um lote de planilha.</summary>
+    /// <param name="batchId">Identificador do lote de planilha.</param>
+    /// <param name="number">Número do item no lote.</param>
+    /// <param name="request">Data confirmada de vencimento da fatura.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Resultado do lote com a cobrança reconciliada ou encaminhada para revisão de duplicata.</returns>
+    [HttpPost("{batchId:guid}/items/{number:int}/billing-date")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> ConfirmBillingDate(Guid batchId, int number,
+        [Required] ConfirmImportBillingDateRequest request, CancellationToken cancellationToken) =>
+        Ok(await service.ConfirmBillingDateAsync(batchId, number, request, cancellationToken));
+
     /// <summary>Lista os lotes do espaço autenticado em páginas de até 50 registros.</summary>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <param name="page">Número da página, a partir de um.</param>

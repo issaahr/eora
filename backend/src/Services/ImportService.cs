@@ -89,6 +89,7 @@ internal sealed class ImportService(
         foreach (var item in batch.Items.OrderBy(item => item.Number))
         {
             var movement = ReadMovement(item);
+            var issues = ReadIssues(item);
             List<ImportMatch> matches = [];
             if (item.Status == ImportItemStatus.PossibleDuplicate)
             {
@@ -104,7 +105,7 @@ internal sealed class ImportService(
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
                 movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId, item.Reason?.ToString(),
-                item.Issues is null ? [] : JsonSerializer.Deserialize<IngestionIssue[]>(item.Issues)!, matches));
+                issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues)));
         }
         var summary = new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, results.Count,
             results.Count(item => item.Status is ImportItemStatus.Imported or ImportItemStatus.AlreadyImported),
@@ -135,6 +136,54 @@ internal sealed class ImportService(
         }, cancellationToken);
         return await GetAsync(batchId, cancellationToken);
     }
+
+    /// <inheritdoc />
+    public async Task<ImportBatchDetail> ConfirmBillingDateAsync(Guid batchId, int number, ConfirmImportBillingDateRequest request,
+        CancellationToken cancellationToken)
+    {
+        var batch = await store.GetBatchAsync(batchId, cancellationToken);
+        if (batch.SpreadsheetKey is null)
+        {
+            throw new ConflictException("A confirmação manual do vencimento é disponível para lotes de planilha.");
+        }
+
+        await store.InTransactionAsync(async () =>
+        {
+            var item = await store.GetItemAsync(batchId, number, cancellationToken);
+            var movement = ReadMovement(item);
+            if (movement.Card is { BillingStatus: IngestionBillingStatus.Confirmed } confirmed &&
+                confirmed.BillingDueDate == request.BillingDueDate)
+            {
+                return;
+            }
+
+            if (!CanConfirmBillingDate(item, movement, ReadIssues(item)) || movement.Card is not { } card)
+            {
+                throw new ConflictException("Este item não está pendente de confirmação de vencimento.");
+            }
+            if (request.BillingDueDate == DateOnly.MinValue || request.BillingDueDate < (card.PurchaseDate ?? movement.MovementDate))
+            {
+                throw new BusinessException("O vencimento da fatura deve ser igual ou posterior à data da compra.");
+            }
+
+            var updated = movement with
+            {
+                Card = card with { BillingStatus = IngestionBillingStatus.Confirmed, BillingDueDate = request.BillingDueDate }
+            };
+            item.Payload = JsonSerializer.Serialize(updated);
+            await ApplyAsync(item, null, cancellationToken);
+            await store.SaveAsync(cancellationToken);
+        }, cancellationToken);
+        return await GetAsync(batchId, cancellationToken);
+    }
+
+    private static IngestionIssue[] ReadIssues(ImportBatchItem item) =>
+        item.Issues is null ? [] : JsonSerializer.Deserialize<IngestionIssue[]>(item.Issues)!;
+
+    private static bool CanConfirmBillingDate(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
+        item.Status == ImportItemStatus.NeedsReview && movement.OperationHint == IngestionOperationHint.CardCharge &&
+        movement.Card is { BillingStatus: IngestionBillingStatus.Unknown } &&
+        issues is [{ Code: IngestionIssueCode.UnknownBillingMonth }];
 
     private async Task ApplyAsync(ImportBatchItem item, ResolveImportItemRequest? decision, CancellationToken cancellationToken)
     {

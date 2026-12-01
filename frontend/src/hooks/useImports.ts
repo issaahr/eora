@@ -54,12 +54,14 @@ export function useImports(page: number, batchId: string | undefined) {
       refreshList();
       return true;
     } catch (error) {
-      const conflict = isAxiosError(error) && error.response?.status === 409;
+      const response = isAxiosError<{ detail?: string }>(error) ? error.response : undefined;
       setActionError({
         id: batchId,
-        message: conflict
-          ? 'A revisão mudou. Confira os dados atualizados do lote.'
-          : 'Não foi possível concluir a ação. Tente novamente.',
+        message:
+          response?.data?.detail ||
+          (response?.status === 409
+            ? 'A revisão mudou. Confira os dados atualizados do lote.'
+            : 'Não foi possível concluir a ação. Tente novamente.'),
       });
       refreshDetail();
       refreshList();
@@ -78,5 +80,6 @@ export function useImports(page: number, batchId: string | undefined) {
     refreshDetail,
     retry: () => run(importService.retry),
     resolve: (number: number, request: ImportReviewRequest) => run((id) => importService.resolve(id, number, request)),
+    confirmBillingDate: (number: number, due: string) => run((id) => importService.confirmBillingDate(id, number, due)),
   };
 }

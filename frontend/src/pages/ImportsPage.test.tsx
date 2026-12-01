@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -29,6 +29,7 @@ const detail: ImportBatchDetail = {
   items: [
     {
       number: 1,
+      canConfirmBillingDate: false,
       description: 'Mercado fictício da nova origem',
       amountDecimal: '83.42',
       currency: 'BRL',
@@ -49,6 +50,7 @@ const detail: ImportBatchDetail = {
     },
     {
       number: 2,
+      canConfirmBillingDate: false,
       description: 'Outro movimento fictício',
       amountDecimal: '10.00',
       currency: 'BRL',
@@ -69,6 +71,37 @@ function renderImports() {
     </MemoryRouter>,
   );
 }
+
+it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => {
+  const charge = {
+    ...detail.items[0],
+    status: 'NeedsReview' as const,
+    canConfirmBillingDate: true,
+    reason: null,
+    issues: [{ field: 'Card', code: 'UnknownBillingMonth' }],
+    matches: [],
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : { batch, items: [charge] },
+  }));
+  vi.mocked(api.post).mockResolvedValue({
+    data: { batch, items: [{ ...charge, status: 'Imported', canConfirmBillingDate: false, issues: [] }] },
+  });
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  const date = await screen.findByLabelText('Vencimento da fatura');
+  fireEvent.change(date, { target: { value: '2026-10-01' } });
+  await user.click(screen.getByRole('button', { name: 'Confirmar vencimento' }));
+  expect(screen.getByText(/Informe um vencimento igual/)).toBeVisible();
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.change(date, { target: { value: '2026-11-10' } });
+  await user.click(screen.getByRole('button', { name: 'Confirmar vencimento' }));
+  expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-date', {
+    billingDueDate: '2026-11-10',
+  });
+  expect(await screen.findByText(/· Importado/)).toBeVisible();
+});
 
 beforeEach(() => vi.resetAllMocks());
 

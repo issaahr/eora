@@ -37,4 +37,13 @@ public interface IImportService
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Resultado atualizado do lote.</returns>
     Task<ImportBatchDetail> ResolveAsync(Guid batchId, int number, ResolveImportItemRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Confirma o vencimento de uma cobrança de planilha pendente, mantendo sua referência.</summary>
+    /// <param name="batchId">Identificador do lote de planilha.</param>
+    /// <param name="number">Número do item dentro do lote.</param>
+    /// <param name="request">Vencimento confirmado da fatura.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Resultado do lote após reconciliar a cobrança confirmada.</returns>
+    Task<ImportBatchDetail> ConfirmBillingDateAsync(Guid batchId, int number, ConfirmImportBillingDateRequest request,
+        CancellationToken cancellationToken);
 }

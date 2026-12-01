@@ -354,6 +354,7 @@ Um adaptador autorizado usa `IImportService.RecordAsync` para registrar de 1 a 1
 | Processar | `POST /api/imports/{batchId}/retry` | `200` com o resultado da execução. Os itens concluídos mantêm os IDs. |
 | Confirmar duplicata | `POST /api/imports/{batchId}/items/1/resolve` com `{"decision":"MatchExisting","transactionId":42}` | `200` e referência vinculada ao lançamento 42, que precisa constar nas correspondências atuais. |
 | Manter distinto | Mesma rota com `{"decision":"KeepSeparate"}` | `200` e lançamento novo com ID próprio. |
+| Confirmar vencimento | `POST /api/imports/{batchId}/items/{number}/billing-date` com `{"billingDueDate":"2026-12-10"}` | `200` com o resultado da reconciliação da cobrança pendente da planilha. Repetir a mesma data preserva o resultado. |
 
 Lotes de outro espaço retornam `404`. Uma decisão sobre item já resolvido ou uma correspondência que mudou retorna `409`. Os resultados preservam os motivos por item, inclusive operações alteradas na origem e pagamentos que aguardam a cobertura da fatura.
 
@@ -384,6 +385,8 @@ curl.exe -fsS @headers @fields --form-string "previewToken=$($preview.previewTok
 ```
 
 Em um espaço sem lançamentos correspondentes, o modelo aplica três movimentos e encaminha a compra sem vencimento para revisão. Repita a confirmação e confira o mesmo `batch.id`. No Livro-caixa, a despesa de R$ 83,42 e a receita de R$ 1.800,00 pertencem a outubro. A compra de R$ 50,25 pertence a novembro.
+
+Para completar o exemplo, confirme `2026-12-10` no quarto item desse lote. Consulte dezembro e confira uma única compra de R$ 12,34. Uma data anterior à compra retorna `400`. Um item incompatível ou outro vencimento para uma cobrança já confirmada retorna `409`.
 
 ### Verificar reconciliação no PostgreSQL
 

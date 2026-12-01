@@ -18,7 +18,7 @@ internal sealed class ImportBatchItem
     public Guid WorkspaceId { get; init; }
     public Guid BatchId { get; init; }
     public int Number { get; init; }
-    public required string Payload { get; init; }
+    public required string Payload { get; set; }
     public ImportItemStatus Status { get; set; }
     public int Attempts { get; set; }
     public ImportItemReason? Reason { get; set; }

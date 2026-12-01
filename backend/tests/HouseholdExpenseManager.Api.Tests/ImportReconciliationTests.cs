@@ -363,8 +363,13 @@ public sealed class ImportReconciliationTests
     private static WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            string? connection = Environment.GetEnvironmentVariable(PostgresFactAttribute.Variable);
+            if (string.IsNullOrWhiteSpace(connection))
+            {
+                throw new InvalidOperationException($"Configure {PostgresFactAttribute.Variable} para executar os testes relacionais.");
+            }
             builder.UseEnvironment("Production");
-            builder.UseSetting("ConnectionStrings:DefaultConnection", Environment.GetEnvironmentVariable(PostgresFactAttribute.Variable));
+            builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
         });
 
     private static async Task<(EoraUser, EoraUser)> CreateUsersAsync(WebApplicationFactory<Program> factory)
@@ -423,8 +428,11 @@ public sealed class ImportReconciliationTests
 
         public PostgresFactAttribute()
         {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)))
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)) &&
+                !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+            {
                 Skip = $"Configure {Variable} para rodar a reconciliação no PostgreSQL.";
+            }
         }
     }
 }

@@ -56,5 +56,32 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Test in Release
-        run: dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --configuration Release
+      - name: Migrate and test in Release with PostgreSQL
+        shell: bash
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD
+          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          printf '::add-mask::%s\n' "$POSTGRES_PASSWORD"
+          postgres_id="$(docker run --detach --rm --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD --env POSTGRES_DB=eora_ci postgres:16-alpine)"
+          trap 'docker stop "$postgres_id" >/dev/null' EXIT
+          for attempt in {1..30}; do
+            if docker exec "$postgres_id" pg_isready -h 127.0.0.1 -U postgres -d eora_ci -q; then
+              break
+            fi
+            if (( attempt == 30 )); then
+              printf '%s\n' 'PostgreSQL did not become ready.' >&2
+              exit 1
+            fi
+            sleep 1
+          done
+
+          postgres_endpoint="$(docker port "$postgres_id" 5432/tcp)"
+          export ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=${postgres_endpoint##*:};Database=eora_ci;Username=postgres;Password=$POSTGRES_PASSWORD"
+          export EORA_TEST_INGESTION_POSTGRES="$ConnectionStrings__DefaultConnection"
+          dotnet tool install dotnet-ef --tool-path "$RUNNER_TEMP/eora-ef" --version 10.0.10
+          dotnet restore backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj
+          "$RUNNER_TEMP/eora-ef/dotnet-ef" database update --project backend/src --configuration Release
+          dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --configuration Release --no-restore

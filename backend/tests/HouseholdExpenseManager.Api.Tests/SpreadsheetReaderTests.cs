@@ -52,6 +52,21 @@ public sealed class SpreadsheetReaderTests
     }
 
     [Fact]
+    public void PreviewLimitsCellSamplesAndTotalContent()
+    {
+        const string header = "data;valor;descricao;tipo";
+        var reader = new SpreadsheetReader();
+        byte[] file = Encoding.UTF8.GetBytes($"{header}\n05/10/2026;83,42;{new string('x', 300)};debito");
+        var row = Assert.Single(reader.Read(file, ".csv", null).Rows);
+        Assert.Contains("caracteres", row.Errors[SpreadsheetReader.Description]);
+        Assert.True(row.Cells[SpreadsheetReader.Description].Length < 100);
+
+        string line = $"05/10/2026;83,42;{new string('x', 250)};debito";
+        byte[] large = Encoding.UTF8.GetBytes(header + "\n" + string.Join('\n', Enumerable.Repeat(line, 100)));
+        Assert.Contains("Divida", Assert.Throws<BusinessException>(() => reader.Read(large, ".csv", null)).Message);
+    }
+
+    [Fact]
     public void ExcelOffersOnlyVisibleSheetsAndPreservesFormulaErrorsAndThe1904Calendar()
     {
         using var file = new MemoryStream();

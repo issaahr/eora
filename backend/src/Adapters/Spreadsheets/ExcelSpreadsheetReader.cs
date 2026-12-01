@@ -14,6 +14,7 @@ internal static class ExcelSpreadsheetReader
     private const int MaxExpandedBytes = 4 * 1024 * 1024;
     private const int MaxPackageParts = 128;
     private const int MaxColumn = 16384;
+    private const int MaxSheetNameCharacters = 31;
     private const int ExcelLeapBugSerial = 60;
     private static readonly DateOnly Epoch1900 = new(1899, 12, 31);
     private static readonly DateOnly Epoch1904 = new(1904, 1, 1);
@@ -35,7 +36,8 @@ internal static class ExcelSpreadsheetReader
                 .Where(sheet => sheet.Id?.Value is { } id && workbook.GetPartById(id) is WorksheetPart)
                 .ToArray() ?? [];
             string[] names = sheets.Select(sheet => sheet.Name?.Value ?? "").ToArray();
-            if (names.Length == 0 || names.Any(string.IsNullOrWhiteSpace) || names.Distinct().Count() != names.Length)
+            if (names.Length == 0 || names.Any(name => string.IsNullOrWhiteSpace(name) || name.Length > MaxSheetNameCharacters) ||
+                names.Distinct().Count() != names.Length)
             {
                 throw new BusinessException("O arquivo deve conter pelo menos uma aba visível com nome válido.");
             }

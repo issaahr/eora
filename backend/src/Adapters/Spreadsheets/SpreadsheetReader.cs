@@ -17,6 +17,9 @@ public sealed record SpreadsheetTable(IReadOnlyList<string> Sheets, string? Shee
 public sealed class SpreadsheetReader
 {
     public const int MaxFileBytes = 60 * 1024;
+    internal const int MaxCellCharacters = Entities.Transaction.DescriptionMaxLength;
+    private const int DisplaySampleCharacters = 80;
+    private const int MaxPreviewCellCharacters = 24 * 1024;
     public const string Date = "data";
     public const string Amount = "valor";
     public const string Description = "descricao";
@@ -72,6 +75,7 @@ public sealed class SpreadsheetReader
         }
 
         List<SpreadsheetRow> result = [];
+        int previewCharacters = 0;
         while (rows.MoveNext())
         {
             RawRow row = rows.Current;
@@ -99,7 +103,24 @@ public sealed class SpreadsheetReader
                     continue;
                 }
 
-                cells[name] = cell.Text.Trim();
+                if (cell.Text.Length > MaxCellCharacters)
+                {
+                    int end = DisplaySampleCharacters;
+                    if (char.IsHighSurrogate(cell.Text[end - 1])) end--;
+                    cells[name] = cell.Text[..end] + "…";
+                    errors[name] = $"Limite o conteúdo da célula a {MaxCellCharacters} caracteres.";
+                }
+                else
+                {
+                    cells[name] = cell.Text.Trim();
+                }
+                previewCharacters += cells[name].Length;
+                if (previewCharacters > MaxPreviewCellCharacters)
+                {
+                    throw new BusinessException("A prévia excede o limite de conteúdo. Divida os movimentos em arquivos menores.");
+                }
+                if (errors.ContainsKey(name)) continue;
+
                 if (cell.Error is { } error)
                 {
                     errors[name] = error;

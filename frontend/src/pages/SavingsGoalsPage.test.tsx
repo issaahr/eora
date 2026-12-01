@@ -1,0 +1,80 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { App } from '../App';
+import { api } from '../services/api';
+import type { SavingsContribution, SavingsGoal } from '../types/savingsGoal';
+
+vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
+vi.mock('../services/sessionService', () => ({
+  sessionService: {
+    get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
+  },
+}));
+
+beforeEach(() => vi.resetAllMocks());
+
+it('abre Metas pela navegação e registra um aporte vinculado com centavos', async () => {
+  const user = userEvent.setup();
+  const goal: SavingsGoal = {
+    id: 18,
+    name: 'Viagem',
+    targetAmountDecimal: '1200.00',
+    targetDate: '2027-02-28',
+    reservedAmountDecimal: '0.00',
+    remainingAmountDecimal: '1200.00',
+    progressPercent: 0,
+    monthlyAmountDecimal: '400.00',
+    status: 'Active',
+    version: 'goal-version',
+  };
+  const transfer = { id: 42, date: '2026-12-01', description: 'Para a reserva', amountDecimal: '500.00' };
+  let contribution: SavingsContribution | undefined;
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/savings-goals') return { data: [goal] };
+    if (url === '/api/savings-goals/18/contributions') return { data: contribution ? [contribution] : [] };
+    if (url === '/api/savings-goals/available-transfers') return { data: { items: [transfer], hasNext: false } };
+    throw new Error('Caminho inesperado');
+  });
+  vi.mocked(api.put).mockImplementation(async (url) => {
+    contribution = {
+      id: url.slice(url.lastIndexOf('/') + 1),
+      transfer,
+      amountDecimal: '300.01',
+      version: 'contribution-version',
+    };
+    goal.reservedAmountDecimal = '300.01';
+    goal.remainingAmountDecimal = '899.99';
+    goal.progressPercent = 25;
+    goal.monthlyAmountDecimal = '300.00';
+    return { data: contribution };
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/limits']}>
+      <App />
+    </MemoryRouter>,
+  );
+  const navigation = await screen.findByRole('navigation', { name: 'Navegação principal' });
+  await user.click(within(navigation).getByRole('link', { name: 'Metas' }));
+  expect(await screen.findByRole('heading', { name: 'Viagem' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Ver aportes' }));
+  expect(await screen.findByText('Nenhum aporte registrado.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Novo aporte' }));
+  const form = within(await screen.findByRole('dialog'));
+  fireEvent.change(form.getByRole('textbox', { name: 'Valor do aporte (R$)' }), { target: { value: '300,01' } });
+  await user.click(form.getByRole('button', { name: 'Vincular transferência' }));
+  await user.click(await form.findByRole('button', { name: /Para a reserva/ }));
+  await user.click(form.getByRole('button', { name: 'Salvar aporte' }));
+
+  expect(await screen.findByText('Aporte salvo.')).toBeVisible();
+  expect(await screen.findByText(/899,99 restantes/)).toBeVisible();
+  expect(await screen.findByText(/Transferência vinculada: Para a reserva/)).toBeVisible();
+  expect(api.put).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/api\/savings-goals\/18\/contributions\/[\da-f-]+$/),
+    { amount: '300.01', transferId: 42 },
+    undefined,
+  );
+});

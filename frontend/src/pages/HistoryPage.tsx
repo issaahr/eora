@@ -46,7 +46,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const [dialog, setDialog] = useState<LedgerDialog | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
-  const [editConflict, setEditConflict] = useState(false);
+  const [editConflict, setEditConflict] = useState('');
   const [categoryReviewed, setCategoryReviewed] = useState(false);
   const createEntryKey = useRef<string | null>(null);
   const historyHeading = useRef<HTMLHeadingElement>(null);
@@ -108,13 +108,14 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     closeDialog();
   }
 
-  async function changeEntry(action: Promise<void>) {
-    setEditConflict(false);
+  async function changeEntry(action: Promise<void>, showConflictDetail = false) {
+    setEditConflict('');
     try {
       await action;
     } catch (error) {
-      if (!isAxiosError(error) || error.response?.status !== 409) throw error;
-      setEditConflict(true);
+      if (!isAxiosError<{ detail?: string }>(error) || error.response?.status !== 409) throw error;
+      const detail = showConflictDetail ? error.response.data?.detail : undefined;
+      setEditConflict(detail || 'O lançamento foi alterado. Confira os dados atualizados antes de tentar novamente.');
       history.retryHistory();
       closeAfterHistoryChange();
       return false;
@@ -147,7 +148,8 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     setDeleteError(false);
     setIsDeleting(true);
     try {
-      await changeEntry(history.deleteEntry(manualKindByType[pendingDelete.type], pendingDelete));
+      const kind = manualKindByType[pendingDelete.type];
+      await changeEntry(history.deleteEntry(kind, pendingDelete), kind === 'transfer');
     } catch {
       setDeleteError(true);
     } finally {
@@ -158,8 +160,8 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   return (
     <Stack spacing={3}>
       {editConflict && (
-        <Alert severity="warning" onClose={() => setEditConflict(false)}>
-          O lançamento foi alterado. Confira os dados atualizados antes de tentar novamente.
+        <Alert severity="warning" onClose={() => setEditConflict('')}>
+          {editConflict}
         </Alert>
       )}
       {categoryReviewed && (

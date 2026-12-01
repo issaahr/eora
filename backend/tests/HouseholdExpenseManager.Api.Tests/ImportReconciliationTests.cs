@@ -204,6 +204,9 @@ public sealed class ImportReconciliationTests
         var december = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-12-01"))!;
         Assert.Equal("12.34", december.ExpenseDecimal);
         Assert.Equal(due, Assert.Single(december.Items).BillingDueDate);
+        using var replayAfterBilling = await SendSpreadsheetAsync(client, "confirm", "movimentos.csv", csv, token, mapping, preview.PreviewToken);
+        replayAfterBilling.EnsureSuccessStatusCode();
+        Assert.Equal(confirmedItem.TransactionId, (await replayAfterBilling.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3].TransactionId);
     }
 
     [PostgresFact]
@@ -234,6 +237,59 @@ public sealed class ImportReconciliationTests
         }));
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, statuses.Order());
         Assert.Single((await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
+    }
+
+    [PostgresFact]
+    public async Task SpreadsheetReplayRejectsLegacyPendingRowsOutsideTheCurrentPreview()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        byte[] file = Encoding.UTF8.GetBytes("""
+            data;valor;descricao;tipo;operacao
+            01/10/2026;1,00;Linha válida;debito;
+            02/10/2026;2,00;Linha excluída;debito;transferencia
+            """);
+        var (batchId, mapping, key) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, default);
+            string accountRef = $"conta-{account.Id}";
+            await references.BindAccountAsync(source, accountRef, account.Id, IngestionAccountKind.BankAccount, default);
+            var movement = new IngestionMovementInput(source, accountRef, "linha-2", October, "Linha válida",
+                IngestionDirection.Debit, 1.00m, "BRL");
+            Guid batch = await services.GetRequiredService<IImportService>().RecordAsync(source,
+                [movement, movement with { ExternalMovementRef = "linha-3", MovementDate = October.AddDays(1),
+                    Amount = 2.00m, Description = "Linha excluída" }], default);
+            var selected = new SpreadsheetMapping(SpreadsheetMappingMode.SingleAccount,
+                [new(null, account.Id, IngestionAccountKind.BankAccount)]);
+            return (batch, selected, await SetLegacySpreadsheetKeyAsync(services, user.Workspace.Id, batch, file, selected));
+        });
+
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        string mappingJson = SerializeSpreadsheetMapping(mapping);
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "legacy.csv", file, csrf, mappingJson);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(1, preview.AcceptedCount);
+        Assert.Contains("operacao", preview.Rows[1].Errors.Keys);
+
+        using var confirmation = await SendSpreadsheetAsync(client, "confirm", "legacy.csv", file, csrf, mappingJson, preview.PreviewToken);
+        Assert.Equal(HttpStatusCode.Conflict, confirmation.StatusCode);
+        var detail = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{batchId}"))!;
+        Assert.All(detail.Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.Pending, item.Status);
+            Assert.Equal(0, item.Attempts);
+        });
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Empty(history.Items);
+        byte[] persistedKey = await InWorkspaceAsync(factory, user.Workspace.Id, services => services.GetRequiredService<AppDbContext>().Database
+            .SqlQuery<byte[]>($"""SELECT "SpreadsheetKey" AS "Value" FROM "ImportBatches" WHERE "WorkspaceId" = {user.Workspace.Id} AND "Id" = {batchId}""")
+            .SingleAsync());
+        Assert.Equal(key, persistedKey);
     }
 
     [PostgresFact]
@@ -272,14 +328,8 @@ public sealed class ImportReconciliationTests
 
         Guid[] ids = await Task.WhenAll(ConfirmAsync(Single(account.Id)), ConfirmAsync(column));
         Assert.Equal(ids[0], ids[1]);
-        byte[] legacyKey = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            Hash = SHA256.HashData(file), Extension = ".csv", Sheet = (string?)null,
-            Mode = SpreadsheetMappingMode.SingleAccount,
-            Accounts = new[] { new { Label = (string?)null, AccountId = account.Id, Kind = IngestionAccountKind.BankAccount } }
-        }));
-        await InWorkspaceAsync(factory, user.Workspace.Id, services => services.GetRequiredService<AppDbContext>().Database
-            .ExecuteSqlInterpolatedAsync($"""UPDATE "ImportBatches" SET "SpreadsheetKey" = {legacyKey} WHERE "WorkspaceId" = {user.Workspace.Id} AND "Id" = {ids[0]}"""));
+        await InWorkspaceAsync(factory, user.Workspace.Id, services => SetLegacySpreadsheetKeyAsync(services, user.Workspace.Id,
+            ids[0], file, new(SpreadsheetMappingMode.SingleAccount, [new(null, account.Id, IngestionAccountKind.BankAccount)])));
         Assert.Equal(ids[0], await ConfirmAsync(Single(account.Id)));
         Assert.Equal(ids[0], await ConfirmAsync(column));
         Assert.NotEqual(ids[0], await ConfirmAsync(Single(alternative.Id)));
@@ -624,6 +674,27 @@ public sealed class ImportReconciliationTests
         var october = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-10-01"))!;
         Assert.Equal("0.00", october.ExpenseDecimal);
     }
+
+    private static async Task<byte[]> SetLegacySpreadsheetKeyAsync(IServiceProvider services, Guid workspaceId, Guid batchId,
+        byte[] file, SpreadsheetMapping mapping)
+    {
+        byte[] legacyKey = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Hash = SHA256.HashData(file), Extension = ".csv", Sheet = (string?)null,
+            mapping.Mode,
+            Accounts = mapping.Accounts.OrderBy(binding => binding.Label, StringComparer.Ordinal)
+                .Select(binding => new { binding.Label, binding.AccountId, binding.Kind })
+        }));
+        await services.GetRequiredService<AppDbContext>().Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE "ImportBatches" SET "SpreadsheetKey" = {legacyKey} WHERE "WorkspaceId" = {workspaceId} AND "Id" = {batchId}""");
+        return legacyKey;
+    }
+
+    private static string SerializeSpreadsheetMapping(SpreadsheetMapping mapping) => JsonSerializer.Serialize(new
+    {
+        mode = mapping.Mode.ToString(),
+        accounts = mapping.Accounts.Select(binding => new { label = binding.Label, accountId = binding.AccountId, kind = binding.Kind.ToString() })
+    });
 
     private static WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

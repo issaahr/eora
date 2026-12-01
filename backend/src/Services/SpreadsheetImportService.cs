@@ -57,12 +57,14 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
             id = await store.FindSpreadsheetAsync(prepared.Key, cancellationToken);
             if (id is not null)
             {
+                await EnsureReplayMatchesPreviewAsync(id.Value, prepared.Movements, cancellationToken);
                 return;
             }
 
             id = await store.FindSpreadsheetAsync(prepared.LegacyKey, cancellationToken);
             if (id is not null)
             {
+                await EnsureReplayMatchesPreviewAsync(id.Value, prepared.Movements, cancellationToken);
                 await store.SetSpreadsheetKeyAsync(id.Value, prepared.Key, cancellationToken);
                 return;
             }
@@ -79,6 +81,46 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         }, cancellationToken);
 
         return await imports.ProcessAsync(id!.Value, cancellationToken);
+    }
+
+    private async Task EnsureReplayMatchesPreviewAsync(Guid id, IReadOnlyList<IngestionMovementInput> movements,
+        CancellationToken cancellationToken)
+    {
+        var batch = await store.GetBatchAsync(id, cancellationToken);
+        var expected = movements.ToDictionary(movement => (movement.ExternalAccountRef, movement.ExternalMovementRef));
+        const string conflict = "O lote anterior contém movimentos diferentes da prévia atual. Corrija o arquivo e gere uma nova prévia.";
+
+        foreach (var item in batch.Items)
+        {
+            var stored = JsonSerializer.Deserialize<IngestionMovementInput>(item.Payload)!;
+            if (expected.Remove((stored.ExternalAccountRef, stored.ExternalMovementRef), out var movement))
+            {
+                movement = movement with { SourceRef = batch.SourceId };
+                if (movement.Card is { BillingStatus: IngestionBillingStatus.Unknown } card &&
+                    stored.Card is { BillingStatus: IngestionBillingStatus.Confirmed, BillingDueDate: { } due })
+                {
+                    // A confirmação manual no próprio lote mantém a revisão do usuário no reenvio do arquivo.
+                    movement = movement with
+                    {
+                        Card = card with { BillingStatus = IngestionBillingStatus.Confirmed, BillingDueDate = due }
+                    };
+                }
+
+                if (movement != stored || item.Status == ImportItemStatus.Invalid)
+                {
+                    throw new ConflictException(conflict);
+                }
+            }
+            else if (item.Status is not (ImportItemStatus.Imported or ImportItemStatus.AlreadyImported or ImportItemStatus.Invalid))
+            {
+                throw new ConflictException(conflict);
+            }
+        }
+
+        if (expected.Count != 0)
+        {
+            throw new ConflictException(conflict);
+        }
     }
 
     private async Task<PreparedSpreadsheet> PrepareAsync(byte[] file, string extension, string? sheet,

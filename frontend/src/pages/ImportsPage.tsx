@@ -1,9 +1,10 @@
 import { Alert, Button, CircularProgress, Divider, Stack, Typography } from '@mui/material';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
 import { ImportBatchItems } from '../components/imports/ImportBatchItems';
+import { SpreadsheetImportForm } from '../components/imports/SpreadsheetImportForm';
 import { useImports } from '../hooks/useImports';
 import type { ImportReviewRequest } from '../types/imports';
 
@@ -25,6 +26,9 @@ function Loading({ label }: { label: string }) {
 export function ImportsPage() {
   const [page, setPage] = useState(1);
   const [batchId, setBatchId] = useState<string>();
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [importRevision, setImportRevision] = useState(0);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
   const [review, setReview] = useState<{ number: number; request: ImportReviewRequest; matchLabel?: string }>();
   const imports = useImports(page, batchId);
   const matching = review?.request.decision === 'MatchExisting';
@@ -36,12 +40,33 @@ export function ImportsPage() {
     (detail.batch.pendingCount > 0 ||
       detail.items.some(({ status }) => status === 'Failed' || status === 'NeedsReview' || status === 'Provisional'));
 
+  useEffect(() => {
+    if (importRevision > 0) resultHeading.current?.focus();
+  }, [importRevision]);
+
   return (
     <FramedPanel labelledBy="imports-title">
       <Stack spacing={4}>
         <Typography id="imports-title" component="h1" variant="h1">
           Importar
         </Typography>
+        {uploadOpen ? (
+          <SpreadsheetImportForm
+            onClose={() => setUploadOpen(false)}
+            onImported={({ batch }) => {
+              setUploadOpen(false);
+              setPage(1);
+              setBatchId(batch.id);
+              setImportRevision((revision) => revision + 1);
+              imports.refreshList();
+              imports.refreshDetail();
+            }}
+          />
+        ) : (
+          <Button variant="contained" sx={{ alignSelf: { sm: 'flex-start' } }} onClick={() => setUploadOpen(true)}>
+            Importar planilha
+          </Button>
+        )}
         {imports.list.status === 'loading' && <Loading label="Carregando lotes…" />}
         {imports.list.status === 'error' && (
           <Alert severity="error" action={<Button onClick={imports.refreshList}>Tentar novamente</Button>}>
@@ -116,7 +141,7 @@ export function ImportsPage() {
         {batchId && (
           <Stack component="section" aria-labelledby="import-batch-title" spacing={3}>
             <Divider />
-            <Typography id="import-batch-title" component="h2" variant="h2">
+            <Typography id="import-batch-title" component="h2" variant="h2" ref={resultHeading} tabIndex={-1}>
               Resultado do lote
             </Typography>
             {imports.actionError && <Alert severity="error">{imports.actionError}</Alert>}

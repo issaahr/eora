@@ -73,7 +73,9 @@ function renderImports() {
 beforeEach(() => vi.resetAllMocks());
 
 it('mostra falha de consulta e estado vazio após uma nova tentativa', async () => {
-  vi.mocked(api.get).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ data: [] });
+  vi.mocked(api.get)
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({ data: { page: 1, items: [], hasNext: false } });
   const user = userEvent.setup();
   renderImports();
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as importações.');
@@ -82,7 +84,9 @@ it('mostra falha de consulta e estado vazio após uma nova tentativa', async () 
 });
 
 it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma duplicata', async () => {
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/imports' ? [batch] : detail }));
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : detail,
+  }));
   const resolved: ImportBatchDetail = {
     batch: { ...batch, appliedCount: 1, reviewCount: 0 },
     items: [{ ...detail.items[0], status: 'AlreadyImported', reason: null, matches: [] }, detail.items[1]],
@@ -104,4 +108,25 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
     transactionId: 42,
   });
   expect(await screen.findByText(/Vinculado a um lançamento/)).toBeVisible();
+});
+
+it('abre um lote antigo na próxima página', async () => {
+  const olderBatch = { ...batch, id: 'lote-antigo', createdAt: '2026-09-01T15:00:00Z' };
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url !== '/api/imports') return { data: { ...detail, batch: olderBatch } };
+    const page = (config?.params as { page: number }).page;
+    return { data: { page, items: [page === 1 ? batch : olderBatch], hasNext: page === 1 } };
+  });
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Próxima' }));
+  expect(await screen.findByText('Página 2')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Ver lote' }));
+  expect(await screen.findByText('Mercado fictício da nova origem')).toBeVisible();
+  expect(api.get).toHaveBeenCalledWith(
+    '/api/imports/lote-antigo',
+    expect.objectContaining({ signal: expect.anything() }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Anterior' }));
+  expect(await screen.findByText('Página 1')).toBeVisible();
 });

@@ -23,12 +23,14 @@ function Loading({ label }: { label: string }) {
 }
 
 export function ImportsPage() {
+  const [page, setPage] = useState(1);
   const [batchId, setBatchId] = useState<string>();
   const [review, setReview] = useState<{ number: number; request: ImportReviewRequest; matchLabel?: string }>();
-  const imports = useImports(batchId);
+  const imports = useImports(page, batchId);
   const matching = review?.request.decision === 'MatchExisting';
   const detail = imports.detail.status === 'ready' ? imports.detail.data : undefined;
   const lastAttempt = detail?.batch.lastAttemptAt;
+  const list = imports.list.status === 'ready' ? imports.list.data : undefined;
   const canProcess =
     detail &&
     (detail.batch.pendingCount > 0 ||
@@ -46,9 +48,9 @@ export function ImportsPage() {
             Não foi possível carregar as importações.
           </Alert>
         )}
-        {imports.list.status === 'ready' &&
-          (imports.list.data.length === 0 ? (
-            <Typography role="status">Nenhuma importação registrada.</Typography>
+        {list &&
+          (list.items.length === 0 ? (
+            <Typography role="status">{page === 1 ? 'Nenhuma importação registrada.' : 'Página sem lotes.'}</Typography>
           ) : (
             <Stack
               component="ul"
@@ -56,7 +58,7 @@ export function ImportsPage() {
               spacing={2}
               sx={{ listStyle: 'none', p: 0, m: 0 }}
             >
-              {imports.list.data.map((batch) => (
+              {list.items.map((batch) => (
                 <Stack
                   component="li"
                   key={batch.id}
@@ -82,6 +84,35 @@ export function ImportsPage() {
               ))}
             </Stack>
           ))}
+        {list && (page > 1 || list.hasNext) && (
+          <Stack
+            component="nav"
+            aria-label="Páginas de lotes"
+            direction="row"
+            spacing={2}
+            sx={{ alignItems: 'center' }}
+          >
+            <Button
+              disabled={imports.busy || page === 1}
+              onClick={() => {
+                setBatchId(undefined);
+                setPage(page - 1);
+              }}
+            >
+              Anterior
+            </Button>
+            <Typography>Página {page}</Typography>
+            <Button
+              disabled={imports.busy || !list.hasNext}
+              onClick={() => {
+                setBatchId(undefined);
+                setPage(page + 1);
+              }}
+            >
+              Próxima
+            </Button>
+          </Stack>
+        )}
         {batchId && (
           <Stack component="section" aria-labelledby="import-batch-title" spacing={3}>
             <Divider />

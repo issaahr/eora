@@ -76,7 +76,11 @@ internal sealed class ImportService(
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<ImportBatchSummary>> ListAsync(CancellationToken cancellationToken) => store.ListAsync(cancellationToken);
+    public Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(page);
+        return store.ListAsync(page, cancellationToken);
+    }
 
     /// <inheritdoc />
     public async Task<ImportBatchDetail> GetAsync(Guid batchId, CancellationToken cancellationToken)

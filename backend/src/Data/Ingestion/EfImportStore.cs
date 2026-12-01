@@ -10,7 +10,7 @@ namespace HouseholdExpenseManager.Api.Data.Ingestion;
 
 internal sealed class EfImportStore(AppDbContext context) : IImportStore
 {
-    private const int RecentBatchLimit = 50;
+    private const int BatchPageSize = 50;
     private const int MatchLimit = 20;
 
     public Guid WorkspaceId => context.WorkspaceId;
@@ -58,9 +58,15 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .ExecuteUpdateAsync(update => update.SetProperty(batch => batch.LastAttemptAt, time), cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ImportBatchSummary>> ListAsync(CancellationToken cancellationToken) =>
-        await context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId)
-            .OrderByDescending(batch => batch.CreatedAt).ThenByDescending(batch => batch.Id).Take(RecentBatchLimit)
+    public async Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken)
+    {
+        if (page - 1 > int.MaxValue / BatchPageSize)
+        {
+            return new(page, [], false);
+        }
+        var batches = await context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId)
+            .OrderByDescending(batch => batch.CreatedAt).ThenByDescending(batch => batch.Id)
+            .Skip((page - 1) * BatchPageSize).Take(BatchPageSize + 1)
             .Select(batch => new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, batch.Items.Count,
                 batch.Items.Count(item => item.Status == ImportItemStatus.Imported || item.Status == ImportItemStatus.AlreadyImported),
                 batch.Items.Count(item => item.Status == ImportItemStatus.Pending),
@@ -68,6 +74,13 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
                     item.Status == ImportItemStatus.NeedsReview || item.Status == ImportItemStatus.Provisional),
                 batch.Items.Count(item => item.Status == ImportItemStatus.Failed || item.Status == ImportItemStatus.Invalid)))
             .ToListAsync(cancellationToken);
+        bool hasNext = batches.Count > BatchPageSize;
+        if (hasNext)
+        {
+            batches.RemoveAt(BatchPageSize);
+        }
+        return new(page, batches, hasNext);
+    }
 
     public Task<IngestionMovementReference> GetReferenceAsync(IngestionMovementInput movement, CancellationToken cancellationToken) =>
         context.IngestionMovementReferences.SingleAsync(reference =>

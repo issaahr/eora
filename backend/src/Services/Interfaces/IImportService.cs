@@ -18,10 +18,11 @@ public interface IImportService
     /// <returns>Resultado atualizado do lote.</returns>
     Task<ImportBatchDetail> ProcessAsync(Guid batchId, CancellationToken cancellationToken);
 
-    /// <summary>Lista os lotes recentes do espaço.</summary>
+    /// <summary>Lista os lotes do espaço em páginas, dos mais recentes aos mais antigos.</summary>
+    /// <param name="page">Número da página, a partir de um.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
-    /// <returns>Lotes em ordem decrescente de recebimento.</returns>
-    Task<IReadOnlyList<ImportBatchSummary>> ListAsync(CancellationToken cancellationToken);
+    /// <returns>Lotes da página e indicação de uma próxima página.</returns>
+    Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken);
 
     /// <summary>Consulta o resultado de um lote e suas pendências.</summary>
     /// <param name="batchId">Identificador do lote.</param>

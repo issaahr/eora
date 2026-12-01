@@ -349,7 +349,7 @@ Um adaptador autorizado usa `IImportService.RecordAsync` para registrar de 1 a 1
 
 | Operação | Requisição | Resultado esperado |
 | --- | --- | --- |
-| Listar | `GET /api/imports` | `200` com até 50 lotes recentes e contagens por resultado. |
+| Listar | `GET /api/imports?page=1` | `200` com `page`, até 50 lotes em `items` e `hasNext` para consultar lotes anteriores. A primeira página é o padrão. |
 | Consultar | `GET /api/imports/{batchId}` | `200` com itens, tentativas, motivos e correspondências atuais. |
 | Processar | `POST /api/imports/{batchId}/retry` | `200` com o resultado da execução. Os itens concluídos mantêm os IDs. |
 | Confirmar duplicata | `POST /api/imports/{batchId}/items/1/resolve` com `{"decision":"MatchExisting","transactionId":42}` | `200` e referência vinculada ao lançamento 42, que precisa constar nas correspondências atuais. |

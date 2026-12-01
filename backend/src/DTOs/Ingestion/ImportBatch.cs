@@ -36,6 +36,8 @@ public sealed record ImportBatchSummary(
     Guid Id, DateTimeOffset CreatedAt, DateTimeOffset? LastAttemptAt, int ItemCount,
     int AppliedCount, int PendingCount, int ReviewCount, int FailureCount);
 
+public sealed record ImportBatchPage(int Page, IReadOnlyList<ImportBatchSummary> Items, bool HasNext);
+
 public sealed record ImportMatch(
     int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply);
 

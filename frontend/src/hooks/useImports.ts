@@ -2,30 +2,30 @@ import { isAxiosError } from 'axios';
 import { useEffect, useState } from 'react';
 
 import { importService } from '../services/importService';
-import type { ImportBatch, ImportBatchDetail, ImportReviewRequest } from '../types/imports';
+import type { ImportBatchDetail, ImportBatchPage, ImportReviewRequest } from '../types/imports';
 
 type Result<T> = { status: 'ready'; data: T } | { status: 'error' };
 const loading = { status: 'loading' } as const;
 
-export function useImports(batchId: string | undefined) {
+export function useImports(page: number, batchId: string | undefined) {
   const [listRevision, setListRevision] = useState(0);
   const [detailRevision, setDetailRevision] = useState(0);
-  const [list, setList] = useState<{ revision: number; result: Result<ImportBatch[]> }>();
+  const [list, setList] = useState<{ page: number; revision: number; result: Result<ImportBatchPage> }>();
   const [detail, setDetail] = useState<{ id: string; revision: number; result: Result<ImportBatchDetail> }>();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<{ id: string; message: string }>();
 
   useEffect(() => {
     const controller = new AbortController();
-    function save(result: Result<ImportBatch[]>) {
-      if (!controller.signal.aborted) setList({ revision: listRevision, result });
+    function save(result: Result<ImportBatchPage>) {
+      if (!controller.signal.aborted) setList({ page, revision: listRevision, result });
     }
-    void importService.list(controller.signal).then(
+    void importService.list(page, controller.signal).then(
       (data) => save({ status: 'ready', data }),
       () => save({ status: 'error' }),
     );
     return () => controller.abort();
-  }, [listRevision]);
+  }, [page, listRevision]);
 
   useEffect(() => {
     if (!batchId) return;
@@ -70,7 +70,7 @@ export function useImports(batchId: string | undefined) {
   }
 
   return {
-    list: list?.revision === listRevision ? list.result : loading,
+    list: list?.page === page && list.revision === listRevision ? list.result : loading,
     detail: detail && detail.id === batchId && detail.revision === detailRevision ? detail.result : loading,
     busy,
     actionError: actionError?.id === batchId ? actionError?.message : undefined,

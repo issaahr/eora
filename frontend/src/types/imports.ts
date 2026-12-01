@@ -9,6 +9,8 @@ export type ImportBatch = {
   failureCount: number;
 };
 
+export type ImportBatchPage = { page: number; items: ImportBatch[]; hasNext: boolean };
+
 export type ImportStatus =
   | 'Pending'
   | 'Imported'

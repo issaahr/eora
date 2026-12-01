@@ -1,11 +1,11 @@
-import type { ImportBatch, ImportBatchDetail, ImportReviewRequest } from '../types/imports';
+import type { ImportBatchDetail, ImportBatchPage, ImportReviewRequest } from '../types/imports';
 import { api } from './api';
 
 const base = '/api/imports';
 
 export const importService = {
-  async list(signal: AbortSignal) {
-    const { data } = await api.get<ImportBatch[]>(base, { signal });
+  async list(page: number, signal: AbortSignal) {
+    const { data } = await api.get<ImportBatchPage>(base, { params: { page }, signal });
     return data;
   },
   async get(id: string, signal: AbortSignal) {

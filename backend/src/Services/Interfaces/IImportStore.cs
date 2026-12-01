@@ -14,7 +14,7 @@ internal interface IImportStore
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
     Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken);
     Task MarkAttemptAsync(Guid batchId, DateTimeOffset time, CancellationToken cancellationToken);
-    Task<IReadOnlyList<ImportBatchSummary>> ListAsync(CancellationToken cancellationToken);
+    Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken);
     Task<IngestionMovementReference> GetReferenceAsync(IngestionMovementInput movement, CancellationToken cancellationToken);
     Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken);
     Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken);

@@ -71,7 +71,7 @@ public sealed class ImportReconciliationTests
         Guid replacementBatch = await RecordAsync(factory, workspace, replacement,
             replacement with { ExternalMovementRef = "compra-nova", Amount = 12.01m, SuggestedCategory = null });
         string path = $"/api/imports/{replacementBatch}";
-        Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchSummary[]>("/api/imports"))!);
+        Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync(path)).StatusCode);
         var review = await RetryAsync(client, replacementBatch);
         Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Items[0].Status);
@@ -124,6 +124,49 @@ public sealed class ImportReconciliationTests
         Guid deleted = await RecordAsync(factory, workspace, first);
         Assert.Equal("LedgerEntryRemoved", Assert.Single((await RetryAsync(client, deleted)).Items).Reason);
         await AssertOctoberTotalsAsync(client, "95.43", "0.00");
+    }
+
+    [PostgresFact]
+    public async Task OlderPendingBatchRemainsReachableThroughPagination()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        Guid oldest = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var imports = services.GetRequiredService<IImportService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "conta", account.Id, IngestionAccountKind.BankAccount, default);
+            var movement = new IngestionMovementInput(source, "conta", "pendente", October, "Lote antigo fictício",
+                IngestionDirection.Debit, 83.42m, "BRL");
+            Guid first = await imports.RecordAsync(source, [movement], default);
+            for (int number = 1; number <= 50; number++)
+            {
+                await imports.RecordAsync(source, [movement with { ExternalMovementRef = $"novo-{number}" }], default);
+            }
+            return first;
+        });
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+
+        var firstPage = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        Assert.Equal(1, firstPage.Page);
+        Assert.Equal(50, firstPage.Items.Count);
+        Assert.True(firstPage.HasNext);
+        Assert.DoesNotContain(firstPage.Items, item => item.Id == oldest);
+        var secondPage = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports?page=2"))!;
+        Assert.Equal(2, secondPage.Page);
+        Assert.False(secondPage.HasNext);
+        var olderBatch = Assert.Single(secondPage.Items);
+        Assert.Equal(oldest, olderBatch.Id);
+        Assert.Equal(1, olderBatch.PendingCount);
+        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, olderBatch.Id)).Items).Status);
+        Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports?page=2"))!.Items);
+        using var invalid = await client.GetAsync("/api/imports?page=0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
     [PostgresFact]

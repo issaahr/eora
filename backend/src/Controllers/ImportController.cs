@@ -14,13 +14,16 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class ImportController(IImportService service) : ControllerBase
 {
-    /// <summary>Lista os 50 lotes mais recentes do espaço autenticado.</summary>
+    /// <summary>Lista os lotes do espaço autenticado em páginas de até 50 registros.</summary>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
-    /// <returns>Lotes com contagens e horário da última tentativa.</returns>
+    /// <param name="page">Número da página, a partir de um.</param>
+    /// <returns>Lotes com contagens, horário da última tentativa e indicação de próxima página.</returns>
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<ImportBatchSummary>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<ImportBatchSummary>>> List(CancellationToken cancellationToken) =>
-        Ok(await service.ListAsync(cancellationToken));
+    [ProducesResponseType<ImportBatchPage>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchPage>> List(
+        CancellationToken cancellationToken, [FromQuery, Range(1, int.MaxValue)] int page = 1) =>
+        Ok(await service.ListAsync(page, cancellationToken));
 
     /// <summary>Consulta um lote com os resultados e as correspondências disponíveis.</summary>
     /// <param name="batchId">Identificador retornado na lista de lotes.</param>

@@ -9,6 +9,10 @@ import { api } from './api';
 
 const path = '/api/category-limits';
 
+export function isCategoryLimitConflict(error: unknown) {
+  return isAxiosError(error) && error.response?.status === 409;
+}
+
 export function isStaleCategoryLimit(error: unknown) {
   return isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 409);
 }

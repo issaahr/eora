@@ -152,3 +152,52 @@ it('recupera a consulta de limites após um erro sem perder o mês', async () =>
   expect(screen.getByLabelText('Mês')).toHaveValue('2026-10');
   expect(screen.getByRole('button', { name: 'Novo limite' })).toBeDisabled();
 });
+
+it('mostra o teto criado em outra sessão ao fechar o formulário após um conflito', async () => {
+  const user = userEvent.setup();
+  const limit = {
+    categoryId: 2,
+    categoryName: 'Mercado',
+    amountDecimal: '75.10',
+    spentDecimal: '15.00',
+    remainingDecimal: '60.10',
+    exceededDecimal: '0.00',
+    version: 'a6bafb84-03ab-4bf6-9415-2adece04a091',
+  };
+  let createdElsewhere = false;
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/category')
+      return {
+        data: [
+          { id: 2, name: 'Mercado' },
+          { id: 3, name: 'Transporte' },
+        ],
+      };
+    return { data: { month: '2026-10-01', items: createdElsewhere ? [limit] : [] } };
+  });
+  vi.mocked(api.post).mockImplementationOnce(async () => {
+    createdElsewhere = true;
+    throw { isAxiosError: true, response: { status: 409 } };
+  });
+  renderLimits();
+
+  const open = await screen.findByRole('button', { name: 'Novo limite' });
+  await waitFor(() => expect(open).toBeEnabled());
+  await user.click(open);
+  const dialog = within(await screen.findByRole('dialog'));
+  await user.click(dialog.getByRole('combobox', { name: 'Categoria' }));
+  await user.click(await screen.findByRole('option', { name: 'Mercado' }));
+  const amount = dialog.getByRole('textbox', { name: 'Teto mensal (R$)' });
+  fireEvent.change(amount, { target: { value: '60,05' } });
+  await user.click(dialog.getByRole('button', { name: 'Salvar limite' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Esta categoria já tem um teto mensal.');
+  expect(amount).toHaveValue('60,05');
+  await user.click(dialog.getByRole('button', { name: 'Cancelar' }));
+
+  expect(await screen.findByText(/75,10/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Novo limite' }));
+  const refreshed = within(await screen.findByRole('dialog'));
+  await user.click(refreshed.getByRole('combobox', { name: 'Categoria' }));
+  expect(await screen.findByRole('option', { name: 'Transporte' })).toBeVisible();
+  expect(screen.queryByRole('option', { name: 'Mercado' })).not.toBeInTheDocument();
+}, 15000);

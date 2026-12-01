@@ -8,12 +8,13 @@ import { MonthField } from '../components/common/MonthField';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
-import { isStaleCategoryLimit } from '../services/categoryLimitService';
+import { isCategoryLimitConflict, isStaleCategoryLimit } from '../services/categoryLimitService';
 import { eoraTokens } from '../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
 import { isCalendarMonth, todayInFortaleza } from '../utils/calendar';
 
-type LimitDialog = { type: 'create' } | { type: 'edit' | 'remove'; limit: CategoryLimitUsage };
+type LimitDialog =
+  { type: 'create'; refreshOnClose?: boolean } | { type: 'edit' | 'remove'; limit: CategoryLimitUsage };
 
 export function CategoryLimitsPage() {
   const [search, setSearch] = useSearchParams();
@@ -37,6 +38,10 @@ export function CategoryLimitsPage() {
   }, [dialog, usage.status]);
 
   function closeDialog() {
+    if (dialog?.type === 'create' && dialog.refreshOnClose) {
+      restoreFocus.current = true;
+      retryUsage();
+    }
     setDialog(undefined);
     setRemoveError(undefined);
   }
@@ -133,11 +138,15 @@ export function CategoryLimitsPage() {
             try {
               await saveLimit(request, dialog.type === 'edit' ? dialog.limit.version : undefined);
             } catch (error) {
-              restoreFocus.current = dialog.type === 'edit' && isStaleCategoryLimit(error);
+              if (dialog.type === 'create' && isCategoryLimitConflict(error)) {
+                setDialog({ ...dialog, refreshOnClose: true });
+              } else {
+                restoreFocus.current = dialog.type === 'edit' && isStaleCategoryLimit(error);
+              }
               throw error;
             }
             restoreFocus.current = true;
-            closeDialog();
+            setDialog(undefined);
           }}
         />
       )}

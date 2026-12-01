@@ -1,11 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, MenuItem, TextField, Typography } from '@mui/material';
-import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { categoryLimitSchema } from '../../schemas/categoryLimitSchema';
-import { isStaleCategoryLimit } from '../../services/categoryLimitService';
+import { isCategoryLimitConflict, isStaleCategoryLimit } from '../../services/categoryLimitService';
 import type { CategoryLimitUsage, CreateCategoryLimitRequest } from '../../types/categoryLimit';
 import type { Category } from '../../types/history';
 import { FormDialog } from '../common/FormDialog';
@@ -32,10 +31,9 @@ export function CategoryLimitFormDialog({ limit, categories, onClose, onSave }: 
     try {
       await onSave(request);
     } catch (cause) {
-      const status = isAxiosError(cause) ? cause.response?.status : undefined;
       if (limit && isStaleCategoryLimit(cause)) {
         setError('O teto mudou em outra sessão. Feche o formulário e confira a lista atualizada.');
-      } else if (status === 409 && !limit) {
+      } else if (!limit && isCategoryLimitConflict(cause)) {
         setError('Esta categoria já tem um teto mensal.');
       } else {
         setError('Não foi possível salvar o teto mensal. Tente novamente.');

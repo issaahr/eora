@@ -21,7 +21,10 @@ public enum IngestionIssueCode
     UnlinkedAccount,
     LedgerCurrencyUnavailable,
     UnknownBillingMonth,
-    BillPaymentNeedsReconciliation
+    BillPaymentNeedsReconciliation,
+    UnclassifiedAccount,
+    MissingCardDetails,
+    AccountKindMismatch
 }
 
 public sealed record IngestionIssue(string Field, IngestionIssueCode Code);

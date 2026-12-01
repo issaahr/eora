@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Rules;
@@ -34,19 +35,26 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
 
     /// <inheritdoc />
     public async Task BindAccountAsync(
-        Guid sourceId, string externalAccountRef, int accountId, CancellationToken cancellationToken)
+        Guid sourceId, string externalAccountRef, int accountId, IngestionAccountKind accountKind,
+        CancellationToken cancellationToken)
     {
         ValidateReference(externalAccountRef, nameof(externalAccountRef));
+        if (accountKind is not (IngestionAccountKind.BankAccount or IngestionAccountKind.CreditCard))
+        {
+            throw new ArgumentOutOfRangeException(nameof(accountKind));
+        }
+
         Guid workspaceId = context.WorkspaceId;
         if (!await context.PersonalAccounts.AnyAsync(account => account.Id == accountId, cancellationToken))
         {
             throw new NotFoundException("Conta não encontrada.");
         }
 
-        int? existing = await FindAccountIdAsync(workspaceId, sourceId, externalAccountRef, cancellationToken);
-        if (existing.HasValue)
+        var links = FindAccountLink(workspaceId, sourceId, externalAccountRef);
+        var existing = await links.SingleOrDefaultAsync(cancellationToken);
+        if (existing is not null)
         {
-            EnsureSameAccount(existing.Value, accountId);
+            await ConfirmExistingBindingAsync(existing, accountId, accountKind, cancellationToken);
             return;
         }
 
@@ -57,7 +65,8 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
 
         IngestionAccountLink link = new()
         {
-            WorkspaceId = workspaceId, SourceId = sourceId, ExternalAccountRef = externalAccountRef, AccountId = accountId
+            WorkspaceId = workspaceId, SourceId = sourceId, ExternalAccountRef = externalAccountRef,
+            AccountId = accountId, Kind = accountKind
         };
         context.IngestionAccountLinks.Add(link);
         try
@@ -67,20 +76,23 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         catch (DbUpdateException exception) when (IsDuplicate(exception, IngestionReferenceConfiguration.AccountLinkKey))
         {
             context.Entry(link).State = EntityState.Detached;
-            int? persisted = await FindAccountIdAsync(workspaceId, sourceId, externalAccountRef, cancellationToken);
-            if (!persisted.HasValue)
+            var persisted = await links.SingleOrDefaultAsync(cancellationToken);
+            if (persisted is null)
             {
                 throw;
             }
-            EnsureSameAccount(persisted.Value, accountId);
+            await ConfirmExistingBindingAsync(persisted, accountId, accountKind, cancellationToken);
         }
     }
 
     /// <inheritdoc />
-    public Task<int?> ResolveAccountAsync(Guid sourceId, string externalAccountRef, CancellationToken cancellationToken)
+    public Task<IngestionAccountBinding?> ResolveAccountAsync(
+        Guid sourceId, string externalAccountRef, CancellationToken cancellationToken)
     {
         ValidateReference(externalAccountRef, nameof(externalAccountRef));
-        return FindAccountIdAsync(context.WorkspaceId, sourceId, externalAccountRef, cancellationToken);
+        return FindAccountLink(context.WorkspaceId, sourceId, externalAccountRef)
+            .Select(link => new IngestionAccountBinding(link.AccountId, link.Kind))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -90,7 +102,7 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         ValidateReference(externalAccountRef, nameof(externalAccountRef));
         ValidateReference(externalMovementRef, nameof(externalMovementRef));
         Guid workspaceId = context.WorkspaceId;
-        if (await FindAccountIdAsync(workspaceId, sourceId, externalAccountRef, cancellationToken) is null)
+        if (!await FindAccountLink(workspaceId, sourceId, externalAccountRef).AnyAsync(cancellationToken))
         {
             throw new NotFoundException("Vínculo de conta não encontrado.");
         }
@@ -121,23 +133,44 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
         }
     }
 
-    private Task<int?> FindAccountIdAsync(
-        Guid workspaceId, Guid sourceId, string externalAccountRef, CancellationToken cancellationToken) =>
+    private IQueryable<IngestionAccountLink> FindAccountLink(Guid workspaceId, Guid sourceId, string externalAccountRef) =>
         context.IngestionAccountLinks
             .Where(link => link.WorkspaceId == workspaceId && link.SourceId == sourceId &&
-                           link.ExternalAccountRef == externalAccountRef)
-            .Select(link => (int?)link.AccountId)
-            .SingleOrDefaultAsync(cancellationToken);
+                           link.ExternalAccountRef == externalAccountRef);
 
     private static bool IsDuplicate(DbUpdateException exception, string constraintName) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } postgres &&
         postgres.ConstraintName == constraintName;
 
-    private static void EnsureSameAccount(int existingAccountId, int accountId)
+    private async Task ConfirmExistingBindingAsync(
+        IngestionAccountLink link, int accountId, IngestionAccountKind accountKind, CancellationToken cancellationToken)
     {
-        if (existingAccountId != accountId)
+        if (link.AccountId != accountId)
         {
             throw new ConflictException("A referência externa já está vinculada a outra conta.");
+        }
+        if (link.Kind == accountKind)
+        {
+            return;
+        }
+        if (link.Kind != IngestionAccountKind.Unclassified)
+        {
+            throw new ConflictException("O vínculo já tem um tipo de conta definido.");
+        }
+
+        link.Kind = accountKind;
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            var entry = context.Entry(link);
+            await entry.ReloadAsync(cancellationToken);
+            if (entry.State == EntityState.Detached || link.Kind != accountKind)
+            {
+                throw new ConflictException("O tipo da conta foi definido em outra operação. Consulte o vínculo atual.");
+            }
         }
     }
 

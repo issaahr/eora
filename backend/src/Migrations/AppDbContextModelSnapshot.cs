@@ -37,12 +37,23 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<int>("AccountId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Kind")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Unclassified");
+
                     b.HasKey("WorkspaceId", "SourceId", "ExternalAccountRef")
                         .HasName("PK_IngestionAccountLinks");
 
                     b.HasIndex("WorkspaceId", "AccountId");
 
-                    b.ToTable("IngestionAccountLinks", (string)null);
+                    b.ToTable("IngestionAccountLinks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IngestionAccountLinks_Kind", " \"Kind\" IN ('Unclassified', 'BankAccount', 'CreditCard') ");
+                        });
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionMovementReference", b =>

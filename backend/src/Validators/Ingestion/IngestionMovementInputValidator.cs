@@ -35,7 +35,7 @@ public sealed class IngestionMovementInputValidator : AbstractValidator<Ingestio
             .WithErrorCode(nameof(IngestionIssueCode.InvalidOperationHint));
         RuleFor(item => item.Card).Must((item, card) =>
                 item.OperationHint == IngestionOperationHint.CardCharge
-                    ? card is not null && item.Direction == IngestionDirection.Debit
+                    ? item.Direction == IngestionDirection.Debit
                     : card is null)
             .WithErrorCode(nameof(IngestionIssueCode.InvalidCardDetails));
         RuleFor(item => item.Card).Must(HasValidBillingDates)

@@ -24,7 +24,7 @@ public sealed class IngestionMovementInputValidatorTests
         var validator = new IngestionMovementInputValidator();
         var charge = CreateInput() with { OperationHint = IngestionOperationHint.CardCharge };
 
-        Assert.Contains(validator.Validate(charge).Errors,
+        Assert.Contains(validator.Validate(charge with { Direction = IngestionDirection.Credit }).Errors,
             error => error.ErrorCode == nameof(IngestionIssueCode.InvalidCardDetails));
         Assert.Contains(validator.Validate(charge with { Card = new(IngestionBillingStatus.Confirmed) }).Errors,
             error => error.ErrorCode == nameof(IngestionIssueCode.InvalidBillingDetails));

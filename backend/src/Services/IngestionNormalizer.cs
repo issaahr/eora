@@ -1,6 +1,7 @@
 using FluentValidation;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Rules;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
@@ -23,8 +24,8 @@ public sealed class IngestionNormalizer(
                     error.PropertyName, Enum.Parse<IngestionIssueCode>(error.ErrorCode))).ToArray());
         }
 
-        int? accountId = await references.ResolveAccountAsync(input.SourceRef, input.ExternalAccountRef, cancellationToken);
-        if (accountId is null && !await references.SourceExistsAsync(input.SourceRef, cancellationToken))
+        var binding = await references.ResolveAccountAsync(input.SourceRef, input.ExternalAccountRef, cancellationToken);
+        if (binding is null && !await references.SourceExistsAsync(input.SourceRef, cancellationToken))
         {
             return new(IngestionNormalizationStatus.Invalid, null,
                 [new(nameof(input.SourceRef), IngestionIssueCode.SourceUnavailable)]);
@@ -41,9 +42,9 @@ public sealed class IngestionNormalizer(
                 : input.Card
         };
 
-        var issues = GetReviewIssues(movement, accountId);
+        var issues = GetReviewIssues(movement, binding);
         var referenceStatus = IngestionReferenceStatus.Unbound;
-        if (accountId.HasValue)
+        if (binding is not null)
         {
             bool isNew = await references.RegisterMovementReferenceAsync(
                 input.SourceRef, input.ExternalAccountRef, input.ExternalMovementRef, cancellationToken);
@@ -53,18 +54,32 @@ public sealed class IngestionNormalizer(
         DateOnly? consolidationMonth = issues.Count == 0 && referenceDate is { } date
             ? new DateOnly(date.Year, date.Month, IngestionMovementRules.MonthStartDay)
             : null;
-        var candidate = new IngestionReconciliationCandidate(movement, accountId, consolidationMonth, referenceStatus);
+        var candidate = new IngestionReconciliationCandidate(movement, binding?.AccountId, consolidationMonth, referenceStatus);
 
         return new(issues.Count == 0 ? IngestionNormalizationStatus.Ready : IngestionNormalizationStatus.NeedsReview,
             candidate, issues);
     }
 
-    private static List<IngestionIssue> GetReviewIssues(IngestionMovementInput movement, int? accountId)
+    private static List<IngestionIssue> GetReviewIssues(IngestionMovementInput movement, IngestionAccountBinding? binding)
     {
         List<IngestionIssue> issues = [];
-        if (accountId is null)
+        if (binding is null)
         {
             issues.Add(new(nameof(movement.ExternalAccountRef), IngestionIssueCode.UnlinkedAccount));
+        }
+        else if (binding.Kind == IngestionAccountKind.Unclassified)
+        {
+            issues.Add(new(nameof(movement.ExternalAccountRef), IngestionIssueCode.UnclassifiedAccount));
+        }
+        else if (binding.Kind == IngestionAccountKind.CreditCard && movement.Card is null &&
+                 movement.OperationHint != IngestionOperationHint.CardBillPayment)
+        {
+            issues.Add(new(nameof(movement.Card), IngestionIssueCode.MissingCardDetails));
+        }
+        else if (binding.Kind == IngestionAccountKind.BankAccount &&
+                 movement.OperationHint == IngestionOperationHint.CardCharge)
+        {
+            issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.AccountKindMismatch));
         }
         if (movement.Currency != IngestionMovementRules.LedgerCurrency)
         {

@@ -16,7 +16,7 @@ O servidor resolve o espaço pessoal e a conta interna pelo vínculo da origem a
 
 A chave de rastreio combina espaço, origem, conta externa e referência do movimento. Repetir essa chave indica o mesmo registro da origem, inclusive quando ele chega com informações atualizadas. A reimportação da mesma planilha para a mesma conta deve reutilizar a identidade do lote, conforme o fluxo da HEM-15. Quando outro provedor traz um ID diferente para o mesmo movimento, a HEM-14 encaminha a possível correspondência para revisão. Confirmar a correspondência preserva o ID interno, as categorias corrigidas e os vínculos existentes. [HEM-14](https://github.com/issaahr/eora/issues/14) · [HEM-15](https://github.com/issaahr/eora/issues/15)
 
-Repetir o vínculo com a mesma conta é aceito. Uma tentativa de substituir a conta de um vínculo existente retorna conflito. Registrar uma referência de movimento reserva a identidade na origem. A HEM-14 associa essa referência ao lançamento interno após a reconciliação.
+Ao criar o vínculo, a origem autorizada informa o tipo interno `BankAccount` ou `CreditCard`. A aplicação resolve a conta e o seu tipo pelo vínculo persistido. Repetir o vínculo com a mesma conta e tipo é aceito. Substituir a conta ou um tipo já confirmado retorna conflito. Vínculos anteriores à classificação ficam `Unclassified` e exigem confirmação do tipo para consolidar movimentos. Registrar uma referência de movimento reserva a identidade na origem. A HEM-14 associa essa referência ao lançamento interno após a reconciliação.
 
 ## Dados do movimento
 
@@ -36,7 +36,7 @@ Na implementação, use **enums para os conjuntos fechados** de direção, situa
 
 ## Cobranças de cartão e mês do consolidado
 
-Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` e traz `card` mesmo quando o vencimento ainda é desconhecido. Em `card`, preserve `purchaseDate` em `AAAA-MM-DD` quando a origem informar a data original. `installmentNumber` e `totalInstallments` são opcionais. Valide a faixa quando os dois estiverem presentes. Cada parcela recebida tem sua referência de movimento e seu próprio valor. Cada parcela confirmada entra apenas no mês da fatura correspondente.
+Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` e traz `card` mesmo quando o vencimento ainda é desconhecido. Se o vínculo for de cartão e os metadados estiverem ausentes, o movimento segue para revisão sem mês consolidado, inclusive quando o adaptador omitir `CardCharge`. Cobranças de cartão recebidas em um vínculo bancário também seguem para revisão. Em `card`, preserve `purchaseDate` em `AAAA-MM-DD` quando a origem informar a data original. `installmentNumber` e `totalInstallments` são opcionais. Valide a faixa quando os dois estiverem presentes. Cada parcela recebida tem sua referência de movimento e seu próprio valor. Cada parcela confirmada entra apenas no mês da fatura correspondente.
 
 | `card.billingStatus` | Campos de data | Efeito |
 | --- | --- | --- |

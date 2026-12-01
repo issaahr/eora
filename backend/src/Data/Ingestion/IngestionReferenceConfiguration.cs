@@ -13,7 +13,7 @@ internal sealed class IngestionReferenceConfiguration :
 {
     internal const string AccountLinkKey = "PK_IngestionAccountLinks";
     internal const string MovementReferenceKey = "PK_IngestionMovementReferences";
-    private const int SourceKindMaxLength = 32;
+    private const int KindMaxLength = 32;
 
     public void Configure(EntityTypeBuilder<IngestionSource> builder)
     {
@@ -23,14 +23,19 @@ internal sealed class IngestionReferenceConfiguration :
         builder.HasKey(source => source.Id);
         builder.Property(source => source.Id).ValueGeneratedNever();
         builder.HasAlternateKey(source => new { source.WorkspaceId, source.Id });
-        builder.Property(source => source.Kind).HasConversion<string>().HasMaxLength(SourceKindMaxLength);
+        builder.Property(source => source.Kind).HasConversion<string>().HasMaxLength(KindMaxLength);
         builder.HasOne<PersonalWorkspace>().WithMany().HasForeignKey(source => source.WorkspaceId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 
     public void Configure(EntityTypeBuilder<IngestionAccountLink> builder)
     {
-        builder.ToTable("IngestionAccountLinks");
+        builder.ToTable("IngestionAccountLinks", table => table.HasCheckConstraint(
+            "CK_IngestionAccountLinks_Kind",
+            $""" "Kind" IN ('{IngestionAccountKind.Unclassified}', '{IngestionAccountKind.BankAccount}', '{IngestionAccountKind.CreditCard}') """));
+        builder.Property(link => link.Kind)
+            .HasConversion<string>().HasMaxLength(KindMaxLength)
+            .HasDefaultValue(IngestionAccountKind.Unclassified).IsConcurrencyToken();
         builder.HasKey(link => new { link.WorkspaceId, link.SourceId, link.ExternalAccountRef }).HasName(AccountLinkKey);
         builder.Property(link => link.ExternalAccountRef).HasMaxLength(IngestionReferenceRules.MaxExternalReferenceLength);
         builder.HasOne<IngestionSource>().WithMany()

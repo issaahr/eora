@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
 
 namespace HouseholdExpenseManager.Api.Services.Interfaces;
@@ -21,16 +22,20 @@ public interface IIngestionReferenceStore
     /// <param name="sourceId">Identificador interno da origem.</param>
     /// <param name="externalAccountRef">Referência opaca da conta na origem.</param>
     /// <param name="accountId">Identificador da conta interna.</param>
+    /// <param name="accountKind">Tipo interno conhecido da conta no vínculo.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
     /// <returns>Tarefa que termina após persistir ou reconhecer o mesmo vínculo.</returns>
-    Task BindAccountAsync(Guid sourceId, string externalAccountRef, int accountId, CancellationToken cancellationToken);
+    Task BindAccountAsync(
+        Guid sourceId, string externalAccountRef, int accountId, IngestionAccountKind accountKind,
+        CancellationToken cancellationToken);
 
     /// <summary>Resolve a conta interna de um vínculo no espaço autorizado.</summary>
     /// <param name="sourceId">Identificador interno da origem.</param>
     /// <param name="externalAccountRef">Referência opaca da conta na origem.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
-    /// <returns>Identificador da conta interna ou nulo quando o vínculo não está disponível.</returns>
-    Task<int?> ResolveAccountAsync(Guid sourceId, string externalAccountRef, CancellationToken cancellationToken);
+    /// <returns>Conta interna e tipo do vínculo ou nulo quando o vínculo não está disponível.</returns>
+    Task<IngestionAccountBinding?> ResolveAccountAsync(
+        Guid sourceId, string externalAccountRef, CancellationToken cancellationToken);
 
     /// <summary>Registra a identidade do movimento de uma conta externa já vinculada.</summary>
     /// <param name="sourceId">Identificador interno da origem.</param>

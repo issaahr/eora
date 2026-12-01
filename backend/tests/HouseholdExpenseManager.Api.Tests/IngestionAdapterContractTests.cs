@@ -51,7 +51,8 @@ public sealed class IngestionAdapterContractTests
         List<IngestionReconciliationCandidate> candidates = [];
         foreach (IngestionMovementInput input in inputs)
         {
-            await references.BindAccountAsync(input.SourceRef, input.ExternalAccountRef, account.Id, default);
+            await references.BindAccountAsync(
+                input.SourceRef, input.ExternalAccountRef, account.Id, IngestionAccountKind.BankAccount, default);
             var result = await normalizer.NormalizeAsync(input, default);
             Assert.Equal(IngestionNormalizationStatus.Ready, result.Status);
             Assert.Empty(result.Issues);

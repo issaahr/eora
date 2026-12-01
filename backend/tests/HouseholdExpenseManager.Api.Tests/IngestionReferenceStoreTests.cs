@@ -16,8 +16,11 @@ namespace HouseholdExpenseManager.Api.Tests;
 
 public sealed class IngestionReferenceStoreTests
 {
+    private const IngestionAccountKind Bank = IngestionAccountKind.BankAccount;
+    private const IngestionAccountKind Card = IngestionAccountKind.CreditCard;
     private const string FirstExternalAccount = "conta-A";
     private const string SecondExternalAccount = "conta-B";
+    private const string ExternalCard = "cartao-A";
     private const string MovementReference = "movimento-1";
 
     [Fact]
@@ -29,13 +32,15 @@ public sealed class IngestionReferenceStoreTests
         await using AppDbContext first = CreateContext(options, firstUser.Workspace.Id);
         await using AppDbContext second = CreateContext(options, secondUser.Workspace.Id);
         Account account = new() { WorkspaceId = first.WorkspaceId, Name = "Conta fictícia de ingestão" };
+        Account cardAccount = new() { WorkspaceId = first.WorkspaceId, Name = "Cartão fictício de ingestão" };
         first.Users.AddRange(firstUser, secondUser);
-        first.Accounts.Add(account);
+        first.Accounts.AddRange(account, cardAccount);
         await first.SaveChangesAsync();
 
         IIngestionReferenceStore firstStore = new EfIngestionReferenceStore(first);
         Guid source = await firstStore.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
-        await firstStore.BindAccountAsync(source, FirstExternalAccount, account.Id, default);
+        await firstStore.BindAccountAsync(source, FirstExternalAccount, account.Id, Bank, default);
+        await firstStore.BindAccountAsync(source, ExternalCard, cardAccount.Id, Card, default);
         IIngestionNormalizer normalizer = new IngestionNormalizer(new IngestionMovementInputValidator(), firstStore);
         IIngestionNormalizer otherNormalizer = new IngestionNormalizer(
             new IngestionMovementInputValidator(), new EfIngestionReferenceStore(second));
@@ -71,9 +76,20 @@ public sealed class IngestionReferenceStoreTests
         Assert.Equal(new DateOnly(2026, 10, 1), bank.Candidate.ConsolidationMonth);
         Assert.Equal(IngestionReferenceStatus.New, bank.Candidate.ReferenceStatus);
 
+        var incompleteCharge = input with { ExternalAccountRef = ExternalCard, ExternalMovementRef = "cartao-sem-fatura" };
+        foreach (IngestionOperationHint? hint in new IngestionOperationHint?[] { null, IngestionOperationHint.CardCharge })
+        {
+            var incomplete = await normalizer.NormalizeAsync(incompleteCharge with { OperationHint = hint }, default);
+            Assert.Equal(IngestionNormalizationStatus.NeedsReview, incomplete.Status);
+            Assert.Equal(IngestionIssueCode.MissingCardDetails, Assert.Single(incomplete.Issues).Code);
+            Assert.Equal(cardAccount.Id, incomplete.Candidate!.AccountId);
+            Assert.Null(incomplete.Candidate.ConsolidationMonth);
+        }
+
         IngestionMovementInput installment = input with
         {
             ExternalMovementRef = "parcela-2",
+            ExternalAccountRef = ExternalCard,
             Amount = 300m,
             OperationHint = IngestionOperationHint.CardCharge,
             SettlementStatus = IngestionSettlementStatus.Pending,
@@ -99,6 +115,12 @@ public sealed class IngestionReferenceStoreTests
         Assert.Null(confirmed.Candidate.Movement.Card!.ForecastBillingMonth);
         Assert.Equal(new DateOnly(2026, 12, 1), confirmed.Candidate.ConsolidationMonth);
 
+        var mismatch = await normalizer.NormalizeAsync(
+            installment with { ExternalAccountRef = FirstExternalAccount }, default);
+        Assert.Equal(IngestionNormalizationStatus.NeedsReview, mismatch.Status);
+        Assert.Equal(IngestionIssueCode.AccountKindMismatch, Assert.Single(mismatch.Issues).Code);
+        Assert.Null(mismatch.Candidate!.ConsolidationMonth);
+
         var unknown = await normalizer.NormalizeAsync(installment with
         {
             ExternalMovementRef = "compra-sem-fatura",
@@ -111,6 +133,7 @@ public sealed class IngestionReferenceStoreTests
         var billPayment = await normalizer.NormalizeAsync(input with
         {
             ExternalMovementRef = "pagamento-fatura",
+            ExternalAccountRef = ExternalCard,
             Direction = IngestionDirection.Credit,
             OperationHint = IngestionOperationHint.CardBillPayment
         }, default);
@@ -129,6 +152,25 @@ public sealed class IngestionReferenceStoreTests
         Assert.Null(foreignCurrency.Candidate.ConsolidationMonth);
         Assert.Empty(await first.PersonalTransactions.ToListAsync());
         Assert.Empty(await second.PersonalTransactions.ToListAsync());
+
+        if (first.Database.IsNpgsql())
+        {
+            const string legacyRef = "vinculo-sem-tipo";
+            await first.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "IngestionAccountLinks" ("WorkspaceId", "SourceId", "ExternalAccountRef", "AccountId")
+                VALUES ({first.WorkspaceId}, {source}, {legacyRef}, {cardAccount.Id})
+                """);
+            var legacy = input with { ExternalAccountRef = legacyRef };
+            var unresolvedKind = await normalizer.NormalizeAsync(legacy, default);
+            Assert.Equal(IngestionIssueCode.UnclassifiedAccount, Assert.Single(unresolvedKind.Issues).Code);
+            Assert.Null(unresolvedKind.Candidate!.ConsolidationMonth);
+            await firstStore.BindAccountAsync(source, legacyRef, cardAccount.Id, Card, default);
+            Assert.Equal(new IngestionAccountBinding(cardAccount.Id, Card),
+                await firstStore.ResolveAccountAsync(source, legacyRef, default));
+            var classified = await normalizer.NormalizeAsync(legacy, default);
+            Assert.Equal(IngestionIssueCode.MissingCardDetails, Assert.Single(classified.Issues).Code);
+            Assert.Equal(IngestionReferenceStatus.Existing, classified.Candidate!.ReferenceStatus);
+        }
     }
 
     [Fact]
@@ -153,24 +195,29 @@ public sealed class IngestionReferenceStoreTests
         Guid secondSource = await secondStore.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, default);
 
         Assert.Null(await firstStore.ResolveAccountAsync(firstSource, FirstExternalAccount, default));
-        await firstStore.BindAccountAsync(firstSource, FirstExternalAccount, firstAccount.Id, default);
-        await firstStore.BindAccountAsync(firstSource, FirstExternalAccount, firstAccount.Id, default);
-        await firstStore.BindAccountAsync(alternateSource, SecondExternalAccount, firstAccount.Id, default);
-        await secondStore.BindAccountAsync(secondSource, FirstExternalAccount, secondAccount.Id, default);
+        await firstStore.BindAccountAsync(firstSource, FirstExternalAccount, firstAccount.Id, Bank, default);
+        await firstStore.BindAccountAsync(firstSource, FirstExternalAccount, firstAccount.Id, Bank, default);
+        await firstStore.BindAccountAsync(alternateSource, SecondExternalAccount, firstAccount.Id, Bank, default);
+        await secondStore.BindAccountAsync(secondSource, FirstExternalAccount, secondAccount.Id, Bank, default);
 
-        Assert.Equal(firstAccount.Id, await firstStore.ResolveAccountAsync(firstSource, FirstExternalAccount, default));
-        Assert.Equal(firstAccount.Id, await firstStore.ResolveAccountAsync(alternateSource, SecondExternalAccount, default));
-        Assert.Equal(secondAccount.Id, await secondStore.ResolveAccountAsync(secondSource, FirstExternalAccount, default));
+        Assert.Equal(new IngestionAccountBinding(firstAccount.Id, Bank),
+            await firstStore.ResolveAccountAsync(firstSource, FirstExternalAccount, default));
+        Assert.Equal(new IngestionAccountBinding(firstAccount.Id, Bank),
+            await firstStore.ResolveAccountAsync(alternateSource, SecondExternalAccount, default));
+        Assert.Equal(new IngestionAccountBinding(secondAccount.Id, Bank),
+            await secondStore.ResolveAccountAsync(secondSource, FirstExternalAccount, default));
         Assert.Null(await firstStore.ResolveAccountAsync(firstSource, "conta-a", default));
         Assert.Null(await secondStore.ResolveAccountAsync(firstSource, FirstExternalAccount, default));
         Assert.Null(await firstStore.ResolveAccountAsync(secondSource, FirstExternalAccount, default));
 
         await Assert.ThrowsAsync<ConflictException>(() =>
-            firstStore.BindAccountAsync(firstSource, FirstExternalAccount, anotherFirstAccount.Id, default));
+            firstStore.BindAccountAsync(firstSource, FirstExternalAccount, anotherFirstAccount.Id, Bank, default));
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            firstStore.BindAccountAsync(firstSource, FirstExternalAccount, firstAccount.Id, Card, default));
         await Assert.ThrowsAsync<NotFoundException>(() =>
-            firstStore.BindAccountAsync(secondSource, "outra-referencia", firstAccount.Id, default));
+            firstStore.BindAccountAsync(secondSource, "outra-referencia", firstAccount.Id, Bank, default));
         await Assert.ThrowsAsync<NotFoundException>(() =>
-            firstStore.BindAccountAsync(firstSource, "outra-referencia", secondAccount.Id, default));
+            firstStore.BindAccountAsync(firstSource, "outra-referencia", secondAccount.Id, Bank, default));
         await Assert.ThrowsAsync<NotFoundException>(() =>
             secondStore.RegisterMovementReferenceAsync(firstSource, FirstExternalAccount, MovementReference, default));
 
@@ -230,7 +277,7 @@ public sealed class IngestionReferenceStoreTests
             TryBindAsync(leftStore, sourceId, concurrentAccountRef, accountId),
             TryBindAsync(rightStore, sourceId, concurrentAccountRef, anotherAccountId));
         Assert.Single(bindings, succeeded => succeeded);
-        Assert.Equal(bindings[0] ? accountId : anotherAccountId,
+        Assert.Equal(new IngestionAccountBinding(bindings[0] ? accountId : anotherAccountId, Bank),
             await leftStore.ResolveAccountAsync(sourceId, concurrentAccountRef, default));
 
         bool[] movements = await Task.WhenAll(
@@ -243,7 +290,7 @@ public sealed class IngestionReferenceStoreTests
     {
         try
         {
-            await store.BindAccountAsync(sourceId, reference, accountId, default);
+            await store.BindAccountAsync(sourceId, reference, accountId, Bank, default);
             return true;
         }
         catch (ConflictException)

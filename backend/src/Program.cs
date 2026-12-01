@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Data.Ingestion;
 using HouseholdExpenseManager.Api.Middlewares;
@@ -159,6 +160,8 @@ builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<IImportStore, EfImportStore>();
 builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddSingleton<SpreadsheetReader>();
+builder.Services.AddScoped<ISpreadsheetImportService, SpreadsheetImportService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ICategoryLimitService, CategoryLimitService>();
 

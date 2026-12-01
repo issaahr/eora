@@ -22,73 +22,6 @@ namespace HouseholdExpenseManager.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
-                {
-                    b.Property<Guid>("WorkspaceId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset?>("LastAttemptAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("WorkspaceId", "Id");
-
-                    b.HasIndex("WorkspaceId", "SourceId");
-
-                    b.HasIndex("WorkspaceId", "CreatedAt", "Id");
-
-                    b.ToTable("ImportBatches");
-                });
-
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
-                {
-                    b.Property<Guid>("WorkspaceId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BatchId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Issues")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Payload")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Reason")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<int?>("TransactionId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("WorkspaceId", "BatchId", "Number");
-
-                    b.ToTable("ImportBatchItems", t =>
-                        {
-                            t.HasCheckConstraint("CK_ImportBatchItems_Status", "\"Status\" IN ('Pending', 'Imported', 'AlreadyImported', 'Provisional', 'NeedsReview', 'PossibleDuplicate', 'Invalid', 'Failed')");
-                        });
-                });
-
             modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
@@ -120,40 +53,6 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("IngestionAccountLinks", null, t =>
                         {
                             t.HasCheckConstraint("CK_IngestionAccountLinks_Kind", " \"Kind\" IN ('Unclassified', 'BankAccount', 'CreditCard') ");
-                        });
-                });
-
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>
-                {
-                    b.Property<Guid>("WorkspaceId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ExternalAccountRef")
-                        .HasMaxLength(250)
-                        .HasColumnType("character varying(250)");
-
-                    b.Property<string>("ExternalMovementRef")
-                        .HasMaxLength(250)
-                        .HasColumnType("character varying(250)");
-
-                    b.Property<string>("AppliedFingerprint")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<int?>("TransactionId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("WorkspaceId", "SourceId", "ExternalAccountRef", "ExternalMovementRef")
-                        .HasName("PK_IngestionMovementReferences");
-
-                    b.HasIndex("WorkspaceId", "TransactionId");
-
-                    b.ToTable("IngestionMovementReferences", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_IngestionMovementReferences_Applied", "\"TransactionId\" IS NULL OR \"AppliedFingerprint\" IS NOT NULL");
                         });
                 });
 
@@ -304,6 +203,113 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("SpreadsheetKey")
+                        .HasColumnType("bytea");
+
+                    b.HasKey("WorkspaceId", "Id");
+
+                    b.HasIndex("WorkspaceId", "SourceId");
+
+                    b.HasIndex("WorkspaceId", "SpreadsheetKey")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "CreatedAt", "Id");
+
+                    b.ToTable("ImportBatches");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Issues")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("TransactionId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("WorkspaceId", "BatchId", "Number");
+
+                    b.ToTable("ImportBatchItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_ImportBatchItems_Status", "\"Status\" IN ('Pending', 'Imported', 'AlreadyImported', 'Provisional', 'NeedsReview', 'PossibleDuplicate', 'Invalid', 'Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalAccountRef")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("ExternalMovementRef")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("AppliedFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("TransactionId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("WorkspaceId", "SourceId", "ExternalAccountRef", "ExternalMovementRef")
+                        .HasName("PK_IngestionMovementReferences");
+
+                    b.HasIndex("WorkspaceId", "TransactionId");
+
+                    b.ToTable("IngestionMovementReferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IngestionMovementReferences_Applied", "\"TransactionId\" IS NULL OR \"AppliedFingerprint\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
@@ -458,25 +464,6 @@ namespace HouseholdExpenseManager.Api.Migrations
                         });
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
-                {
-                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", null)
-                        .WithMany()
-                        .HasForeignKey("WorkspaceId", "SourceId")
-                        .HasPrincipalKey("WorkspaceId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
-                {
-                    b.HasOne("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", null)
-                        .WithMany("Items")
-                        .HasForeignKey("WorkspaceId", "BatchId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", b =>
                 {
                     b.HasOne("HouseholdExpenseManager.Api.Entities.Account", null)
@@ -490,15 +477,6 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId", "SourceId")
                         .HasPrincipalKey("WorkspaceId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>
-                {
-                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", null)
-                        .WithMany()
-                        .HasForeignKey("WorkspaceId", "SourceId", "ExternalAccountRef")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -552,6 +530,34 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasConstraintName("FK_CategoryLimits_Categories_WorkspaceId_CategoryId");
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "SourceId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", null)
+                        .WithMany("Items")
+                        .HasForeignKey("WorkspaceId", "BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "SourceId", "ExternalAccountRef")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.ManualEntryReceipt", b =>
@@ -613,15 +619,15 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Navigation("Person");
                 });
 
-            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
-                {
-                    b.Navigation("Items");
-                });
-
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.EoraUser", b =>
                 {
                     b.Navigation("Workspace")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>

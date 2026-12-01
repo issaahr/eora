@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
@@ -13,6 +16,7 @@ using HouseholdExpenseManager.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -22,6 +26,422 @@ public sealed class ImportReconciliationTests
 {
     private static readonly DateOnly October = new(2026, 10, 1);
     private static readonly DateOnly November = new(2026, 11, 1);
+
+    [PostgresFact]
+    public Task ExcelSpreadsheetRejectsInactiveDateFormatsBeforePostingCardCharges() =>
+        AssertOnlyValidBillingDatePostsAsync(SpreadsheetBillingDateFixture.Create("0;dd/mm/yyyy", "47000"), rejectedRows: 1);
+
+    [PostgresFact]
+    public Task ExcelSpreadsheetRejectsAllSixAmbiguousBuiltInBillingDateFormats() =>
+        AssertOnlyValidBillingDatePostsAsync(SpreadsheetBillingDateFixture.CreateForBuiltInFormats(34, 35, 52, 53, 55, 56), rejectedRows: 6);
+
+    private static async Task AssertOnlyValidBillingDatePostsAsync(byte[] file, int rejectedRows)
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var account = await InWorkspaceAsync(factory, user.Workspace.Id, services =>
+            services.GetRequiredService<IAccountService>().CreateAsync(new("Cartão fictício"), default));
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        string mapping = SerializeSpreadsheetMapping(new(SpreadsheetMappingMode.SingleAccount,
+            [new(null, account.Id, IngestionAccountKind.CreditCard)]));
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "fatura.xlsx", file, csrf, mapping);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(1, preview.AcceptedCount);
+        Assert.Equal(rejectedRows + 1, preview.Rows.Count);
+        Assert.All(preview.Rows.Take(rejectedRows), row => Assert.Contains("vencimento_fatura", row.Errors.Keys));
+        Assert.Empty(preview.Rows[^1].Errors);
+        using var confirmation = await SendSpreadsheetAsync(client, "confirm", "fatura.xlsx", file, csrf, mapping, preview.PreviewToken);
+        confirmation.EnsureSuccessStatusCode();
+        var item = Assert.Single((await confirmation.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items);
+        Assert.Equal("Compra com vencimento em texto", item.Description);
+        Assert.Equal(ImportItemStatus.Imported, item.Status);
+
+        var purchaseMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Empty(purchaseMonth.Items);
+        Assert.Equal("0.00", purchaseMonth.ExpenseDecimal);
+        var invalidMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2028-09-01"))!;
+        Assert.Empty(invalidMonth.Items);
+        Assert.Equal("0.00", invalidMonth.ExpenseDecimal);
+        var confirmedMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Single(confirmedMonth.Items);
+        Assert.Equal("8.40", confirmedMonth.ExpenseDecimal);
+    }
+
+    [PostgresFact]
+    public async Task SpreadsheetBillPaymentsStayOutOfLedgerWhileCoverageIsUnconfirmed()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var (bank, card) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            return (await accounts.CreateAsync(new("Conta fictícia"), default),
+                await accounts.CreateAsync(new("Cartão fictício"), default));
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        string mapping = JsonSerializer.Serialize(new
+        {
+            mode = "AccountColumn", accounts = new[]
+            {
+                new { label = "Banco", accountId = bank.Id, kind = "BankAccount" },
+                new { label = "Cartão", accountId = card.Id, kind = "CreditCard" }
+            }
+        });
+        byte[] file = Encoding.UTF8.GetBytes("""
+            data;valor;descricao;tipo;conta;operacao
+            10/11/2026;50,25;Pagamento na conta;debito;Banco;pagamento_fatura
+            10/11/2026;50,25;Pagamento no cartão;credito;Cartão;pagamento_fatura
+            10/11/2026;50,25;Direção incorreta;debito;Cartão;pagamento_fatura
+            """);
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "faturas.csv", file, csrf, mapping);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(2, preview.AcceptedCount);
+        Assert.All(preview.Rows.Take(2), row => Assert.Contains("Pagamento de fatura", row.Warning));
+        Assert.Contains("operacao", preview.Rows[2].Errors.Keys);
+        using var response = await SendSpreadsheetAsync(client, "confirm", "faturas.csv", file, csrf, mapping, preview.PreviewToken);
+        response.EnsureSuccessStatusCode();
+        var detail = (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        Assert.All(detail.Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.NeedsReview, item.Status);
+            Assert.Equal("BillCoverageIncomplete", item.Reason);
+            Assert.False(item.CanConfirmBillingDate);
+        });
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Empty(history.Items);
+        Assert.Equal("0.00", history.ExpenseDecimal);
+    }
+
+    [PostgresFact]
+    public async Task SpreadsheetPreviewAndConfirmationUseTheSameLedgerAndKeepBatchesIsolated()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        int bankId = 0;
+        int cardId = 0;
+        int manualId = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            bankId = (await accounts.CreateAsync(new("Conta corrente fictícia"), default)).Id;
+            cardId = (await accounts.CreateAsync(new("Cartão fictício"), default)).Id;
+            var ledger = services.GetRequiredService<ITransactionService>();
+            return (await ledger.CreateManualExpenseAsync(new(bankId, "Mercado fictício", 83.42m, October.AddDays(4)), default)).Id;
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+        string token = await TestSession.GetCsrfAsync(client);
+        string otherToken = await TestSession.GetCsrfAsync(otherClient);
+        string mapping = JsonSerializer.Serialize(new
+        {
+            mode = "AccountColumn",
+            accounts = new[]
+            {
+                new { label = "Conta corrente", accountId = bankId, kind = "BankAccount" },
+                new { label = "Cartão", accountId = cardId, kind = "CreditCard" }
+            }
+        });
+
+        string sampleDirectory = Path.Combine(AppContext.BaseDirectory, "SpreadsheetSamples");
+        string baseCsv = (await File.ReadAllTextAsync(Path.Combine(sampleDirectory, "modelo-importacao.csv"))).TrimEnd();
+        byte[] csv = Encoding.UTF8.GetBytes(baseCsv + "\n31/11/2026;10,003;;transferencia;Conta corrente;");
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "movimentos.csv", csv, token, mapping);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(4, preview.AcceptedCount);
+        Assert.Equal("83.42", preview.Rows[0].AmountDecimal);
+        Assert.NotNull(preview.Rows[3].Warning);
+        var invalid = Assert.Single(preview.Rows, row => row.Errors.Count > 0);
+        Assert.Equal(6, invalid.Number);
+        Assert.Equal(new[] { "data", "descricao", "tipo", "valor" }, invalid.Errors.Keys.Order(StringComparer.Ordinal));
+        Assert.Empty((await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
+        var before = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal(manualId, Assert.Single(before.Items).Id);
+
+        using var changedFile = await SendSpreadsheetAsync(client, "confirm", "movimentos.csv", Encoding.UTF8.GetBytes(baseCsv),
+            token, mapping, preview.PreviewToken);
+        Assert.Equal(HttpStatusCode.Conflict, changedFile.StatusCode);
+        using var foreignMapping = await SendSpreadsheetAsync(otherClient, "preview", "movimentos.csv", csv, otherToken, mapping);
+        Assert.Equal(HttpStatusCode.BadRequest, foreignMapping.StatusCode);
+
+        var confirmations = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            using var response = await SendSpreadsheetAsync(client, "confirm", "movimentos.csv", csv, token, mapping, preview.PreviewToken);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        }));
+        var csvBatch = confirmations[0];
+        Assert.Equal(csvBatch.Batch.Id, confirmations[1].Batch.Id);
+        Assert.Single((await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
+        Assert.Equal(4, csvBatch.Items.Count);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, csvBatch.Items[0].Status);
+        Assert.Equal(manualId, Assert.Single(csvBatch.Items[0].Matches).Id);
+        Assert.Equal(ImportItemStatus.NeedsReview, csvBatch.Items[3].Status);
+        Assert.Null(csvBatch.Items[3].TransactionId);
+        using var batchOfOtherSpace = await otherClient.GetAsync($"/api/imports/{csvBatch.Batch.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, batchOfOtherSpace.StatusCode);
+        Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
+
+        byte[] xlsx = await File.ReadAllBytesAsync(Path.Combine(sampleDirectory, "modelo-importacao.xlsx"));
+        using var inspection = await SendSpreadsheetAsync(client, "inspect", "movimentos.xlsx", xlsx, token);
+        inspection.EnsureSuccessStatusCode();
+        Assert.Equal("Movimentos", (await inspection.Content.ReadFromJsonAsync<SpreadsheetInspection>())!.Sheet);
+        using var excelPreviewResponse = await SendSpreadsheetAsync(client, "preview", "movimentos.xlsx", xlsx, token, mapping, sheet: "Movimentos");
+        excelPreviewResponse.EnsureSuccessStatusCode();
+        var excelPreview = (await excelPreviewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(4, excelPreview.AcceptedCount);
+        using var excelConfirmation = await SendSpreadsheetAsync(client, "confirm", "movimentos.xlsx", xlsx,
+            token, mapping, excelPreview.PreviewToken, "Movimentos");
+        excelConfirmation.EnsureSuccessStatusCode();
+        var excelBatch = (await excelConfirmation.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        Assert.NotEqual(csvBatch.Batch.Id, excelBatch.Batch.Id);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, excelBatch.Items[1].Status);
+        Assert.Equal(csvBatch.Items[1].TransactionId, Assert.Single(excelBatch.Items[1].Matches).Id);
+
+        var october = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        var november = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        Assert.Equal(2, october.TotalCount);
+        Assert.Equal("83.42", october.ExpenseDecimal);
+        Assert.Equal("1800.00", october.IncomeDecimal);
+        Assert.Equal("50.25", november.ExpenseDecimal);
+        var charge = Assert.Single(november.Items);
+        Assert.Equal(October.AddDays(28), charge.TransactionDate);
+        Assert.Equal(November.AddDays(9), charge.BillingDueDate);
+
+        string bankMappingForCard = JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId = cardId, kind = "BankAccount" } }
+        });
+        using var incompatible = await SendSpreadsheetAsync(client, "preview", "movimentos.csv", csv, token, bankMappingForCard);
+        Assert.Equal(HttpStatusCode.Conflict, incompatible.StatusCode);
+
+        var pending = csvBatch.Items[3];
+        Assert.True(pending.CanConfirmBillingDate);
+        string billingPath = $"/api/imports/{csvBatch.Batch.Id}/items/{pending.Number}/billing-date";
+        DateOnly due = new(2026, 12, 10);
+        using var foreignDate = await PostAsync(otherClient, billingPath, new ConfirmImportBillingDateRequest(due));
+        Assert.Equal(HttpStatusCode.NotFound, foreignDate.StatusCode);
+        using var invalidDate = await PostAsync(client, billingPath, new ConfirmImportBillingDateRequest(October));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDate.StatusCode);
+        using var confirmedDate = await PostAsync(client, billingPath, new ConfirmImportBillingDateRequest(due));
+        confirmedDate.EnsureSuccessStatusCode();
+        var confirmedItem = (await confirmedDate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3];
+        Assert.Equal(ImportItemStatus.Imported, confirmedItem.Status);
+        Assert.False(confirmedItem.CanConfirmBillingDate);
+        using var repeatedDate = await PostAsync(client, billingPath, new ConfirmImportBillingDateRequest(due));
+        repeatedDate.EnsureSuccessStatusCode();
+        Assert.Equal(confirmedItem.TransactionId, (await repeatedDate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3].TransactionId);
+        using var duplicateDate = await PostAsync(client, $"/api/imports/{excelBatch.Batch.Id}/items/{pending.Number}/billing-date",
+            new ConfirmImportBillingDateRequest(due));
+        duplicateDate.EnsureSuccessStatusCode();
+        var duplicateItem = (await duplicateDate.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3];
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, duplicateItem.Status);
+        Assert.Equal(confirmedItem.TransactionId, Assert.Single(duplicateItem.Matches).Id);
+        var december = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-12-01"))!;
+        Assert.Equal("12.34", december.ExpenseDecimal);
+        Assert.Equal(due, Assert.Single(december.Items).BillingDueDate);
+        using var replayAfterBilling = await SendSpreadsheetAsync(client, "confirm", "movimentos.csv", csv, token, mapping, preview.PreviewToken);
+        replayAfterBilling.EnsureSuccessStatusCode();
+        Assert.Equal(confirmedItem.TransactionId, (await replayAfterBilling.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3].TransactionId);
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentSpreadsheetConfirmationsCannotAssignOppositeKindsToAnAccount()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var account = await InWorkspaceAsync(factory, user.Workspace.Id, services =>
+            services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default));
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        byte[] file = Encoding.UTF8.GetBytes("data;valor;descricao;tipo\n02/10/2026;4,50;Compra fictícia;debito");
+        var mappings = new[] { "BankAccount", "CreditCard" }.Select(kind => JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId = account.Id, kind } }
+        })).ToArray();
+        string[] tokens = await Task.WhenAll(mappings.Select(async mapping =>
+        {
+            using var response = await SendSpreadsheetAsync(client, "preview", "conta.csv", file, csrf, mapping);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<SpreadsheetPreview>())!.PreviewToken!;
+        }));
+        var statuses = await Task.WhenAll(mappings.Select(async (mapping, index) =>
+        {
+            using var response = await SendSpreadsheetAsync(client, "confirm", "conta.csv", file, csrf, mapping, tokens[index]);
+            return response.StatusCode;
+        }));
+        Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, statuses.Order());
+        Assert.Single((await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
+    }
+
+    [PostgresFact]
+    public async Task SpreadsheetReplayRejectsLegacyPendingRowsOutsideTheCurrentPreview()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        byte[] file = Encoding.UTF8.GetBytes("""
+            data;valor;descricao;tipo;operacao
+            01/10/2026;1,00;Linha válida;debito;
+            02/10/2026;2,00;Linha excluída;debito;transferencia
+            """);
+        var (batchId, mapping, key) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, default);
+            string accountRef = $"conta-{account.Id}";
+            await references.BindAccountAsync(source, accountRef, account.Id, IngestionAccountKind.BankAccount, default);
+            var movement = new IngestionMovementInput(source, accountRef, "linha-2", October, "Linha válida",
+                IngestionDirection.Debit, 1.00m, "BRL");
+            Guid batch = await services.GetRequiredService<IImportService>().RecordAsync(source,
+                [movement, movement with { ExternalMovementRef = "linha-3", MovementDate = October.AddDays(1),
+                    Amount = 2.00m, Description = "Linha excluída" }], default);
+            var selected = new SpreadsheetMapping(SpreadsheetMappingMode.SingleAccount,
+                [new(null, account.Id, IngestionAccountKind.BankAccount)]);
+            return (batch, selected, await SetLegacySpreadsheetKeyAsync(services, user.Workspace.Id, batch, file, selected));
+        });
+
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        string mappingJson = SerializeSpreadsheetMapping(mapping);
+        using var previewResponse = await SendSpreadsheetAsync(client, "preview", "legacy.csv", file, csrf, mappingJson);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        Assert.Equal(1, preview.AcceptedCount);
+        Assert.Contains("operacao", preview.Rows[1].Errors.Keys);
+
+        using var confirmation = await SendSpreadsheetAsync(client, "confirm", "legacy.csv", file, csrf, mappingJson, preview.PreviewToken);
+        Assert.Equal(HttpStatusCode.Conflict, confirmation.StatusCode);
+        var detail = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{batchId}"))!;
+        Assert.All(detail.Items, item =>
+        {
+            Assert.Equal(ImportItemStatus.Pending, item.Status);
+            Assert.Equal(0, item.Attempts);
+        });
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Empty(history.Items);
+        byte[] persistedKey = await InWorkspaceAsync(factory, user.Workspace.Id, services => services.GetRequiredService<AppDbContext>().Database
+            .SqlQuery<byte[]>($"""SELECT "SpreadsheetKey" AS "Value" FROM "ImportBatches" WHERE "WorkspaceId" = {user.Workspace.Id} AND "Id" = {batchId}""")
+            .SingleAsync());
+        Assert.Equal(key, persistedKey);
+    }
+
+    [PostgresFact]
+    public async Task EquivalentMappingsReuseTheSameSpreadsheetBatchConcurrently()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        var (account, alternative) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            return (await accounts.CreateAsync(new("Conta fictícia"), default),
+                await accounts.CreateAsync(new("Outra conta fictícia"), default));
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        byte[] file = Encoding.UTF8.GetBytes("data;valor;descricao;tipo;conta\n02/10/2026;4,50;Compra fictícia;debito;Origem");
+        string Single(int id) => JsonSerializer.Serialize(new
+        {
+            mode = "SingleAccount", accounts = new[] { new { accountId = id, kind = "BankAccount" } }
+        });
+        string column = JsonSerializer.Serialize(new
+        {
+            mode = "AccountColumn", accounts = new[] { new { label = "Origem", accountId = account.Id, kind = "BankAccount" } }
+        });
+
+        async Task<Guid> ConfirmAsync(string mapping)
+        {
+            using var previewResponse = await SendSpreadsheetAsync(client, "preview", "conta.csv", file, csrf, mapping);
+            previewResponse.EnsureSuccessStatusCode();
+            var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+            using var result = await SendSpreadsheetAsync(client, "confirm", "conta.csv", file, csrf, mapping, preview.PreviewToken);
+            result.EnsureSuccessStatusCode();
+            return (await result.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Batch.Id;
+        }
+
+        Guid[] ids = await Task.WhenAll(ConfirmAsync(Single(account.Id)), ConfirmAsync(column));
+        Assert.Equal(ids[0], ids[1]);
+        await InWorkspaceAsync(factory, user.Workspace.Id, services => SetLegacySpreadsheetKeyAsync(services, user.Workspace.Id,
+            ids[0], file, new(SpreadsheetMappingMode.SingleAccount, [new(null, account.Id, IngestionAccountKind.BankAccount)])));
+        Assert.Equal(ids[0], await ConfirmAsync(Single(account.Id)));
+        Assert.Equal(ids[0], await ConfirmAsync(column));
+        Assert.NotEqual(ids[0], await ConfirmAsync(Single(alternative.Id)));
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal(2, history.TotalCount);
+        Assert.Equal("9.00", history.ExpenseDecimal);
+    }
+
+    [PostgresFact]
+    public async Task FirstReplayOfPendingLegacyBatchesReusesEitherEquivalentMappingMode()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        Guid workspace = user.Workspace.Id;
+        var (account, otherAccount) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            return (await accounts.CreateAsync(new("Conta fictícia"), default),
+                await accounts.CreateAsync(new("Outra conta fictícia"), default));
+        });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        string csrf = await TestSession.GetCsrfAsync(client);
+        var single = new SpreadsheetMapping(SpreadsheetMappingMode.SingleAccount,
+            [new(null, account.Id, IngestionAccountKind.BankAccount)]);
+        var column = new SpreadsheetMapping(SpreadsheetMappingMode.AccountColumn,
+            [new("Origem", account.Id, IngestionAccountKind.BankAccount)]);
+
+        async Task<Guid> ConfirmAsync(byte[] file, SpreadsheetMapping mapping)
+        {
+            string serialized = SerializeSpreadsheetMapping(mapping);
+            using var previewResponse = await SendSpreadsheetAsync(client, "preview", "legacy.csv", file, csrf, serialized);
+            previewResponse.EnsureSuccessStatusCode();
+            var preview = (await previewResponse.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+            using var result = await SendSpreadsheetAsync(client, "confirm", "legacy.csv", file, csrf, serialized, preview.PreviewToken);
+            result.EnsureSuccessStatusCode();
+            var batch = (await result.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+            Assert.Equal(ImportItemStatus.Imported, Assert.Single(batch.Items).Status);
+            return batch.Batch.Id;
+        }
+
+        byte[] last = [];
+        foreach (var (legacy, replay, day) in new[] { (single, column, 2), (column, single, 3) })
+        {
+            var date = new DateOnly(2026, 10, day);
+            byte[] file = Encoding.UTF8.GetBytes($"data;valor;descricao;tipo;conta\n{day:D2}/10/2026;4,50;Compra fictícia;debito;Origem");
+            Guid id = await InWorkspaceAsync(factory, workspace, async services =>
+            {
+                var references = services.GetRequiredService<IIngestionReferenceStore>();
+                Guid source = await references.CreateSourceAsync(IngestionSourceKind.SpreadsheetBatch, default);
+                string accountRef = $"conta-{account.Id}";
+                await references.BindAccountAsync(source, accountRef, account.Id, IngestionAccountKind.BankAccount, default);
+                Guid batch = await services.GetRequiredService<IImportService>().RecordAsync(source,
+                    [new(source, accountRef, "linha-2", date, "Compra fictícia", IngestionDirection.Debit, 4.50m, "BRL")], default);
+                await SetLegacySpreadsheetKeyAsync(services, workspace, batch, file, legacy);
+                return batch;
+            });
+            var results = await Task.WhenAll(ConfirmAsync(file, replay), ConfirmAsync(file, replay));
+            Assert.All(results, actual => Assert.Equal(id, actual));
+            last = file;
+        }
+
+        Assert.Equal(2, (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items.Count);
+        var before = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal(2, before.TotalCount);
+        Assert.Equal("9.00", before.ExpenseDecimal);
+        await ConfirmAsync(last, single with { Accounts = [new(null, otherAccount.Id, IngestionAccountKind.BankAccount)] });
+        Assert.Equal(3, (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items.Count);
+    }
 
     [PostgresFact]
     public async Task ReplayAndProviderReplacementPreserveLedgerIdentityCategoryAndTotals()
@@ -360,6 +780,27 @@ public sealed class ImportReconciliationTests
         Assert.Equal("0.00", october.ExpenseDecimal);
     }
 
+    private static async Task<byte[]> SetLegacySpreadsheetKeyAsync(IServiceProvider services, Guid workspaceId, Guid batchId,
+        byte[] file, SpreadsheetMapping mapping)
+    {
+        byte[] legacyKey = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Hash = SHA256.HashData(file), Extension = ".csv", Sheet = (string?)null,
+            mapping.Mode,
+            Accounts = mapping.Accounts.OrderBy(binding => binding.Label, StringComparer.Ordinal)
+                .Select(binding => new { binding.Label, binding.AccountId, binding.Kind })
+        }));
+        await services.GetRequiredService<AppDbContext>().Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE "ImportBatches" SET "SpreadsheetKey" = {legacyKey} WHERE "WorkspaceId" = {workspaceId} AND "Id" = {batchId}""");
+        return legacyKey;
+    }
+
+    private static string SerializeSpreadsheetMapping(SpreadsheetMapping mapping) => JsonSerializer.Serialize(new
+    {
+        mode = mapping.Mode.ToString(),
+        accounts = mapping.Accounts.Select(binding => new { label = binding.Label, accountId = binding.AccountId, kind = binding.Kind.ToString() })
+    });
+
     private static WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -411,6 +852,19 @@ public sealed class ImportReconciliationTests
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
         request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         if (payload is not null) request.Content = JsonContent.Create(payload);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> SendSpreadsheetAsync(HttpClient client, string action, string filename,
+        byte[] file, string csrfToken, string? mapping = null, string? previewToken = null, string? sheet = null)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(file), "file", filename);
+        if (mapping is not null) form.Add(new StringContent(mapping), "mapping");
+        if (previewToken is not null) form.Add(new StringContent(previewToken), "previewToken");
+        if (sheet is not null) form.Add(new StringContent(sheet), "sheet");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/imports/spreadsheet/{action}") { Content = form };
+        request.Headers.Add("X-CSRF-Token", csrfToken);
         return await client.SendAsync(request);
     }
 

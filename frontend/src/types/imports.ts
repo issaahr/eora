@@ -30,6 +30,7 @@ export type ImportMatch = {
 };
 
 export type ImportItem = {
+  canConfirmBillingDate: boolean;
   number: number;
   description: string;
   amountDecimal: string;
@@ -46,3 +47,40 @@ export type ImportBatchDetail = { batch: ImportBatch; items: ImportItem[] };
 
 export type ImportReviewRequest =
   { decision: 'MatchExisting'; transactionId: number } | { decision: 'KeepSeparate'; transactionId?: never };
+export type SpreadsheetAccountKind = 'BankAccount' | 'CreditCard';
+export type SpreadsheetMappingMode = 'SingleAccount' | 'AccountColumn';
+
+export interface SpreadsheetAccountMapping {
+  label?: string;
+  accountId: number;
+  kind: SpreadsheetAccountKind;
+}
+
+export interface SpreadsheetMapping {
+  mode: SpreadsheetMappingMode;
+  accounts: SpreadsheetAccountMapping[];
+}
+
+export interface SpreadsheetInspection {
+  sheets: string[];
+  sheet: string | null;
+  hasAccountColumn: boolean;
+  accountLabels: string[];
+  rowCount: number;
+}
+
+export interface SpreadsheetRowPreview {
+  number: number;
+  cells: Record<string, string>;
+  errors: Record<string, string>;
+  amountDecimal: string | null;
+  accountName: string | null;
+  warning: string | null;
+}
+
+export interface SpreadsheetPreview {
+  rows: SpreadsheetRowPreview[];
+  acceptedCount: number;
+  previewToken: string | null;
+  incomplete: boolean;
+}

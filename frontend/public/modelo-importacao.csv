@@ -1,0 +1,5 @@
+data;valor;descricao;tipo;conta;vencimento_fatura;operacao
+05/10/2026;83,42;Mercado fictício;debito;Conta corrente;;
+06/10/2026;1800,00;Recebimento fictício;credito;Conta corrente;;
+29/10/2026;50,25;Compra com fatura confirmada;debito;Cartão;10/11/2026;
+30/10/2026;12,34;Compra sem fatura confirmada;debito;Cartão;;

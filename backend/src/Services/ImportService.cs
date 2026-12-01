@@ -6,6 +6,7 @@ using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
+using HouseholdExpenseManager.Api.Rules;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
 namespace HouseholdExpenseManager.Api.Services;
@@ -14,14 +15,12 @@ namespace HouseholdExpenseManager.Api.Services;
 internal sealed class ImportService(
     IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references) : IImportService
 {
-    private const int MaxBatchSize = 100;
-
     /// <inheritdoc />
     public async Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements, CancellationToken cancellationToken)
     {
-        if (movements.Count is < 1 or > MaxBatchSize || movements.Any(movement => movement.SourceRef != sourceId))
+        if (movements.Count is < 1 or > ImportBatchRules.MaxMovements || movements.Any(movement => movement.SourceRef != sourceId))
         {
-            throw new ArgumentException($"O lote deve ter entre 1 e {MaxBatchSize} movimentos da mesma origem.", nameof(movements));
+            throw new ArgumentException($"O lote deve ter entre 1 e {ImportBatchRules.MaxMovements} movimentos da mesma origem.", nameof(movements));
         }
         if (!await references.SourceExistsAsync(sourceId, cancellationToken))
         {
@@ -90,6 +89,7 @@ internal sealed class ImportService(
         foreach (var item in batch.Items.OrderBy(item => item.Number))
         {
             var movement = ReadMovement(item);
+            var issues = ReadIssues(item);
             List<ImportMatch> matches = [];
             if (item.Status == ImportItemStatus.PossibleDuplicate)
             {
@@ -105,7 +105,7 @@ internal sealed class ImportService(
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
                 movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId, item.Reason?.ToString(),
-                item.Issues is null ? [] : JsonSerializer.Deserialize<IngestionIssue[]>(item.Issues)!, matches));
+                issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues)));
         }
         var summary = new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, results.Count,
             results.Count(item => item.Status is ImportItemStatus.Imported or ImportItemStatus.AlreadyImported),
@@ -137,6 +137,54 @@ internal sealed class ImportService(
         return await GetAsync(batchId, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<ImportBatchDetail> ConfirmBillingDateAsync(Guid batchId, int number, ConfirmImportBillingDateRequest request,
+        CancellationToken cancellationToken)
+    {
+        var batch = await store.GetBatchAsync(batchId, cancellationToken);
+        if (batch.SpreadsheetKey is null)
+        {
+            throw new ConflictException("A confirmação manual do vencimento é disponível para lotes de planilha.");
+        }
+
+        await store.InTransactionAsync(async () =>
+        {
+            var item = await store.GetItemAsync(batchId, number, cancellationToken);
+            var movement = ReadMovement(item);
+            if (movement.Card is { BillingStatus: IngestionBillingStatus.Confirmed } confirmed &&
+                confirmed.BillingDueDate == request.BillingDueDate)
+            {
+                return;
+            }
+
+            if (!CanConfirmBillingDate(item, movement, ReadIssues(item)) || movement.Card is not { } card)
+            {
+                throw new ConflictException("Este item não está pendente de confirmação de vencimento.");
+            }
+            if (request.BillingDueDate == DateOnly.MinValue || request.BillingDueDate < (card.PurchaseDate ?? movement.MovementDate))
+            {
+                throw new BusinessException("O vencimento da fatura deve ser igual ou posterior à data da compra.");
+            }
+
+            var updated = movement with
+            {
+                Card = card with { BillingStatus = IngestionBillingStatus.Confirmed, BillingDueDate = request.BillingDueDate }
+            };
+            item.Payload = JsonSerializer.Serialize(updated);
+            await ApplyAsync(item, null, cancellationToken);
+            await store.SaveAsync(cancellationToken);
+        }, cancellationToken);
+        return await GetAsync(batchId, cancellationToken);
+    }
+
+    private static IngestionIssue[] ReadIssues(ImportBatchItem item) =>
+        item.Issues is null ? [] : JsonSerializer.Deserialize<IngestionIssue[]>(item.Issues)!;
+
+    private static bool CanConfirmBillingDate(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
+        item.Status == ImportItemStatus.NeedsReview && movement.OperationHint == IngestionOperationHint.CardCharge &&
+        movement.Card is { BillingStatus: IngestionBillingStatus.Unknown } &&
+        issues is [{ Code: IngestionIssueCode.UnknownBillingMonth }];
+
     private async Task ApplyAsync(ImportBatchItem item, ResolveImportItemRequest? decision, CancellationToken cancellationToken)
     {
         var result = await normalizer.NormalizeAsync(ReadMovement(item), cancellationToken);
@@ -151,6 +199,15 @@ internal sealed class ImportService(
         }
 
         var movement = candidate.Movement;
+        if (candidate.AccountId is int linkedAccount && (await store.ListAccountKindsAsync([linkedAccount], cancellationToken)).Count > 1)
+        {
+            item.Issues = JsonSerializer.Serialize(new[]
+            {
+                new IngestionIssue(nameof(movement.ExternalAccountRef), IngestionIssueCode.AccountKindMismatch)
+            });
+            item.Status = ImportItemStatus.NeedsReview;
+            return;
+        }
         var paymentReview = result.Issues.Count == 1 &&
             result.Issues[0].Code == IngestionIssueCode.BillPaymentNeedsReconciliation;
         if (candidate.AccountId is not int accountId ||

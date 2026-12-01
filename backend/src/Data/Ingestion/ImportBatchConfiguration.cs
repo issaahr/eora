@@ -12,6 +12,7 @@ internal sealed class ImportBatchConfiguration :
     {
         builder.HasKey(batch => new { batch.WorkspaceId, batch.Id });
         builder.HasIndex(batch => new { batch.WorkspaceId, batch.CreatedAt, batch.Id });
+        builder.HasIndex(batch => new { batch.WorkspaceId, batch.SpreadsheetKey }).IsUnique();
         builder.HasOne<IngestionSource>().WithMany()
             .HasForeignKey(batch => new { batch.WorkspaceId, batch.SourceId })
             .HasPrincipalKey(source => new { source.WorkspaceId, source.Id })

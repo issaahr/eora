@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { App } from '../App';
 import { api } from '../services/api';
 import type { ImportBatchDetail } from '../types/imports';
 
-vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), postForm: vi.fn() } }));
 vi.mock('../services/sessionService', () => ({
   sessionService: {
     get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
@@ -29,6 +29,7 @@ const detail: ImportBatchDetail = {
   items: [
     {
       number: 1,
+      canConfirmBillingDate: false,
       description: 'Mercado fictício da nova origem',
       amountDecimal: '83.42',
       currency: 'BRL',
@@ -49,6 +50,7 @@ const detail: ImportBatchDetail = {
     },
     {
       number: 2,
+      canConfirmBillingDate: false,
       description: 'Outro movimento fictício',
       amountDecimal: '10.00',
       currency: 'BRL',
@@ -69,6 +71,37 @@ function renderImports() {
     </MemoryRouter>,
   );
 }
+
+it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => {
+  const charge = {
+    ...detail.items[0],
+    status: 'NeedsReview' as const,
+    canConfirmBillingDate: true,
+    reason: null,
+    issues: [{ field: 'Card', code: 'UnknownBillingMonth' }],
+    matches: [],
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : { batch, items: [charge] },
+  }));
+  vi.mocked(api.post).mockResolvedValue({
+    data: { batch, items: [{ ...charge, status: 'Imported', canConfirmBillingDate: false, issues: [] }] },
+  });
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  const date = await screen.findByLabelText('Vencimento da fatura');
+  fireEvent.change(date, { target: { value: '2026-10-01' } });
+  await user.click(screen.getByRole('button', { name: 'Confirmar vencimento' }));
+  expect(screen.getByText(/Informe um vencimento igual/)).toBeVisible();
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.change(date, { target: { value: '2026-11-10' } });
+  await user.click(screen.getByRole('button', { name: 'Confirmar vencimento' }));
+  expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-date', {
+    billingDueDate: '2026-11-10',
+  });
+  expect(await screen.findByText(/· Importado/)).toBeVisible();
+});
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -129,4 +162,70 @@ it('abre um lote antigo na próxima página', async () => {
   );
   await user.click(screen.getByRole('button', { name: 'Anterior' }));
   expect(await screen.findByText('Página 1')).toBeVisible();
+});
+
+it('escolhe a aba, valida a prévia e envia a confirmação antes de abrir o resultado', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/account'
+        ? [{ id: 7, name: 'Conta fictícia' }]
+        : url === '/api/imports'
+          ? { page: 1, items: [batch], hasNext: false }
+          : detail,
+  }));
+  const structure = { sheets: ['Instruções', 'Movimentos'], hasAccountColumn: false, accountLabels: [] };
+  vi.mocked(api.postForm)
+    .mockResolvedValueOnce({ data: { ...structure, sheet: null, rowCount: 0 } })
+    .mockResolvedValueOnce({ data: { ...structure, sheet: 'Movimentos', rowCount: 2 } })
+    .mockResolvedValueOnce({
+      data: {
+        acceptedCount: 1,
+        previewToken: 'previa-ficticia',
+        rows: [
+          {
+            number: 2,
+            cells: { descricao: 'Mercado fictício', data: '05/10/2026' },
+            errors: {},
+            amountDecimal: '83.42',
+            accountName: 'Conta fictícia',
+          },
+          {
+            number: 3,
+            cells: { data: '31/11/2026' },
+            errors: { data: 'Informe uma data válida.' },
+            amountDecimal: null,
+          },
+        ],
+      },
+    })
+    .mockResolvedValueOnce({ data: detail });
+  const user = userEvent.setup();
+  renderImports();
+
+  await user.click(await screen.findByRole('button', { name: 'Importar planilha' }));
+  const file = new File(['fictício'], 'modelo.xlsx');
+  await user.upload(screen.getByLabelText('Arquivo CSV ou XLSX'), file);
+  await user.click(screen.getByRole('button', { name: 'Ler arquivo' }));
+  await user.selectOptions(await screen.findByLabelText('Aba do Excel'), 'Movimentos');
+  await user.selectOptions(await screen.findByLabelText('Conta de destino'), '7');
+  await user.selectOptions(screen.getByLabelText('Tipo da conta'), 'BankAccount');
+  await user.click(screen.getByRole('button', { name: 'Gerar prévia' }));
+
+  expect(await screen.findByText('Data — Informe uma data válida.')).toBeVisible();
+  expect(screen.getByText(/83,42/)).toBeVisible();
+  expect(api.postForm).toHaveBeenCalledTimes(3);
+  await user.click(screen.getByRole('button', { name: 'Confirmar 1 linha' }));
+
+  const [url, payload] = vi.mocked(api.postForm).mock.calls[3];
+  const form = payload as FormData;
+  expect(url).toBe('/api/imports/spreadsheet/confirm');
+  expect(form.get('file')).toBe(file);
+  expect(form.get('sheet')).toBe('Movimentos');
+  expect(form.get('previewToken')).toBe('previa-ficticia');
+  expect(JSON.parse(form.get('mapping') as string)).toEqual({
+    mode: 'SingleAccount',
+    accounts: [{ accountId: 7, kind: 'BankAccount' }],
+  });
+  expect(await screen.findByRole('heading', { name: 'Resultado do lote' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Confirmar correspondência' })).toBeVisible();
 });

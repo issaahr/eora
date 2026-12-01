@@ -354,8 +354,43 @@ Um adaptador autorizado usa `IImportService.RecordAsync` para registrar de 1 a 1
 | Processar | `POST /api/imports/{batchId}/retry` | `200` com o resultado da execução. Os itens concluídos mantêm os IDs. |
 | Confirmar duplicata | `POST /api/imports/{batchId}/items/1/resolve` com `{"decision":"MatchExisting","transactionId":42}` | `200` e referência vinculada ao lançamento 42, que precisa constar nas correspondências atuais. |
 | Manter distinto | Mesma rota com `{"decision":"KeepSeparate"}` | `200` e lançamento novo com ID próprio. |
+| Confirmar vencimento | `POST /api/imports/{batchId}/items/{number}/billing-date` com `{"billingDueDate":"2026-12-10"}` | `200` com o resultado da reconciliação da cobrança pendente da planilha. Repetir a mesma data preserva o resultado. |
 
 Lotes de outro espaço retornam `404`. Uma decisão sobre item já resolvido ou uma correspondência que mudou retorna `409`. Os resultados preservam os motivos por item, inclusive operações alteradas na origem e pagamentos que aguardam a cobertura da fatura.
+
+### Importar CSV ou Excel
+
+Consulte os [cabeçalhos e modelos fictícios](../docs/spreadsheet-import.md). Cadastre as contas **Conta corrente** e **Cartão** no mesmo espaço e anote os IDs retornados. Os endpoints aceitam `multipart/form-data` e usam o cookie de sessão e o cabeçalho `X-CSRF-Token`, conforme o [acesso individual](#acesso-individual).
+
+| Operação | Rota `POST` | Campos do formulário | Resposta `200` |
+| --- | --- | --- | --- |
+| Inspecionar | `/api/imports/spreadsheet/inspect` | `file`, `sheet` opcional | Abas visíveis, aba selecionada, valores da coluna `conta` e contagem de linhas. |
+| Gerar prévia | `/api/imports/spreadsheet/preview` | `file`, `sheet` quando aplicável, `mapping` | Linhas com número original, erros por campo, avisos, `amountDecimal`, total aceito, indicador `incomplete` e `previewToken` se houver linhas aceitas em uma prévia completa. |
+| Confirmar | `/api/imports/spreadsheet/confirm` | Mesmos campos da prévia e `previewToken` | Resultado do lote no contrato de `/api/imports/{batchId}`. |
+
+Em `mapping`, envie texto JSON. Para uma conta única use `{"mode":"SingleAccount","accounts":[{"accountId":1,"kind":"BankAccount"}]}`. Para mapear a coluna, use `AccountColumn` com o `label` de cada valor vinculado. Linhas sem vínculo entram na prévia com erro. O tipo de vínculo é `BankAccount` ou `CreditCard`. A prévia expira em 30 minutos. Um token expirado ou incompatível com o arquivo, aba, mapeamento ou espaço retorna `409`. Arquivos ilegíveis ou mapeamentos inválidos retornam `400`. O limite padrão do corpo multipart inteiro é de 64 KiB.
+
+Um tipo incompatível com os vínculos já confirmados retorna `409`. A chave do lote considera o arquivo, a aba e os destinos das linhas aceitas. Cada confirmação usa o token da prévia do próprio mapeamento. Se o lote anterior ainda puder aplicar um item que diverge da prévia atual, a confirmação retorna `409` e preserva o lote e o Livro-caixa. Informe `operacao` com `pagamento_fatura` para encaminhar um pagamento à revisão sem incluí-lo nas despesas.
+
+Exemplo no PowerShell, a partir da raiz, após o login e com `$csrfToken` e `$cookieJar` obtidos na sessão autenticada. Substitua os IDs das contas pelos retornados no seu ambiente fictício.
+
+```powershell
+$base = 'http://localhost:8080/api/imports/spreadsheet'
+$file = '@frontend/public/modelo-importacao.csv'
+$mapping = '{"mode":"AccountColumn","accounts":[{"label":"Conta corrente","accountId":1,"kind":"BankAccount"},{"label":"Cartão","accountId":2,"kind":"CreditCard"}]}'
+$headers = @('-b', $cookieJar, '-H', "X-CSRF-Token: $csrfToken")
+$fields = @('-F', "file=$file", '--form-string', "mapping=$mapping")
+curl.exe -fsS @headers -F "file=$file" "$base/inspect"
+$preview = curl.exe -fsS @headers @fields "$base/preview" | ConvertFrom-Json
+$preview.rows | Format-List
+curl.exe -fsS @headers @fields --form-string "previewToken=$($preview.previewToken)" "$base/confirm"
+```
+
+Em um espaço sem lançamentos correspondentes, o modelo aplica três movimentos e encaminha a compra sem vencimento para revisão. Repita a confirmação e confira o mesmo `batch.id`. No Livro-caixa, a despesa de R$ 83,42 e a receita de R$ 1.800,00 pertencem a outubro. A compra de R$ 50,25 pertence a novembro.
+
+Para completar o exemplo, confirme `2026-12-10` no quarto item desse lote. Consulte dezembro e confira uma única compra de R$ 12,34. Uma data anterior à compra retorna `400`. Um item incompatível ou outro vencimento para uma cobrança já confirmada retorna `409`.
+
+### Verificar reconciliação no PostgreSQL
 
 Para reproduzir o aceite com dados fictícios, aponte a aplicação para um PostgreSQL descartável, execute as migrations e rode a suíte abaixo. A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
 

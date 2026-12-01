@@ -44,8 +44,9 @@ public sealed record ImportMatch(
 public sealed record ImportItemResult(
     int Number, string Description, string AmountDecimal, string Currency, DateOnly Date, DateOnly? ForecastBillingMonth,
     ImportItemStatus Status, int Attempts, int? TransactionId, string? Reason,
-    IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches);
+    IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches, bool CanConfirmBillingDate = false);
 
 public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
 
 public sealed record ResolveImportItemRequest(ImportReviewDecision Decision, int? TransactionId);
+public sealed record ConfirmImportBillingDateRequest(DateOnly BillingDueDate);

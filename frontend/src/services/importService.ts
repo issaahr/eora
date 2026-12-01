@@ -1,9 +1,41 @@
-import type { ImportBatchDetail, ImportBatchPage, ImportReviewRequest } from '../types/imports';
+import type {
+  ImportBatchDetail,
+  ImportBatchPage,
+  ImportReviewRequest,
+  SpreadsheetInspection,
+  SpreadsheetMapping,
+  SpreadsheetPreview,
+} from '../types/imports';
 import { api } from './api';
 
 const base = '/api/imports';
+const spreadsheet = `${base}/spreadsheet`;
+
+function upload(file: File, sheet: string | null, mapping?: SpreadsheetMapping, previewToken?: string) {
+  const form = new FormData();
+  form.set('file', file);
+  if (sheet) form.set('sheet', sheet);
+  if (mapping) form.set('mapping', JSON.stringify(mapping));
+  if (previewToken) form.set('previewToken', previewToken);
+  return form;
+}
 
 export const importService = {
+  async inspectSpreadsheet(file: File, sheet: string | null) {
+    const { data } = await api.postForm<SpreadsheetInspection>(`${spreadsheet}/inspect`, upload(file, sheet));
+    return data;
+  },
+  async previewSpreadsheet(file: File, sheet: string | null, mapping: SpreadsheetMapping) {
+    const { data } = await api.postForm<SpreadsheetPreview>(`${spreadsheet}/preview`, upload(file, sheet, mapping));
+    return data;
+  },
+  async confirmSpreadsheet(file: File, sheet: string | null, mapping: SpreadsheetMapping, previewToken: string) {
+    const { data } = await api.postForm<ImportBatchDetail>(
+      `${spreadsheet}/confirm`,
+      upload(file, sheet, mapping, previewToken),
+    );
+    return data;
+  },
   async list(page: number, signal: AbortSignal) {
     const { data } = await api.get<ImportBatchPage>(base, { params: { page }, signal });
     return data;
@@ -18,6 +50,10 @@ export const importService = {
   },
   async resolve(id: string, item: number, request: ImportReviewRequest) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/resolve`, request);
+    return data;
+  },
+  async confirmBillingDate(id: string, item: number, billingDueDate: string) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/billing-date`, { billingDueDate });
     return data;
   },
 };

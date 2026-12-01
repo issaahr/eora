@@ -397,6 +397,15 @@ Em um espaço sem lançamentos correspondentes, o modelo aplica três movimentos
 
 Para completar o exemplo, confirme `2026-12-10` no quarto item desse lote. Consulte dezembro e confira uma única compra de R$ 12,34. Uma data anterior à compra retorna `400`. Um item incompatível ou outro vencimento para uma cobrança já confirmada retorna `409`.
 
+### Cadastrar e editar metas de economia
+
+Com sessão autenticada e o cabeçalho CSRF descrito acima, envie `POST /api/savings-goals` com
+`{"name":"Reserva de viagem","targetAmount":"1200.00","targetDate":"2027-05-31"}`.
+Consulte a lista em `GET /api/savings-goals` ou a meta em `GET /api/savings-goals/{id}`.
+Para alterar nome, valor ou prazo, envie os três campos em `PUT /api/savings-goals/{id}`
+com o cabeçalho `X-Savings-Goal-Version` retornado no campo `version` da última consulta.
+O ritmo mensal inclui o mês corrente em America/Fortaleza e o mês do prazo e arredonda para cima ao centavo.
+
 ### Verificar reconciliação no PostgreSQL
 
 Para reproduzir o aceite com dados fictícios, aponte a aplicação para um PostgreSQL descartável, execute as migrations e rode a suíte abaixo. A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.

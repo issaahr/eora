@@ -164,6 +164,7 @@ builder.Services.AddSingleton<SpreadsheetReader>();
 builder.Services.AddScoped<ISpreadsheetImportService, SpreadsheetImportService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ICategoryLimitService, CategoryLimitService>();
+builder.Services.AddScoped<SavingsGoalService>();
 
 string[] allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
 foreach (string origin in allowedOrigins)
@@ -181,7 +182,8 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .WithOrigins(allowedOrigins)
     .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
     .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version",
-        HouseholdExpenseManager.Api.Controllers.CategoryLimitController.VersionHeader, "X-CSRF-Token")
+        HouseholdExpenseManager.Api.Controllers.CategoryLimitController.VersionHeader,
+        HouseholdExpenseManager.Api.Controllers.SavingsGoalController.VersionHeader, "X-CSRF-Token")
     .AllowCredentials()
     .WithExposedHeaders("Retry-After")));
 

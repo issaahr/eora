@@ -377,6 +377,43 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("PersonalWorkspaces");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsGoal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("TargetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("TargetDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("WorkspaceId", "Id");
+
+                    b.ToTable("SavingsGoals", t =>
+                        {
+                            t.HasCheckConstraint("CK_SavingsGoals_PositiveTarget", " \"TargetAmount\" > 0 AND \"TargetAmount\" <> 'NaN'::numeric ");
+                        });
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
                 {
                     b.Property<int>("Id")
@@ -581,6 +618,15 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasOne("HouseholdExpenseManager.Api.Entities.EoraUser", null)
                         .WithOne("Workspace")
                         .HasForeignKey("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsGoal", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

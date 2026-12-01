@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,29 @@ internal static class LedgerQueries
                 CategoryName = group.Key.CategoryName,
                 Amount = group.Sum(entry => entry.Amount)
             });
+    }
+
+    internal static IQueryable<AccountTransactionResponse> ProjectHistory(IQueryable<Transaction> history)
+    {
+        return history.Select(transaction => new AccountTransactionResponse(
+                transaction.Id,
+                transaction.Account!.Id,
+                transaction.Account.Name,
+                transaction.Description,
+                transaction.Amount,
+                transaction.Type,
+                transaction.TransactionDate!.Value,
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Expense,
+                transaction.DestinationAccountId,
+                transaction.DestinationAccount != null ? transaction.DestinationAccount.Name : null,
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Transfer,
+                transaction.Origin == TransactionOrigin.Manual && transaction.Type == TransactionType.Income,
+                transaction.CategoryId,
+                transaction.Category != null ? transaction.Category.Name : null,
+                transaction.CategoryManuallySet,
+                transaction.Version,
+                transaction.BillingDueDate
+            ));
     }
 }
 

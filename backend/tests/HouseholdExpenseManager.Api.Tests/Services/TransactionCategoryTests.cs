@@ -43,7 +43,7 @@ public sealed class TransactionCategoryTests
 
         await service.SetCategoryAsync(created.Id, new(market.Id), default);
         context.ChangeTracker.Clear();
-        MonthlyHistoryResponse history = await service.GetPagedHistoryAsync(new HistoryQuery { Month = date }, default);
+        MonthlyHistoryResponse history = await new LedgerReadService(context).GetPagedHistoryAsync(new HistoryQuery { Month = date }, default);
         Assert.Equal(market.Id, Assert.Single(history.Items).CategoryId);
         Assert.Equal("89.51", history.ExpenseDecimal);
 
@@ -52,7 +52,7 @@ public sealed class TransactionCategoryTests
         context.ChangeTracker.Clear();
         Assert.Equal(cleared, await service.SetCategoryAsync(created.Id, new(null), default));
 
-        AccountTransactionResponse item = Assert.Single(await service.GetHistoryAsync(date, default));
+        AccountTransactionResponse item = Assert.Single(await new LedgerReadService(context).GetHistoryAsync(date, default));
         Assert.Null(item.CategoryId);
         Assert.Null(item.CategoryName);
         Assert.True(item.CategoryManuallySet);
@@ -82,7 +82,7 @@ public sealed class TransactionCategoryTests
 
         await service.SetCategoryAsync(transaction.Id, new(category.Id), default);
 
-        AccountTransactionResponse item = Assert.Single(await service.GetHistoryAsync(date, default));
+        AccountTransactionResponse item = Assert.Single(await new LedgerReadService(context).GetHistoryAsync(date, default));
         Assert.True(item.CategoryManuallySet);
         Assert.Equal(category.Id, item.CategoryId);
         Assert.False(item.IsManualExpense);
@@ -111,7 +111,7 @@ public sealed class TransactionCategoryTests
         await Assert.ThrowsAsync<NotFoundException>(() => service.SetCategoryAsync(expense.Id, new(999), default));
         await Assert.ThrowsAsync<NotFoundException>(() => service.SetCategoryAsync(legacy.Id, new(null), default));
 
-        AccountTransactionResponse item = Assert.Single(await service.GetHistoryAsync(date, default));
+        AccountTransactionResponse item = Assert.Single(await new LedgerReadService(context).GetHistoryAsync(date, default));
         Assert.Null(item.CategoryId);
         Assert.False(item.CategoryManuallySet);
     }

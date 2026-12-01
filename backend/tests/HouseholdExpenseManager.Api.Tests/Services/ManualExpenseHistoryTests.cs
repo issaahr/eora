@@ -60,7 +60,7 @@ public sealed class ManualExpenseHistoryTests
         context.ChangeTracker.Clear();
 
         AccountTransactionResponse item = Assert.Single(
-            await transactions.GetHistoryAsync(new DateOnly(2024, 2, 1), default));
+            await new LedgerReadService(context).GetHistoryAsync(new DateOnly(2024, 2, 1), default));
         Assert.Equal(expense, item);
         Assert.Equal("Carteira", item.AccountName);
         Assert.Equal(89.50m, item.Amount);
@@ -78,8 +78,8 @@ public sealed class ManualExpenseHistoryTests
         AccountTransactionResponse first = await transactions.CreateManualExpenseAsync(request, default);
         AccountTransactionResponse latest = await transactions.CreateManualExpenseAsync(request, default);
 
-        var firstPage = await transactions.GetHistoryAsync(month, default, new TransactionPageQuery { PageSize = 1 });
-        var secondPage = await transactions.GetHistoryAsync(month, default, new TransactionPageQuery { Page = 2, PageSize = 1 });
+        var firstPage = await new LedgerReadService(context).GetHistoryAsync(month, default, new TransactionPageQuery { PageSize = 1 });
+        var secondPage = await new LedgerReadService(context).GetHistoryAsync(month, default, new TransactionPageQuery { Page = 2, PageSize = 1 });
 
         Assert.Equal(latest.Id, Assert.Single(firstPage).Id);
         Assert.Equal(first.Id, Assert.Single(secondPage).Id);
@@ -107,12 +107,12 @@ public sealed class ManualExpenseHistoryTests
         Assert.Equal(checking.Id, updated.AccountId);
         Assert.Equal("Mercado atualizado", updated.Description);
         Assert.Equal(95.25m, updated.Amount);
-        Assert.Empty(await transactions.GetHistoryAsync(januaryDate, default));
-        Assert.Equal(updated, Assert.Single(await transactions.GetHistoryAsync(februaryDate, default)));
+        Assert.Empty(await new LedgerReadService(context).GetHistoryAsync(januaryDate, default));
+        Assert.Equal(updated, Assert.Single(await new LedgerReadService(context).GetHistoryAsync(februaryDate, default)));
 
         await transactions.DeleteManualExpenseAsync(updated.Id, default);
 
-        Assert.Empty(await transactions.GetHistoryAsync(februaryDate, default));
+        Assert.Empty(await new LedgerReadService(context).GetHistoryAsync(februaryDate, default));
         await Assert.ThrowsAsync<NotFoundException>(() => transactions.DeleteManualExpenseAsync(updated.Id, default));
     }
 
@@ -140,7 +140,7 @@ public sealed class ManualExpenseHistoryTests
             transaction.Id, new ManualTransactionRequest(account.Id, "Outra descrição", 60m, date), default));
         await Assert.ThrowsAsync<NotFoundException>(() => service.DeleteManualExpenseAsync(transaction.Id, default));
 
-        AccountTransactionResponse item = Assert.Single(await service.GetHistoryAsync(date, default));
+        AccountTransactionResponse item = Assert.Single(await new LedgerReadService(context).GetHistoryAsync(date, default));
         Assert.False(item.IsManualExpense);
         Assert.Equal("Entrada externa", item.Description);
     }

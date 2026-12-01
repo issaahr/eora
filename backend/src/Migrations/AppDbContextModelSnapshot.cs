@@ -377,6 +377,108 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("PersonalWorkspaces");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsContribution", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("GoalId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("TransferId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TransferType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Transfer");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("WorkspaceId", "GoalId", "Id")
+                        .HasName("PK_SavingsContributions");
+
+                    b.HasIndex("TransferId");
+
+                    b.HasIndex("WorkspaceId", "TransferId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SavingsContributions_WorkspaceId_TransferId")
+                        .HasFilter(" \"TransferId\" IS NOT NULL ");
+
+                    b.ToTable("SavingsContributions", t =>
+                        {
+                            t.HasCheckConstraint("CK_SavingsContributions_CancelledWithoutTransfer", " \"CancelledAt\" IS NULL OR \"TransferId\" IS NULL ");
+
+                            t.HasCheckConstraint("CK_SavingsContributions_PositiveAmount", " \"Amount\" > 0 AND \"Amount\" <> 'NaN'::numeric ");
+
+                            t.HasCheckConstraint("CK_SavingsContributions_TransferType", " \"TransferType\" = 'Transfer' ");
+                        });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsGoal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid?>("CreationKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CreationRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("TargetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("TargetDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "CreationKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SavingsGoals_WorkspaceId_CreationKey")
+                        .HasFilter(" \"CreationKey\" IS NOT NULL ");
+
+                    b.ToTable("SavingsGoals", t =>
+                        {
+                            t.HasCheckConstraint("CK_SavingsGoals_PositiveTarget", " \"TargetAmount\" > 0 AND \"TargetAmount\" <> 'NaN'::numeric ");
+                        });
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
                 {
                     b.Property<int>("Id")
@@ -450,6 +552,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasIndex("WorkspaceId", "DestinationAccountId");
 
                     b.HasIndex("WorkspaceId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "Id", "Type")
                         .IsUnique();
 
                     b.HasIndex("WorkspaceId", "TransactionDate", "Id");
@@ -585,6 +690,33 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsContribution", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Transaction", "Transfer")
+                        .WithMany()
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("FK_SavingsContributions_Transactions_TransferId");
+
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.SavingsGoal", null)
+                        .WithMany("Contributions")
+                        .HasForeignKey("WorkspaceId", "GoalId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Transfer");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsGoal", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Transaction", b =>
                 {
                     b.HasOne("HouseholdExpenseManager.Api.Entities.Person", "Person")
@@ -633,6 +765,11 @@ namespace HouseholdExpenseManager.Api.Migrations
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Person", b =>
                 {
                     b.Navigation("Transactions");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.SavingsGoal", b =>
+                {
+                    b.Navigation("Contributions");
                 });
 #pragma warning restore 612, 618
         }

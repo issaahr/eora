@@ -15,6 +15,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<CategoryLimit> CategoryLimits => Set<CategoryLimit>();
+    public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
+    public DbSet<SavingsContribution> SavingsContributions => Set<SavingsContribution>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<ManualEntryReceipt> ManualEntryReceipts => Set<ManualEntryReceipt>();
     internal DbSet<IngestionSource> IngestionSources => Set<IngestionSource>();
@@ -27,6 +29,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public IQueryable<Account> PersonalAccounts => Accounts.Where(account => account.WorkspaceId == WorkspaceId);
     public IQueryable<Category> PersonalCategories => Categories.Where(category => category.WorkspaceId == WorkspaceId);
     public IQueryable<CategoryLimit> PersonalCategoryLimits => CategoryLimits.Where(limit => limit.WorkspaceId == WorkspaceId);
+    public IQueryable<SavingsGoal> PersonalSavingsGoals => SavingsGoals.Where(goal => goal.WorkspaceId == WorkspaceId);
+    public IQueryable<SavingsContribution> PersonalSavingsContributions =>
+        SavingsContributions.Where(contribution => contribution.WorkspaceId == WorkspaceId);
     public IQueryable<Transaction> PersonalTransactions => Transactions.Where(transaction => transaction.WorkspaceId == WorkspaceId);
     public IQueryable<ManualEntryReceipt> PersonalReceipts => ManualEntryReceipts.Where(receipt => receipt.WorkspaceId == WorkspaceId);
 

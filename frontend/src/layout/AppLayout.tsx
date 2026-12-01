@@ -10,6 +10,7 @@ const navigation = [
   { to: '/summary', label: 'Resumo' },
   { to: '/history', label: 'Livro-caixa' },
   { to: '/imports', label: 'Importar' },
+  { to: '/goals', label: 'Metas' },
 ];
 const bottomInset = 'env(safe-area-inset-bottom)';
 function horizontalPadding(theme: Theme, gutter = 4) {
@@ -82,7 +83,7 @@ export function AppLayout({
               sx={(theme) => ({
                 display: { xs: 'grid', sm: 'flex' },
                 gridAutoFlow: 'column',
-                gridAutoColumns: '1fr',
+                gridAutoColumns: 'minmax(0, 1fr)',
                 gap: { sm: 4 },
                 position: { xs: 'fixed', sm: 'static' },
                 inset: { xs: 'auto 0 0', sm: 'auto' },
@@ -111,7 +112,10 @@ export function AppLayout({
                       xs: `calc(${eoraTokens.mobileNavigationHeight} - ${eoraTokens.chromeBorder})`,
                       sm: eoraTokens.touchTarget,
                     },
-                    px: 2,
+                    px: { xs: 0.5, sm: 2 },
+                    textAlign: 'center',
+                    fontSize: { xs: eoraTokens.typography.small, sm: eoraTokens.typography.label },
+                    lineHeight: eoraTokens.typography.bodyLineHeight,
                     color: 'text.secondary',
                     '&:hover, &[aria-current="page"]': { color: 'text.primary' },
                     '&[aria-current="page"]::after': {

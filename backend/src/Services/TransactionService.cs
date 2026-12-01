@@ -86,7 +86,16 @@ public sealed class TransactionService(AppDbContext context)
     /// <inheritdoc />
     public async Task DeleteManualTransferAsync(int id, CancellationToken cancellationToken, uint? version = null)
     {
-        await DeleteManualTransactionAsync(id, TransactionType.Transfer, cancellationToken, version);
+        try
+        {
+            await DeleteManualTransactionAsync(id, TransactionType.Transfer, cancellationToken, version);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: SavingsContributionConfiguration.TransferForeignKeyName
+                or SavingsContributionConfiguration.OwnTransferForeignKeyName })
+        {
+            throw new ConflictException("Desvincule o aporte antes de excluir a transferência.");
+        }
     }
 
     /// <inheritdoc />

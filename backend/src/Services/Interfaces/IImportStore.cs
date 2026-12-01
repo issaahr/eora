@@ -12,6 +12,8 @@ internal interface IImportStore
     void Add(ImportBatch batch);
     void Add(Transaction transaction);
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
+    Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
+    Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);
     Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken);
     Task MarkAttemptAsync(Guid batchId, DateTimeOffset time, CancellationToken cancellationToken);
     Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken);

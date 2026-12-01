@@ -9,6 +9,7 @@ internal sealed class ImportBatch
     public Guid SourceId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? LastAttemptAt { get; set; }
+    public byte[]? SpreadsheetKey { get; set; }
     public List<ImportBatchItem> Items { get; init; } = [];
 }
 

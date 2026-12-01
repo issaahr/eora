@@ -108,6 +108,16 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         context.PersonalCategories.Where(category => category.NormalizedName == normalizedName)
             .Select(category => (int?)category.Id).SingleOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<int?>> FindManualCategoryChoicesAsync(
+        string description, int limit, CancellationToken cancellationToken)
+    {
+        string normalized = description.Trim().ToUpperInvariant();
+        return await context.PersonalTransactions
+            .Where(entry => entry.AccountId != null && entry.Type == TransactionType.Expense &&
+                entry.CategoryManuallySet && entry.Description.Trim().ToUpper() == normalized)
+            .Select(entry => entry.CategoryId).Distinct().Take(limit).ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken) =>
         await context.PersonalTransactions.AsNoTracking().Where(entry =>
             entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&

@@ -22,6 +22,7 @@ internal interface IImportStore
     Task<IngestionMovementReference> GetReferenceAsync(IngestionMovementInput movement, CancellationToken cancellationToken);
     Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken);
     Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken);
+    Task<IReadOnlyList<int?>> FindManualCategoryChoicesAsync(string description, int limit, CancellationToken cancellationToken);
     Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken);
     Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,
         IngestionBillPaymentInput bill, CancellationToken cancellationToken);

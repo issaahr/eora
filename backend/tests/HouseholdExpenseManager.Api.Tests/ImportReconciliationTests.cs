@@ -444,6 +444,61 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task CategorySuggestionsPreferSourceAndRequireConsistentManualChoicesInTheWorkspace()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+
+        await InWorkspaceAsync(factory, other.Workspace.Id, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta de outro espaço"), default);
+            var category = await services.GetRequiredService<ICategoryService>().CreateAsync(new("Catálogo privado"), default);
+            var ledger = services.GetRequiredService<ITransactionService>();
+            var entry = await ledger.CreateManualExpenseAsync(new(account.Id, "Outro espaço", 4.25m, October), default);
+            return await ledger.SetCategoryAsync(entry.Id, new(category.Id), default);
+        });
+
+        var (movement, marketId, shoppingId) = await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var categories = services.GetRequiredService<ICategoryService>();
+            var market = await categories.CreateAsync(new("Mercado"), default);
+            var shopping = await categories.CreateAsync(new("Compras"), default);
+            var ledger = services.GetRequiredService<ITransactionService>();
+            foreach (var (description, categoryId) in new (string, int?)[]
+            {
+                ("Mercado fictício", market.Id), ("Mercado fictício", market.Id),
+                ("Loja fictícia", market.Id), ("Loja fictícia", shopping.Id),
+                ("Padaria fictícia", market.Id), ("Padaria fictícia", null)
+            })
+            {
+                var entry = await ledger.CreateManualExpenseAsync(new(account.Id, description, 3.21m, October), default);
+                await ledger.SetCategoryAsync(entry.Id, new(categoryId), default);
+            }
+
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "conta-ficticia", account.Id, IngestionAccountKind.BankAccount, default);
+            return (new IngestionMovementInput(source, "conta-ficticia", "origem", October.AddDays(4),
+                "Mercado fictício", IngestionDirection.Debit, 83.42m, "BRL", SuggestedCategory: "  compras  "), market.Id, shopping.Id);
+        });
+
+        Guid batch = await RecordAsync(factory, user.Workspace.Id, movement,
+            movement with { ExternalMovementRef = "descricao", Description = "  mercado FICTÍCIO  ", SuggestedCategory = "Indisponível" },
+            movement with { ExternalMovementRef = "conflito", Description = "Loja fictícia", SuggestedCategory = null },
+            movement with { ExternalMovementRef = "sem-categoria", Description = "Padaria fictícia", SuggestedCategory = null },
+            movement with { ExternalMovementRef = "isolado", Description = "Outro espaço", SuggestedCategory = "Catálogo privado" });
+        var imported = await RetryAsync(client, batch);
+        Assert.All(imported.Items, item => Assert.Equal(ImportItemStatus.Imported, item.Status));
+        var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        var entries = imported.Items.Select(item => history.Items.Single(entry => entry.Id == item.TransactionId)).ToArray();
+        Assert.Equal(new int?[] { shoppingId, marketId, null, null, null }, entries.Select(entry => entry.CategoryId));
+        Assert.All(entries, entry => Assert.False(entry.CategoryManuallySet));
+    }
+
+    [PostgresFact]
     public async Task ReplayAndProviderReplacementPreserveLedgerIdentityCategoryAndTotals()
     {
         await using var factory = CreateFactory();
@@ -489,7 +544,7 @@ public sealed class ImportReconciliationTests
         });
 
         Guid replacementBatch = await RecordAsync(factory, workspace, replacement,
-            replacement with { ExternalMovementRef = "compra-nova", Amount = 12.01m, SuggestedCategory = null });
+            replacement with { ExternalMovementRef = "compra-nova", Description = "Outra compra fictícia", Amount = 12.01m, SuggestedCategory = null });
         string path = $"/api/imports/{replacementBatch}";
         Assert.Empty((await otherClient.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync(path)).StatusCode);

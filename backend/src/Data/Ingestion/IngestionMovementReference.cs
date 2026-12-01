@@ -1,0 +1,9 @@
+namespace HouseholdExpenseManager.Api.Data.Ingestion;
+
+internal sealed class IngestionMovementReference
+{
+    public Guid WorkspaceId { get; init; }
+    public Guid SourceId { get; init; }
+    public required string ExternalAccountRef { get; init; }
+    public required string ExternalMovementRef { get; init; }
+}

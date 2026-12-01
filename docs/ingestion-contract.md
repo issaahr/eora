@@ -6,13 +6,17 @@ A HEM-12 define como um adaptador bancário ou de planilha entrega movimentos ao
 
 | Campo | Obrigatório | Significado |
 | --- | --- | --- |
-| `sourceRef` | Sim | Referência interna da conexão bancária ou do lote de planilha. O servidor estabelece esse contexto após autorizar a origem. |
+| `sourceRef` | Sim | UUID interno da conexão bancária ou do lote de planilha. O servidor gera o identificador e estabelece esse contexto após autorizar a origem. |
 | `externalAccountRef` | Sim | Referência da conta na origem. Em planilhas, o importador gera a referência a partir do vínculo com a conta selecionada ou mapeada. |
 | `externalMovementRef` | Sim | Identificador opaco do movimento dentro da conta na origem. Em planilhas, identifica a linha dentro do lote. |
 
 O servidor resolve o espaço pessoal e a conta interna pelo vínculo da origem autorizada com a conta externa. Uma conta da origem ainda sem vínculo segue para revisão. Um vínculo com outro espaço é rejeitado. O mesmo espaço pode ter várias origens ligadas à mesma conta interna.
 
+`IIngestionReferenceStore` é a porta que a aplicação usa para criar origens, vincular contas, resolver a conta interna e registrar referências de movimento. A implementação EF Core fica na persistência. Chaves estrangeiras compostas exigem que a origem e a conta do vínculo pertençam ao mesmo espaço e que a referência de movimento aponte para um vínculo desse espaço. As referências externas são opacas e preservam maiúsculas e minúsculas. O limite de tamanho fica em `IngestionReferenceRules.MaxExternalReferenceLength`.
+
 A chave de rastreio combina espaço, origem, conta externa e referência do movimento. Repetir essa chave indica o mesmo registro da origem, inclusive quando ele chega com informações atualizadas. A reimportação da mesma planilha para a mesma conta deve reutilizar a identidade do lote, conforme o fluxo da HEM-15. Quando outro provedor traz um ID diferente para o mesmo movimento, a HEM-14 encaminha a possível correspondência para revisão. Confirmar a correspondência preserva o ID interno, as categorias corrigidas e os vínculos existentes. [HEM-14](https://github.com/issaahr/eora/issues/14) · [HEM-15](https://github.com/issaahr/eora/issues/15)
+
+Repetir o vínculo com a mesma conta é aceito. Uma tentativa de substituir a conta de um vínculo existente retorna conflito. Registrar uma referência de movimento reserva a identidade na origem. A HEM-14 associa essa referência ao lançamento interno após a reconciliação.
 
 ## Dados do movimento
 
@@ -59,7 +63,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
 ```json
 [
   {
-    "sourceRef": "banco-exemplo",
+    "sourceRef": "061d03a4-ad78-4cd2-aadd-919964babd0c",
     "externalAccountRef": "conta-corrente-exemplo",
     "externalMovementRef": "debito-1",
     "movementDate": "2026-10-05",
@@ -70,7 +74,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
     "suggestedCategory": "Alimentação"
   },
   {
-    "sourceRef": "lote-planilha-exemplo",
+    "sourceRef": "27ca5129-54b8-4f7c-a246-81bcf9196b22",
     "externalAccountRef": "conta-mapeada-exemplo",
     "externalMovementRef": "linha-7",
     "movementDate": "2026-10-06",
@@ -80,7 +84,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
     "currency": "BRL"
   },
   {
-    "sourceRef": "banco-exemplo",
+    "sourceRef": "061d03a4-ad78-4cd2-aadd-919964babd0c",
     "externalAccountRef": "cartao-exemplo",
     "externalMovementRef": "compra-a-vista",
     "movementDate": "2026-10-29",
@@ -96,7 +100,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
     }
   },
   {
-    "sourceRef": "banco-exemplo",
+    "sourceRef": "061d03a4-ad78-4cd2-aadd-919964babd0c",
     "externalAccountRef": "cartao-exemplo",
     "externalMovementRef": "parcela-2",
     "movementDate": "2026-10-29",
@@ -115,7 +119,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
     }
   },
   {
-    "sourceRef": "banco-exemplo",
+    "sourceRef": "061d03a4-ad78-4cd2-aadd-919964babd0c",
     "externalAccountRef": "cartao-exemplo",
     "externalMovementRef": "parcela-2",
     "movementDate": "2026-10-29",
@@ -134,7 +138,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
     }
   },
   {
-    "sourceRef": "banco-exemplo",
+    "sourceRef": "061d03a4-ad78-4cd2-aadd-919964babd0c",
     "externalAccountRef": "cartao-exemplo",
     "externalMovementRef": "pagamento-fatura",
     "movementDate": "2026-11-10",
@@ -153,3 +157,15 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
 - Em **novembro**, a compra à vista soma R$ 50,25 em despesas e, quando categorizada, consome o limite. O crédito do pagamento segue para a reconciliação como possível transferência própria.
 - Em **dezembro**, a parcela prevista fica fora do consolidado. A confirmação da mesma referência acrescenta R$ 300,00 uma vez. Sem previsão e sem vencimento, o estado seria `Unknown` e a parcela continuaria fora do total.
 - Na **troca de provedor**, um segundo adaptador fictício envia o débito de outubro com outra referência externa vinculada à mesma conta interna. A HEM-12 normaliza os dois registros pelo mesmo contrato. A HEM-14 verifica a correspondência e mantém o lançamento interno quando ela for confirmada.
+
+## Verificação no PostgreSQL
+
+Use um banco descartável e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode o teste com a mesma conexão.
+
+```powershell
+dotnet ef database update --project backend/src
+$env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
+dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter FullyQualifiedName~IngestionReferenceStoreTests
+```
+
+O teste cria dois espaços fictícios, resolve duas origens na mesma conta interna e confirma que a aplicação e o banco rejeitam vínculos entre espaços. Com PostgreSQL, verifica também vínculos e registros de movimento concorrentes.

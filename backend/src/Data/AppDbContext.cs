@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using HouseholdExpenseManager.Api.Data.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Security;
 
@@ -14,6 +15,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<ManualEntryReceipt> ManualEntryReceipts => Set<ManualEntryReceipt>();
+    internal DbSet<IngestionSource> IngestionSources => Set<IngestionSource>();
+    internal DbSet<IngestionAccountLink> IngestionAccountLinks => Set<IngestionAccountLink>();
+    internal DbSet<IngestionMovementReference> IngestionMovementReferences => Set<IngestionMovementReference>();
 
     public Guid WorkspaceId => workspace.RequireId();
     public IQueryable<Account> PersonalAccounts => Accounts.Where(account => account.WorkspaceId == WorkspaceId);

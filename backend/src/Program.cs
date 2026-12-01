@@ -2,6 +2,7 @@ using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.Data.Ingestion;
 using HouseholdExpenseManager.Api.Middlewares;
 using HouseholdExpenseManager.Api.Services;
 using HouseholdExpenseManager.Api.Services.Interfaces;
@@ -144,6 +145,7 @@ builder.Services.AddScoped(services =>
 builder.Services.AddDbContext<AppDbContext>(options => options
     .UseNpgsql(connectionString)
     .EnableSensitiveDataLogging(false));
+builder.Services.AddScoped<IIngestionReferenceStore, EfIngestionReferenceStore>();
 
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);

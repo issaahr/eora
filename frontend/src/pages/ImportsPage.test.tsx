@@ -37,7 +37,15 @@ const detail: ImportBatchDetail = {
       status: 'PossibleDuplicate',
       reason: 'PossibleDuplicate',
       issues: [],
-      matches: [{ id: 42, description: 'Mercado fictício existente', amountDecimal: '83.42', date: '2026-10-12' }],
+      matches: [
+        {
+          id: 42,
+          description: 'Mercado fictício existente',
+          amountDecimal: '83.42',
+          date: '2026-10-12',
+          billingDueDateToApply: null,
+        },
+      ],
     },
   ],
 };

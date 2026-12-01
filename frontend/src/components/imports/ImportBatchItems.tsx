@@ -84,6 +84,7 @@ export function ImportBatchItems({
                   <Typography sx={{ overflowWrap: 'anywhere' }}>
                     {match.description} · {formatDecimalCurrency(match.amountDecimal)}
                     {match.date && ` · ${dateLabel(match.date)}`}
+                    {match.billingDueDateToApply && ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
                   </Typography>
                   <Button
                     variant="outlined"

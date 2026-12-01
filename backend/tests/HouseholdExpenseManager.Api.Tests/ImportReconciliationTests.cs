@@ -127,6 +127,57 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task MatchingConfirmedChargeMovesExistingEntryToItsBillingMonth()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        var (charge, entryId, categoryId, batchId) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            var ledger = services.GetRequiredService<ITransactionService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var card = await accounts.CreateAsync(new("Cartão fictício"), default);
+            var category = await services.GetRequiredService<ICategoryService>().CreateAsync(new("Mercado"), default);
+            await services.GetRequiredService<ICategoryLimitService>().CreateAsync(new(category.Id, 500), default);
+            var purchaseDate = October.AddDays(28);
+            var entry = await ledger.CreateManualExpenseAsync(new(card.Id, "Compra manual fictícia", 50.25m, purchaseDate), default);
+            await ledger.SetCategoryAsync(entry.Id, new(category.Id), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "cartao", card.Id, IngestionAccountKind.CreditCard, default);
+            var movement = new IngestionMovementInput(source, "cartao", "compra-1", purchaseDate, "Compra fictícia",
+                IngestionDirection.Debit, 50.25m, "BRL", OperationHint: IngestionOperationHint.CardCharge,
+                Card: new(IngestionBillingStatus.Confirmed, purchaseDate, BillingDueDate: November.AddDays(9)));
+            Guid batch = await services.GetRequiredService<IImportService>().RecordAsync(source, [movement], default);
+            return (movement, entry.Id, category.Id, batch);
+        });
+
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        await AssertOctoberTotalsAsync(client, "50.25", "50.25");
+        var review = Assert.Single((await RetryAsync(client, batchId)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, review.Status);
+        Assert.Equal(charge.Card!.BillingDueDate, Assert.Single(review.Matches).BillingDueDateToApply);
+        using var confirmed = await PostAsync(client, $"/api/imports/{batchId}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, entryId));
+        confirmed.EnsureSuccessStatusCode();
+
+        Guid replay = await RecordAsync(factory, workspace, charge);
+        Assert.Equal(entryId, Assert.Single((await RetryAsync(client, replay)).Items).TransactionId);
+        await AssertOctoberTotalsAsync(client, "0.00", "0.00");
+        var november = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        var entryInBill = Assert.Single(november.Items);
+        Assert.Equal((entryId, categoryId, charge.MovementDate, charge.Card.BillingDueDate),
+            (entryInBill.Id, entryInBill.CategoryId!.Value, entryInBill.TransactionDate, entryInBill.BillingDueDate));
+        Assert.True(entryInBill.CategoryManuallySet);
+        var summary = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-11-01"))!;
+        var limit = (await client.GetFromJsonAsync<CategoryLimitUsageResponse>("/api/category-limits/usage?month=2026-11-01"))!;
+        Assert.Equal("50.25", november.ExpenseDecimal);
+        Assert.Equal(november.ExpenseDecimal, summary.ExpenseDecimal);
+        Assert.Equal(november.ExpenseDecimal, Assert.Single(limit.Items).SpentDecimal);
+    }
+
+    [PostgresFact]
     public async Task OnlyConfirmedChargesAndCoveredPaymentPostToLedger()
     {
         await AssertBillPaymentAsync(debitFirst: false, markedDebit: false);

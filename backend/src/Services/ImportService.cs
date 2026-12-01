@@ -94,7 +94,8 @@ internal sealed class ImportService(
                 {
                     var candidates = await store.FindMatchesAsync(movement.SourceRef, proposed, cancellationToken);
                     matches.AddRange(candidates.Select(entry => new ImportMatch(
-                        entry.Id, entry.Description, FormatAmount(entry.Amount), entry.BillingDueDate ?? entry.TransactionDate)));
+                        entry.Id, entry.Description, FormatAmount(entry.Amount), entry.BillingDueDate ?? entry.TransactionDate,
+                        entry.BillingDueDate is null ? proposed.BillingDueDate : null)));
                 }
             }
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
@@ -201,6 +202,15 @@ internal sealed class ImportService(
         {
             var match = matches.SingleOrDefault(entry => entry.Id == decision.TransactionId)
                 ?? throw new ConflictException("O lançamento selecionado mudou. Consulte as correspondências atuais.");
+            if (match.BillingDueDate is null && proposed.BillingDueDate is { } dueDate)
+            {
+                var current = await store.FindTransactionAsync(match.Id, cancellationToken);
+                if (current is null || current.Version != match.Version)
+                {
+                    throw new ConflictException("O lançamento selecionado mudou. Consulte as correspondências atuais.");
+                }
+                current.BillingDueDate = dueDate;
+            }
             Link(item, reference, match.Id, fingerprint, ImportItemStatus.AlreadyImported);
             LinkPayer(payer, match.Id);
             return;

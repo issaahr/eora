@@ -24,6 +24,7 @@ export type ImportMatch = {
   description: string;
   amountDecimal: string;
   date: string | null;
+  billingDueDateToApply: string | null;
 };
 
 export type ImportItem = {

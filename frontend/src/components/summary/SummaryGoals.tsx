@@ -1,0 +1,58 @@
+import { Alert, Box, Button, Link, Stack, Typography } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+
+import { useSavingsGoals } from '../../hooks/useSavingsGoals';
+import { eoraTokens } from '../../theme/eoraTokens';
+import { FramedPanel } from '../common/FramedPanel';
+import { GoalProgress } from '../goals/GoalProgress';
+
+export function SummaryGoals() {
+  const { result, retry } = useSavingsGoals();
+  return (
+    <FramedPanel labelledBy="summary-goals">
+      <Stack spacing={3}>
+        <Typography
+          component="h2"
+          variant="button"
+          id="summary-goals"
+          sx={{ pb: 2, borderBottom: eoraTokens.summary.panelRule, borderColor: 'text.primary' }}
+        >
+          Progresso atual das metas
+        </Typography>
+        {result.status === 'loading' && <Typography role="status">Carregando metas…</Typography>}
+        {result.status === 'error' && (
+          <Alert severity="error" action={<Button onClick={retry}>Recarregar metas</Button>}>
+            Não foi possível carregar as metas.
+          </Alert>
+        )}
+        {result.status === 'ready' &&
+          (result.data.length === 0 ? (
+            <Typography>Nenhuma meta cadastrada.</Typography>
+          ) : (
+            <Stack component="ul" spacing={4} sx={{ p: 0, m: 0, listStyle: 'none' }}>
+              {result.data.map((goal) => (
+                <Box key={goal.id} component="li" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  <Typography component="h3" variant="h6" sx={{ mb: 2 }}>
+                    {goal.name}
+                  </Typography>
+                  <GoalProgress goal={goal} />
+                </Box>
+              ))}
+            </Stack>
+          ))}
+        <Link
+          component={RouterLink}
+          to="/goals"
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            minHeight: eoraTokens.touchTarget,
+            alignSelf: 'flex-start',
+          }}
+        >
+          Gerenciar metas
+        </Link>
+      </Stack>
+    </FramedPanel>
+  );
+}

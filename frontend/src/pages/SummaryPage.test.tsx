@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { api } from '../services/api';
 import type { MonthlySummary } from '../types/monthlySummary';
+import type { SavingsGoal } from '../types/savingsGoal';
 import { TransactionType } from '../types/transaction';
 import { todayInFortaleza } from '../utils/calendar';
 
@@ -51,7 +52,19 @@ function BackButton() {
 beforeEach(() => vi.resetAllMocks());
 
 it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async () => {
-  vi.mocked(api.get).mockResolvedValue({ data: summary });
+  const goal = {
+    id: 18,
+    name: 'Viagem',
+    targetAmountDecimal: '1200.00',
+    targetDate: '2027-02-28',
+    reservedAmountDecimal: '300.00',
+    remainingAmountDecimal: '900.00',
+    progressPercent: 25,
+    monthlyAmountDecimal: '300.00',
+    status: 'Active',
+    version: 'goal-version',
+  } satisfies SavingsGoal;
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/savings-goals' ? [goal] : summary }));
   await act(async () => {
     render(
       <MemoryRouter>
@@ -75,18 +88,25 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
   expect(categoryPanel.getByText('14%')).toBeVisible();
   expect(categoryPanel.getByRole('link', { name: 'Sem categoria' })).toBeVisible();
   expect(screen.getByRole('region', { name: 'Maiores altas de gastos' })).toHaveTextContent(/10,25/);
+  const savings = await screen.findByRole('region', { name: 'Progresso atual das metas' });
+  expect(savings).toHaveTextContent(/900,00 restantes/);
+  expect(within(savings).getByRole('link', { name: 'Gerenciar metas' })).toHaveAttribute('href', '/goals');
 });
 
 it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', async () => {
   const user = userEvent.setup();
-  let rejectLoad!: (error: Error) => void;
-  const failedLoad = new Promise<never>((_resolve, reject) => {
-    rejectLoad = reject;
-  });
-  vi.mocked(api.get)
-    .mockReturnValueOnce(failedLoad)
-    .mockResolvedValueOnce({ data: summary })
-    .mockResolvedValueOnce({
+  let rejectLoad: ((error: Error) => void) | undefined;
+  let monthLoads = 0;
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/savings-goals') return { data: [] };
+    monthLoads++;
+    if (monthLoads === 1) {
+      return new Promise<never>((_resolve, reject) => {
+        rejectLoad = reject;
+      });
+    }
+    if (monthLoads === 2) return { data: summary };
+    return {
       data: {
         ...summary,
         month: '2026-12-01',
@@ -97,7 +117,8 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
         categories: [],
         comparison: null,
       },
-    });
+    };
+  });
   render(
     <MemoryRouter initialEntries={['/summary?month=2026-11']}>
       <App />
@@ -105,8 +126,9 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   );
 
   expect(await screen.findByText('Carregando resumo do mês…')).toBeVisible();
+  await waitFor(() => expect(rejectLoad).toBeDefined());
   await act(async () => {
-    rejectLoad(new Error('Falha na consulta'));
+    rejectLoad?.(new Error('Falha na consulta'));
   });
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
   await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
@@ -130,7 +152,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
 
 it('oferece os dois meses anteriores na virada do ano', async () => {
   const user = userEvent.setup();
-  vi.mocked(api.get).mockResolvedValue({ data: summary });
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/savings-goals' ? [] : summary }));
   render(
     <MemoryRouter initialEntries={['/summary?month=2027-01']}>
       <App />
@@ -153,6 +175,7 @@ it.each([
 ])('abre o Livro-caixa com o mês e os filtros do link $link', async ({ link, filters, label }) => {
   const user = userEvent.setup();
   vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/savings-goals') return { data: [] };
     if (url === '/api/transaction/history/insights') return { data: summary };
     if (url === '/api/category') return { data: [{ id: 2, name: 'Mercado' }] };
     if (url === '/api/account') return { data: [] };

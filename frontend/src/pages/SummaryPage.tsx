@@ -2,6 +2,7 @@ import { Alert, Box, Button, CircularProgress, Link, Stack, Typography } from '@
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
+import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryMonthControls } from '../components/summary/SummaryMonthControls';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
 import { eoraTokens } from '../theme/eoraTokens';
@@ -284,7 +285,10 @@ export function SummaryPage() {
           </Box>
         </Stack>
       </FramedPanel>
-      {comparison && <SpendingIncreases comparison={comparison} month={month} />}
+      <Stack spacing={7} sx={{ minWidth: 0 }}>
+        {comparison && <SpendingIncreases comparison={comparison} month={month} />}
+        <SummaryGoals />
+      </Stack>
     </Box>
   );
 }

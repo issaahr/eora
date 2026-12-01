@@ -401,6 +401,13 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<int?>("TransferId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("TransferType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Transfer");
+
                     b.Property<Guid>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
@@ -420,6 +427,8 @@ namespace HouseholdExpenseManager.Api.Migrations
                             t.HasCheckConstraint("CK_SavingsContributions_CancelledWithoutTransfer", " \"CancelledAt\" IS NULL OR \"TransferId\" IS NULL ");
 
                             t.HasCheckConstraint("CK_SavingsContributions_PositiveAmount", " \"Amount\" > 0 AND \"Amount\" <> 'NaN'::numeric ");
+
+                            t.HasCheckConstraint("CK_SavingsContributions_TransferType", " \"TransferType\" = 'Transfer' ");
                         });
                 });
 
@@ -543,6 +552,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasIndex("WorkspaceId", "DestinationAccountId");
 
                     b.HasIndex("WorkspaceId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "Id", "Type")
                         .IsUnique();
 
                     b.HasIndex("WorkspaceId", "TransactionDate", "Id");

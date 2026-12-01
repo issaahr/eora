@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Xunit;
 
 namespace HouseholdExpenseManager.Api.Tests;
@@ -981,16 +982,7 @@ public sealed class ImportReconciliationTests
             $"/api/savings-goals/{otherGoal.Id}/contributions/{Guid.NewGuid()}", new(300m, transfer.Id));
         Assert.Equal(HttpStatusCode.NotFound, crossTransfer.StatusCode);
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => InWorkspaceAsync(factory, other.Workspace.Id, async services =>
-        {
-            var db = services.GetRequiredService<AppDbContext>();
-            db.SavingsContributions.Add(new SavingsContribution
-            {
-                WorkspaceId = other.Workspace.Id, GoalId = otherGoal.Id, Id = Guid.NewGuid(),
-                Amount = 300m, TransferId = transfer.Id, CreatedAt = DateTimeOffset.UtcNow
-            });
-            return await db.SaveChangesAsync();
-        }));
+        await AssertOwnTransferConstraintAsync(factory, other.Workspace.Id, otherGoal.Id, transfer.Id);
 
         using var saved = await SaveContributionAsync(client, contributionPath, new(300m, transfer.Id));
         saved.EnsureSuccessStatusCode();
@@ -1007,7 +999,14 @@ public sealed class ImportReconciliationTests
         Assert.Equal("900.00", current.RemainingAmountDecimal);
         Assert.Equal(25m, current.ProgressPercent);
 
-        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, await RecordAsync(factory, workspace, charge))).Items).Status);
+        var expense = Assert.Single((await RetryAsync(client, await RecordAsync(factory, workspace, charge))).Items);
+        Assert.Equal(ImportItemStatus.Imported, expense.Status);
+        await AssertOwnTransferConstraintAsync(factory, workspace, goal.Id, expense.TransactionId!.Value);
+        using var incomeResponse = await PostAsync(client, "/api/transaction/manual-income",
+            new ManualTransactionRequest(bankId, "Receita fictícia", 42m, October));
+        incomeResponse.EnsureSuccessStatusCode();
+        var income = (await incomeResponse.Content.ReadFromJsonAsync<AccountTransactionResponse>())!;
+        await AssertOwnTransferConstraintAsync(factory, workspace, goal.Id, income.Id);
         Guid paymentBatch = await RecordAsync(factory, workspace, payment);
         Assert.Equal(ImportItemStatus.PossibleDuplicate, Assert.Single((await RetryAsync(client, paymentBatch)).Items).Status);
         using var resolution = await PostAsync(client, $"/api/imports/{paymentBatch}/items/1/resolve",
@@ -1061,6 +1060,24 @@ public sealed class ImportReconciliationTests
         deleteAfterCancellation.Headers.Add("X-Transaction-Version", transfer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         using var deleted = await client.SendAsync(deleteAfterCancellation);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    private static async Task AssertOwnTransferConstraintAsync(
+        WebApplicationFactory<Program> factory, Guid workspaceId, int goalId, int transactionId)
+    {
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => InWorkspaceAsync(factory, workspaceId, async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            db.SavingsContributions.Add(new SavingsContribution
+            {
+                WorkspaceId = workspaceId, GoalId = goalId, Id = Guid.NewGuid(),
+                Amount = 300m, TransferId = transactionId, CreatedAt = DateTimeOffset.UtcNow
+            });
+            return await db.SaveChangesAsync();
+        }));
+        var postgres = Assert.IsType<PostgresException>(error.InnerException);
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, postgres.SqlState);
+        Assert.Equal("FK_SavingsContributions_Transactions_OwnTransfer", postgres.ConstraintName);
     }
 
     private static async Task<HttpResponseMessage> CancelContributionAsync(HttpClient client, string path, Guid version)

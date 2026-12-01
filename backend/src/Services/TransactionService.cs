@@ -92,7 +92,7 @@ public sealed class TransactionService(AppDbContext context)
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: SavingsContributionConfiguration.TransferForeignKeyName
-                or SavingsContributionConfiguration.TransferWorkspaceForeignKeyName })
+                or SavingsContributionConfiguration.OwnTransferForeignKeyName })
         {
             throw new ConflictException("Desvincule o aporte antes de excluir a transferência.");
         }

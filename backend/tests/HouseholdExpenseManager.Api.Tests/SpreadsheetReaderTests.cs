@@ -41,6 +41,20 @@ public sealed class SpreadsheetReaderTests
         Assert.Equal(5, table.Rows[1].Number);
     }
 
+    [Theory]
+    [InlineData("\"Descrição\"x;debito", false, 3)]
+    [InlineData("\"Descrição;debito", true, 2)]
+    public void CsvDistinguishesRecoverableAndIncompleteRecords(string malformed, bool incomplete, int rows)
+    {
+        var file = Encoding.UTF8.GetBytes($"data;valor;descricao;tipo\n05/10/2026;8,42;Primeira;debito\n06/10/2026;2,30;{malformed}\n07/10/2026;4,52;Terceira;debito");
+        var table = new SpreadsheetReader().Read(file, ".csv", null);
+
+        Assert.Equal(incomplete, table.Incomplete);
+        Assert.Equal(rows, table.Rows.Count);
+        Assert.NotEmpty(table.Rows[1].Errors);
+        if (!incomplete) Assert.Equal("Terceira", table.Rows[2].Cells[SpreadsheetReader.Description]);
+    }
+
     [Fact]
     public void RejectsInvalidWorkbookAndDuplicateHeaders()
     {

@@ -17,4 +17,4 @@ public sealed record SpreadsheetInspection(IReadOnlyList<string> Sheets, string?
     bool HasAccountColumn, IReadOnlyList<string> AccountLabels, int RowCount);
 public sealed record SpreadsheetRowPreview(int Number, IReadOnlyDictionary<string, string> Cells,
     IReadOnlyDictionary<string, string> Errors, string? AmountDecimal, string? AccountName, string? Warning);
-public sealed record SpreadsheetPreview(IReadOnlyList<SpreadsheetRowPreview> Rows, int AcceptedCount, string? PreviewToken);
+public sealed record SpreadsheetPreview(IReadOnlyList<SpreadsheetRowPreview> Rows, int AcceptedCount, string? PreviewToken, bool Incomplete);

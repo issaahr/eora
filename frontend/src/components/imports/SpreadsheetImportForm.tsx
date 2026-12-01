@@ -254,6 +254,11 @@ export function SpreadsheetImportForm({
             <Typography component="h3" variant="h2">
               Prévia da importação
             </Typography>
+            {flow.preview.incomplete && (
+              <Alert severity="error">
+                A prévia está incompleta. Corrija as aspas indicadas no arquivo e gere outra prévia.
+              </Alert>
+            )}
             <Typography role="status">
               {count} de {flow.preview.rows.length} linhas aptas para o lote. Linhas com erro ficam fora da importação.
             </Typography>

@@ -81,4 +81,5 @@ export interface SpreadsheetPreview {
   rows: SpreadsheetRowPreview[];
   acceptedCount: number;
   previewToken: string | null;
+  incomplete: boolean;
 }

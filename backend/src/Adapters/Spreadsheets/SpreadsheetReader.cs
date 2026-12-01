@@ -11,7 +11,7 @@ public sealed record SpreadsheetRow(int Number, IReadOnlyDictionary<string, stri
     IReadOnlyDictionary<string, string> Errors);
 
 public sealed record SpreadsheetTable(IReadOnlyList<string> Sheets, string? Sheet,
-    bool HasAccountColumn, IReadOnlyList<SpreadsheetRow> Rows);
+    bool HasAccountColumn, IReadOnlyList<SpreadsheetRow> Rows, bool Incomplete = false);
 
 /// <summary>Lê a entrada tabular da HEM-15, preservando números de linha e erros de células.</summary>
 public sealed class SpreadsheetReader
@@ -76,6 +76,7 @@ public sealed class SpreadsheetReader
 
         List<SpreadsheetRow> result = [];
         int previewCharacters = 0;
+        bool incomplete = false;
         while (rows.MoveNext())
         {
             RawRow row = rows.Current;
@@ -95,6 +96,7 @@ public sealed class SpreadsheetReader
             {
                 errors[Line] = "Confira as aspas e as colunas desta linha.";
             }
+            incomplete |= row.Incomplete;
 
             foreach (var (index, name) in columns)
             {
@@ -151,7 +153,7 @@ public sealed class SpreadsheetReader
             result.Add(new(row.Number, cells, errors));
         }
 
-        return new(sheets, sheet, columns.Values.Contains(Account), result);
+        return new(sheets, sheet, columns.Values.Contains(Account), result, incomplete);
     }
 
     private static SpreadsheetTable ReadCsv(Stream stream)
@@ -182,25 +184,47 @@ public sealed class SpreadsheetReader
         while (parser.Read())
         {
             string[] fields = parser.Record ?? [];
-            if (malformed)
+            bool incomplete = (malformed || parser.RawRecord.Contains('"')) && HasOpenQuotedField(parser.RawRecord);
+            if (malformed || incomplete)
             {
-                // An open quote can consume subsequent lines, making the remaining boundaries ambiguous.
-                yield return new(number, new Dictionary<int, RawCell>(), Malformed: true);
-                yield break;
+                yield return new(number, new Dictionary<int, RawCell>(), Malformed: true, Incomplete: incomplete);
+                if (incomplete) yield break;
             }
-            if (fields.Any(field => !string.IsNullOrWhiteSpace(field)))
+            else if (fields.Any(field => !string.IsNullOrWhiteSpace(field)))
             {
                 yield return new(number, fields.Select((text, index) => (text, index))
                     .ToDictionary(field => field.index, field => new RawCell(field.text)));
             }
+            malformed = false;
             number = parser.RawRow + 1;
         }
+    }
+
+    private static bool HasOpenQuotedField(string record)
+    {
+        bool open = false;
+        bool atStart = true;
+        for (int index = 0; index < record.Length; index++)
+        {
+            char current = record[index];
+            if (open && current == '"')
+            {
+                if (index + 1 < record.Length && record[index + 1] == '"') index++;
+                else open = false;
+            }
+            else if (!open)
+            {
+                open = atStart && current == '"';
+                atStart = current == CsvSeparator;
+            }
+        }
+        return open;
     }
 
     private static string NormalizeHeader(string header) => header.Trim().ToLowerInvariant();
 
     internal sealed record RawRow(int Number, IReadOnlyDictionary<int, RawCell> Cells,
-        bool Date1904 = false, bool Malformed = false);
+        bool Date1904 = false, bool Malformed = false, bool Incomplete = false);
 
     internal sealed record RawCell(string Text, bool Numeric = false, string? Error = null, bool ExcelDate = false);
 }

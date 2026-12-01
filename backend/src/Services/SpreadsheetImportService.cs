@@ -35,9 +35,9 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         SpreadsheetMapping mapping, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(file, extension, sheet, mapping, cancellationToken);
-        string? token = prepared.Movements.Count == 0 ? null :
+        string? token = prepared.Incomplete || prepared.Movements.Count == 0 ? null :
             previewProtector.Protect(PreviewIdentity(prepared.Key), PreviewLifetime);
-        return new(prepared.Rows, prepared.Movements.Count, token);
+        return new(prepared.Rows, prepared.Movements.Count, token, prepared.Incomplete);
     }
 
     /// <inheritdoc />
@@ -45,7 +45,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
         SpreadsheetMapping mapping, string token, CancellationToken cancellationToken)
     {
         var prepared = await PrepareAsync(file, extension, sheet, mapping, cancellationToken);
-        if (prepared.Movements.Count == 0 || !MatchesPreview(token, prepared.Key))
+        if (prepared.Incomplete || prepared.Movements.Count == 0 || !MatchesPreview(token, prepared.Key))
         {
             throw new ConflictException("A prévia mudou ou expirou. Gere uma nova prévia antes de confirmar.");
         }
@@ -145,7 +145,7 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
                 .Select(binding => new { binding.Label, binding.AccountId, binding.Kind })
         };
         byte[] key = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(manifest));
-        return new(rows, movements, usedBindings.Values.ToArray(), key);
+        return new(rows, movements, usedBindings.Values.ToArray(), key, table.Incomplete);
     }
 
     private static IngestionMovementInput Translate(SpreadsheetRow row, SpreadsheetAccountMapping? binding,
@@ -232,5 +232,5 @@ internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccoun
     }
 
     private sealed record PreparedSpreadsheet(IReadOnlyList<SpreadsheetRowPreview> Rows,
-        IReadOnlyList<IngestionMovementInput> Movements, IReadOnlyList<SpreadsheetAccountMapping> Bindings, byte[] Key);
+        IReadOnlyList<IngestionMovementInput> Movements, IReadOnlyList<SpreadsheetAccountMapping> Bindings, byte[] Key, bool Incomplete);
 }

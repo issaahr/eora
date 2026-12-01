@@ -7,6 +7,7 @@ using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.DTOs.SavingsGoal;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
 using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Entities;
@@ -877,6 +878,122 @@ public sealed class ImportReconciliationTests
         Assert.Equal(2, november.TotalCount);
         var october = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-10-01"))!;
         Assert.Equal("0.00", october.ExpenseDecimal);
+    }
+
+    [PostgresFact]
+    public async Task GoalContributionKeepsItsTransferThroughReconciliationAndReplay()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        var (bankId, cardId, charge, payment) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var accounts = services.GetRequiredService<IAccountService>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var bank = await accounts.CreateAsync(new("Banco fictício"), default);
+            var card = await accounts.CreateAsync(new("Cartão fictício"), default);
+            Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(source, "banco", bank.Id, IngestionAccountKind.BankAccount, default);
+            await references.BindAccountAsync(source, "cartao", card.Id, IngestionAccountKind.CreditCard, default);
+            var charge = new IngestionMovementInput(source, "cartao", "compra", October.AddDays(27), "Compra fictícia",
+                IngestionDirection.Debit, 300m, "BRL", OperationHint: IngestionOperationHint.CardCharge,
+                Card: new(IngestionBillingStatus.Confirmed, October.AddDays(27), BillingDueDate: November.AddDays(8)));
+            var payment = new IngestionMovementInput(source, "cartao", "pagamento", November.AddDays(8), "Pagamento fictício",
+                IngestionDirection.Credit, 300m, "BRL", OperationHint: IngestionOperationHint.CardBillPayment,
+                BillPayment: new("banco", November.AddDays(8), ["compra"]));
+            return (bank.Id, card.Id, charge, payment);
+        });
+
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+        using var transferResponse = await PostAsync(client, "/api/transaction/manual-transfer",
+            new ManualTransferRequest(bankId, cardId, "Pagamento fictício", 300m, November.AddDays(8)));
+        transferResponse.EnsureSuccessStatusCode();
+        var transfer = (await transferResponse.Content.ReadFromJsonAsync<AccountTransactionResponse>())!;
+        using var goalResponse = await PostAsync(client, "/api/savings-goals",
+            new SavingsGoalRequest("Viagem", 1200m, new(2099, 12, 1)));
+        Assert.Equal(HttpStatusCode.Created, goalResponse.StatusCode);
+        var goal = (await goalResponse.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
+        string path = $"/api/savings-goals/{goal.Id}";
+        string contributionPath = $"{path}/contributions/{Guid.NewGuid()}";
+
+        var available = (await client.GetFromJsonAsync<SavingsTransferPage>("/api/savings-goals/available-transfers"))!;
+        Assert.Equal(transfer.Id, Assert.Single(available.Items).Id);
+        using var forbidden = await SaveContributionAsync(otherClient, contributionPath, new(300m, transfer.Id));
+        Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
+        using var otherGoalResponse = await PostAsync(otherClient, "/api/savings-goals",
+            new SavingsGoalRequest("Meta de outro espaço", 500m, new(2099, 12, 1)));
+        otherGoalResponse.EnsureSuccessStatusCode();
+        var otherGoal = (await otherGoalResponse.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
+        using var crossTransfer = await SaveContributionAsync(otherClient,
+            $"/api/savings-goals/{otherGoal.Id}/contributions/{Guid.NewGuid()}", new(300m, transfer.Id));
+        Assert.Equal(HttpStatusCode.NotFound, crossTransfer.StatusCode);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => InWorkspaceAsync(factory, other.Workspace.Id, async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            db.SavingsContributions.Add(new SavingsContribution
+            {
+                WorkspaceId = other.Workspace.Id, GoalId = otherGoal.Id, Id = Guid.NewGuid(),
+                Amount = 300m, TransferId = transfer.Id, CreatedAt = DateTimeOffset.UtcNow
+            });
+            return await db.SaveChangesAsync();
+        }));
+
+        using var saved = await SaveContributionAsync(client, contributionPath, new(300m, transfer.Id));
+        saved.EnsureSuccessStatusCode();
+        var contribution = (await saved.Content.ReadFromJsonAsync<SavingsContributionResponse>())!;
+        using var replay = await SaveContributionAsync(client, contributionPath, new(300m, transfer.Id));
+        Assert.Equal(contribution, await replay.Content.ReadFromJsonAsync<SavingsContributionResponse>());
+        using var duplicate = await SaveContributionAsync(client, $"{path}/contributions/{Guid.NewGuid()}", new(300m, transfer.Id));
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<SavingsTransferPage>("/api/savings-goals/available-transfers"))!.Items);
+
+        var current = (await client.GetFromJsonAsync<SavingsGoalResponse>(path))!;
+        Assert.Equal("300.00", current.ReservedAmountDecimal);
+        Assert.Equal("900.00", current.RemainingAmountDecimal);
+        Assert.Equal(25m, current.ProgressPercent);
+
+        Assert.Equal(ImportItemStatus.Imported, Assert.Single((await RetryAsync(client, await RecordAsync(factory, workspace, charge))).Items).Status);
+        Guid paymentBatch = await RecordAsync(factory, workspace, payment);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, Assert.Single((await RetryAsync(client, paymentBatch)).Items).Status);
+        using var resolution = await PostAsync(client, $"/api/imports/{paymentBatch}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, transfer.Id));
+        resolution.EnsureSuccessStatusCode();
+        Assert.Equal(transfer.Id, Assert.Single((await RetryAsync(client, paymentBatch)).Items).TransactionId);
+
+        var contributions = (await client.GetFromJsonAsync<SavingsContributionResponse[]>($"{path}/contributions"))!;
+        Assert.Equal(contribution, Assert.Single(contributions));
+        var month = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-11-01"))!;
+        Assert.Equal("300.00", month.ExpenseDecimal);
+        Assert.Equal("0.00", month.IncomeDecimal);
+
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/transaction/manual-transfer/{transfer.Id}");
+        delete.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        delete.Headers.Add("X-Transaction-Version", transfer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var blocked = await client.SendAsync(delete);
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        using var corrected = await SaveContributionAsync(client, contributionPath, new(1200.01m, null), contribution.Version);
+        corrected.EnsureSuccessStatusCode();
+        var reached = (await client.GetFromJsonAsync<SavingsGoalResponse>(path))!;
+        Assert.Equal(SavingsGoalStatus.Reached, reached.Status);
+        Assert.Equal("1200.01", reached.ReservedAmountDecimal);
+        Assert.Equal("0.00", reached.MonthlyAmountDecimal);
+        Assert.Equal("0.00", reached.RemainingAmountDecimal);
+    }
+
+    private static async Task<HttpResponseMessage> SaveContributionAsync(
+        HttpClient client, string path, SavingsContributionRequest payload, Guid? version = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(payload) };
+        request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        if (version is Guid current)
+        {
+            request.Headers.Add("X-Savings-Goal-Version", current.ToString());
+        }
+        return await client.SendAsync(request);
     }
 
     private static async Task<byte[]> SetLegacySpreadsheetKeyAsync(IServiceProvider services, Guid workspaceId, Guid batchId,

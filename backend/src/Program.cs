@@ -165,6 +165,7 @@ builder.Services.AddScoped<ISpreadsheetImportService, SpreadsheetImportService>(
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ICategoryLimitService, CategoryLimitService>();
 builder.Services.AddScoped<SavingsGoalService>();
+builder.Services.AddScoped<SavingsContributionService>();
 
 string[] allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
 foreach (string origin in allowedOrigins)

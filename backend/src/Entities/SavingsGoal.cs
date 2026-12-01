@@ -10,4 +10,5 @@ public sealed class SavingsGoal
     public decimal TargetAmount { get; set; }
     public DateOnly TargetDate { get; set; }
     public Guid Version { get; set; } = Guid.NewGuid();
+    public ICollection<SavingsContribution> Contributions { get; } = new List<SavingsContribution>();
 }

@@ -18,10 +18,10 @@ public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
     /// <returns>Metas ordenadas por prazo.</returns>
     public async Task<IReadOnlyList<SavingsGoalResponse>> ListAsync(CancellationToken cancellationToken)
     {
-        var goals = await context.PersonalSavingsGoals.AsNoTracking()
-            .OrderBy(goal => goal.TargetDate).ThenBy(goal => goal.Id).ToListAsync(cancellationToken);
+        var goals = await WithProgress(context.PersonalSavingsGoals.OrderBy(goal => goal.TargetDate).ThenBy(goal => goal.Id))
+            .ToListAsync(cancellationToken);
         var today = Today();
-        return goals.Select(goal => Map(goal, 0m, today)).ToList();
+        return goals.Select(item => Map(item.Goal, item.Reserved, today)).ToList();
     }
 
     /// <summary>Consulta uma meta do espaço autenticado.</summary>
@@ -29,7 +29,11 @@ public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Meta e progresso atual.</returns>
     public async Task<SavingsGoalResponse> GetAsync(int id, CancellationToken cancellationToken)
-        => Map(await FindAsync(id, cancellationToken), 0m, Today());
+    {
+        var item = await WithProgress(context.PersonalSavingsGoals.Where(goal => goal.Id == id)).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException("Meta não encontrada.");
+        return Map(item.Goal, item.Reserved, Today());
+    }
 
     /// <summary>Cadastra uma meta no espaço autenticado.</summary>
     /// <param name="request">Nome, valor-alvo e prazo.</param>
@@ -70,8 +74,13 @@ public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
             throw GoalChanged();
         }
 
-        return Map(goal, 0m, Today());
+        return await GetAsync(id, cancellationToken);
     }
+
+    private static IQueryable<GoalWithProgress> WithProgress(IQueryable<SavingsGoal> goals) => goals.AsNoTracking()
+        .Select(goal => new GoalWithProgress(goal, goal.Contributions.Sum(contribution => contribution.Amount)));
+
+    private sealed record GoalWithProgress(SavingsGoal Goal, decimal Reserved);
 
     private async Task<SavingsGoal> FindAsync(int id, CancellationToken cancellationToken)
         => await context.PersonalSavingsGoals.SingleOrDefaultAsync(goal => goal.Id == id, cancellationToken)
@@ -102,7 +111,7 @@ public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
         };
 
         return new(goal.Id, goal.Name, FormatAmount(goal.TargetAmount), goal.TargetDate, FormatAmount(reserved),
-            decimal.Round(Math.Min(reserved, goal.TargetAmount) / goal.TargetAmount * 100m, 2),
+            status == SavingsGoalStatus.Reached ? 100m : Math.Min(99.99m, decimal.Round(reserved / goal.TargetAmount * 100m, 2)),
             FormatAmount(remaining), monthly, status, goal.Version);
     }
 

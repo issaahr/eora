@@ -6,6 +6,8 @@ public class Transaction
 {
     public Guid? WorkspaceId { get; set; }
     public const int DescriptionMaxLength = 250;
+    public const int AmountPrecision = 18;
+    public const int AmountScale = 2;
 
     public int Id { get; set; }
     public uint Version { get; set; }

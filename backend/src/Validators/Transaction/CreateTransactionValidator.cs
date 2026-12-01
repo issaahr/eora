@@ -22,7 +22,7 @@ public sealed class CreateTransactionRequestValidator
         RuleFor(x => x.Amount)
             .GreaterThan(0)
             .WithMessage("O valor da transação deve ser positivo.")
-            .PrecisionScale(18, 2, ignoreTrailingZeros: true)
+            .PrecisionScale(Entities.Transaction.AmountPrecision, Entities.Transaction.AmountScale, ignoreTrailingZeros: true)
             .WithMessage("Informe um valor com até duas casas decimais dentro do limite permitido.");
 
         RuleFor(x => x.Type)

@@ -1,0 +1,58 @@
+using FluentValidation;
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using HouseholdExpenseManager.Api.Rules;
+
+namespace HouseholdExpenseManager.Api.Validators.Ingestion;
+
+public sealed class IngestionMovementInputValidator : AbstractValidator<IngestionMovementInput>
+{
+    public IngestionMovementInputValidator()
+    {
+        RuleFor(item => item.SourceRef).NotEmpty()
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidSourceReference));
+        RuleFor(item => item.ExternalAccountRef).Must(IngestionReferenceRules.IsValid)
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidExternalReference));
+        RuleFor(item => item.ExternalMovementRef).Must(IngestionReferenceRules.IsValid)
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidExternalReference));
+        RuleFor(item => item.MovementDate).NotEmpty()
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidMovementDate));
+        RuleFor(item => item.Description).Must(description =>
+                !string.IsNullOrWhiteSpace(description) &&
+                description.Trim().Length <= Entities.Transaction.DescriptionMaxLength && !description.Contains('\0'))
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidDescription));
+        RuleFor(item => item.Direction).IsInEnum()
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidDirection));
+        RuleFor(item => item.Amount).Cascade(CascadeMode.Stop)
+            .GreaterThan(0).WithErrorCode(nameof(IngestionIssueCode.InvalidAmount))
+            .PrecisionScale(Entities.Transaction.AmountPrecision, Entities.Transaction.AmountScale, ignoreTrailingZeros: true)
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidAmount));
+        RuleFor(item => item.Currency).Must(currency =>
+                currency is { Length: IngestionMovementRules.CurrencyCodeLength } && currency.All(char.IsAsciiLetter))
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidCurrency));
+        RuleFor(item => item.SettlementStatus).IsInEnum()
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidSettlementStatus));
+        RuleFor(item => item.OperationHint).IsInEnum()
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidOperationHint));
+        RuleFor(item => item.Card).Must((item, card) =>
+                item.OperationHint == IngestionOperationHint.CardCharge
+                    ? card is not null && item.Direction == IngestionDirection.Debit
+                    : card is null)
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidCardDetails));
+        RuleFor(item => item.Card).Must(HasValidBillingDates)
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidBillingDetails));
+        RuleFor(item => item.Card).Must(card => card is null ||
+                (card.InstallmentNumber is not <= 0 && card.TotalInstallments is not <= 0 &&
+                 !(card.InstallmentNumber > card.TotalInstallments)))
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidInstallments));
+    }
+
+    private static bool HasValidBillingDates(IngestionCardInput? card) =>
+        card is null || (card.PurchaseDate != DateOnly.MinValue && (card.BillingStatus switch
+        {
+            IngestionBillingStatus.Confirmed => card.BillingDueDate is { } due && due != DateOnly.MinValue,
+            IngestionBillingStatus.Forecast => card.BillingDueDate is null &&
+                card.ForecastBillingMonth is { Day: IngestionMovementRules.MonthStartDay } month && month != DateOnly.MinValue,
+            IngestionBillingStatus.Unknown => card.BillingDueDate is null && card.ForecastBillingMonth is null,
+            _ => false
+        }));
+}

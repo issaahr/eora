@@ -50,11 +50,17 @@ O adaptador Pluggy usa `purchaseDate` quando disponível e consulta o `dueDate` 
 
 Se o pagamento da fatura for identificado, a reconciliação verifica a cobertura das cobranças e o vínculo com a conta pagadora antes de tratá-lo como transferência própria. Se só chegar o pagamento, sinalize cobertura incompleta e encaminhe para revisão. O pagamento fica fora das despesas e não consome o limite. [Escopo do MVP](project-scope.md)
 
-## Resultado da validação
+## Resultado da validação e encaminhamento
+
+A porta `IIngestionNormalizer` recebe um `IngestionMovementInput` por vez, já traduzido pelo adaptador. As datas civis entram como `DateOnly`. O mês previsto usa o primeiro dia do mês como representação interna. O validador usa os mesmos limites de descrição, precisão e escala dos lançamentos manuais. Valores com casas decimais significativas além da escala são rejeitados antes da normalização.
 
 - `Ready` encaminha o item validado à reconciliação. Uma previsão de fatura válida segue com estado provisório.
 - `NeedsReview` mantém a referência e um motivo de revisão, como conta sem vínculo, valor em reais indisponível, cobrança sem mês conhecido ou pagamento sem correspondência.
 - `Invalid` rejeita entradas fora do contrato, como campo obrigatório ausente, valor zero, valor negativo ou precisão incompatível. Informa o motivo por item.
+
+O resultado traz códigos de motivo por campo. Uma origem inexistente ou de outro espaço retorna o mesmo código, `SourceUnavailable`. Para uma origem autorizada sem conta vinculada, o candidato segue para revisão com o identificador de conta vazio.
+
+O candidato entregue à HEM-14 contém o movimento normalizado, a conta interna quando resolvida, o mês apto ao consolidado e o estado da referência. `Unbound` indica conta sem vínculo, `New` indica referência recém-registrada e `Existing` indica referência já existente. Uma referência existente ainda entrega o candidato, pois ele pode trazer uma confirmação de fatura ou outra atualização. O mês do consolidado fica vazio para previsões e itens em revisão. A gravação no Livro-caixa e a resolução de duplicatas pertencem à HEM-14.
 
 ## Exemplos fictícios
 
@@ -168,4 +174,4 @@ $env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
 dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter FullyQualifiedName~IngestionReferenceStoreTests
 ```
 
-O teste cria dois espaços fictícios, resolve duas origens na mesma conta interna e confirma que a aplicação e o banco rejeitam vínculos entre espaços. Com PostgreSQL, verifica também vínculos e registros de movimento concorrentes.
+Os testes criam espaços fictícios, resolvem duas origens na mesma conta interna e confirmam que a aplicação e o banco rejeitam vínculos entre espaços. Também conferem valores inválidos, itens em revisão e a transição de uma parcela prevista para confirmada com a mesma referência. Com PostgreSQL, verificam vínculos e registros de movimento concorrentes.

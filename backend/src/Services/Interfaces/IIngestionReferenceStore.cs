@@ -11,6 +11,12 @@ public interface IIngestionReferenceStore
     /// <returns>Identificador interno gerado para a origem.</returns>
     Task<Guid> CreateSourceAsync(IngestionSourceKind kind, CancellationToken cancellationToken);
 
+    /// <summary>Verifica se a origem pertence ao espaço pessoal autorizado.</summary>
+    /// <param name="sourceId">Identificador interno da origem.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da operação.</param>
+    /// <returns>Verdadeiro quando a origem está disponível no espaço atual.</returns>
+    Task<bool> SourceExistsAsync(Guid sourceId, CancellationToken cancellationToken);
+
     /// <summary>Vincula uma conta externa a uma conta interna do mesmo espaço.</summary>
     /// <param name="sourceId">Identificador interno da origem.</param>
     /// <param name="externalAccountRef">Referência opaca da conta na origem.</param>

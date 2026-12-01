@@ -1,10 +1,13 @@
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Data.Ingestion;
+using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Security;
+using HouseholdExpenseManager.Api.Services;
 using HouseholdExpenseManager.Api.Services.Interfaces;
+using HouseholdExpenseManager.Api.Validators.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
@@ -17,6 +20,117 @@ public sealed class IngestionReferenceStoreTests
     private const string FirstExternalAccount = "conta-A";
     private const string SecondExternalAccount = "conta-B";
     private const string MovementReference = "movimento-1";
+
+    [Fact]
+    public async Task NormalizationKeepsProvisionalChargesOutAndPreparesUpdatesForReconciliation()
+    {
+        DbContextOptions<AppDbContext> options = CreateOptions();
+        EoraUser firstUser = CreateUser();
+        EoraUser secondUser = CreateUser();
+        await using AppDbContext first = CreateContext(options, firstUser.Workspace.Id);
+        await using AppDbContext second = CreateContext(options, secondUser.Workspace.Id);
+        Account account = new() { WorkspaceId = first.WorkspaceId, Name = "Conta fictícia de ingestão" };
+        first.Users.AddRange(firstUser, secondUser);
+        first.Accounts.Add(account);
+        await first.SaveChangesAsync();
+
+        IIngestionReferenceStore firstStore = new EfIngestionReferenceStore(first);
+        Guid source = await firstStore.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+        await firstStore.BindAccountAsync(source, FirstExternalAccount, account.Id, default);
+        IIngestionNormalizer normalizer = new IngestionNormalizer(new IngestionMovementInputValidator(), firstStore);
+        IIngestionNormalizer otherNormalizer = new IngestionNormalizer(
+            new IngestionMovementInputValidator(), new EfIngestionReferenceStore(second));
+        var input = new IngestionMovementInput(source, FirstExternalAccount, MovementReference,
+            new DateOnly(2026, 10, 29), " Compra fictícia ", IngestionDirection.Debit, 50.25m, "brl",
+            SuggestedCategory: " Mercado ");
+
+        var foreign = await otherNormalizer.NormalizeAsync(input, default);
+        Assert.Equal(IngestionNormalizationStatus.Invalid, foreign.Status);
+        Assert.Equal(IngestionIssueCode.SourceUnavailable, Assert.Single(foreign.Issues).Code);
+        Assert.Null(foreign.Candidate);
+
+        var unlinked = await normalizer.NormalizeAsync(input with { ExternalAccountRef = SecondExternalAccount }, default);
+        Assert.Equal(IngestionNormalizationStatus.NeedsReview, unlinked.Status);
+        Assert.Equal(IngestionIssueCode.UnlinkedAccount, Assert.Single(unlinked.Issues).Code);
+        Assert.Null(unlinked.Candidate!.AccountId);
+        Assert.Null(unlinked.Candidate.ConsolidationMonth);
+        Assert.Equal(IngestionReferenceStatus.Unbound, unlinked.Candidate.ReferenceStatus);
+
+        var invalid = await normalizer.NormalizeAsync(input with { Amount = 50.251m }, default);
+        Assert.Equal(IngestionNormalizationStatus.Invalid, invalid.Status);
+        Assert.Equal(IngestionIssueCode.InvalidAmount, Assert.Single(invalid.Issues).Code);
+        Assert.Null(invalid.Candidate);
+
+        var bank = await normalizer.NormalizeAsync(input, default);
+        Assert.Equal(IngestionNormalizationStatus.Ready, bank.Status);
+        Assert.Empty(bank.Issues);
+        Assert.Equal(account.Id, bank.Candidate!.AccountId);
+        Assert.Equal(50.25m, bank.Candidate.Movement.Amount);
+        Assert.Equal("BRL", bank.Candidate.Movement.Currency);
+        Assert.Equal("Compra fictícia", bank.Candidate.Movement.Description);
+        Assert.Equal("Mercado", bank.Candidate.Movement.SuggestedCategory);
+        Assert.Equal(new DateOnly(2026, 10, 1), bank.Candidate.ConsolidationMonth);
+        Assert.Equal(IngestionReferenceStatus.New, bank.Candidate.ReferenceStatus);
+
+        IngestionMovementInput installment = input with
+        {
+            ExternalMovementRef = "parcela-2",
+            Amount = 300m,
+            OperationHint = IngestionOperationHint.CardCharge,
+            SettlementStatus = IngestionSettlementStatus.Pending,
+            Card = new(IngestionBillingStatus.Forecast, input.MovementDate, 2, 3,
+                ForecastBillingMonth: new DateOnly(2026, 11, 1))
+        };
+        var forecast = await normalizer.NormalizeAsync(installment, default);
+        Assert.Equal(IngestionNormalizationStatus.Ready, forecast.Status);
+        Assert.Null(forecast.Candidate!.ConsolidationMonth);
+        Assert.Equal(IngestionReferenceStatus.New, forecast.Candidate.ReferenceStatus);
+
+        var confirmed = await normalizer.NormalizeAsync(installment with
+        {
+            Card = installment.Card! with
+            {
+                BillingStatus = IngestionBillingStatus.Confirmed, BillingDueDate = new DateOnly(2026, 12, 10)
+            }
+        }, default);
+        Assert.Equal(IngestionNormalizationStatus.Ready, confirmed.Status);
+        Assert.Equal(IngestionReferenceStatus.Existing, confirmed.Candidate!.ReferenceStatus);
+        Assert.Equal(installment.ExternalMovementRef, confirmed.Candidate.Movement.ExternalMovementRef);
+        Assert.Equal(input.MovementDate, confirmed.Candidate.Movement.Card!.PurchaseDate);
+        Assert.Null(confirmed.Candidate.Movement.Card!.ForecastBillingMonth);
+        Assert.Equal(new DateOnly(2026, 12, 1), confirmed.Candidate.ConsolidationMonth);
+
+        var unknown = await normalizer.NormalizeAsync(installment with
+        {
+            ExternalMovementRef = "compra-sem-fatura",
+            Card = new(IngestionBillingStatus.Unknown)
+        }, default);
+        Assert.Equal(IngestionNormalizationStatus.NeedsReview, unknown.Status);
+        Assert.Equal(IngestionIssueCode.UnknownBillingMonth, Assert.Single(unknown.Issues).Code);
+        Assert.Null(unknown.Candidate!.ConsolidationMonth);
+
+        var billPayment = await normalizer.NormalizeAsync(input with
+        {
+            ExternalMovementRef = "pagamento-fatura",
+            Direction = IngestionDirection.Credit,
+            OperationHint = IngestionOperationHint.CardBillPayment
+        }, default);
+        Assert.Equal(IngestionNormalizationStatus.NeedsReview, billPayment.Status);
+        Assert.Equal(IngestionIssueCode.BillPaymentNeedsReconciliation, Assert.Single(billPayment.Issues).Code);
+        Assert.Null(billPayment.Candidate!.ConsolidationMonth);
+
+        var foreignCurrency = await normalizer.NormalizeAsync(input with
+        {
+            ExternalMovementRef = "movimento-sem-valor-em-reais",
+            Currency = "usd"
+        }, default);
+        Assert.Equal(IngestionNormalizationStatus.NeedsReview, foreignCurrency.Status);
+        Assert.Equal(IngestionIssueCode.LedgerCurrencyUnavailable, Assert.Single(foreignCurrency.Issues).Code);
+        Assert.Equal("USD", foreignCurrency.Candidate!.Movement.Currency);
+        Assert.Null(foreignCurrency.Candidate.ConsolidationMonth);
+        Assert.Empty(await first.PersonalTransactions.ToListAsync());
+        Assert.Empty(await second.PersonalTransactions.ToListAsync());
+    }
 
     [Fact]
     public async Task SourcesResolveWithinTheirWorkspaceAndKeepExternalReferencesSeparate()

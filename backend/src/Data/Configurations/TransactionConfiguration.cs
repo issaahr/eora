@@ -22,7 +22,7 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
         // até 18 dígitos no total e 2 casas decimais. Para evitar truncamento ou arredondamento inesperado ao salvar no banco.
         builder.Property(t => t.Amount)
             .IsRequired()
-            .HasPrecision(18, 2);
+            .HasPrecision(Transaction.AmountPrecision, Transaction.AmountScale);
 
         // Persiste o enum como texto para melhorar legibilidade
         // dos dados diretamente no banco.

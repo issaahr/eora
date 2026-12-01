@@ -25,6 +25,14 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
     }
 
     /// <inheritdoc />
+    public Task<bool> SourceExistsAsync(Guid sourceId, CancellationToken cancellationToken)
+    {
+        Guid workspaceId = context.WorkspaceId;
+        return context.IngestionSources.AnyAsync(
+            source => source.WorkspaceId == workspaceId && source.Id == sourceId, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task BindAccountAsync(
         Guid sourceId, string externalAccountRef, int accountId, CancellationToken cancellationToken)
     {
@@ -42,8 +50,7 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
             return;
         }
 
-        if (!await context.IngestionSources.AnyAsync(
-            source => source.WorkspaceId == workspaceId && source.Id == sourceId, cancellationToken))
+        if (!await SourceExistsAsync(sourceId, cancellationToken))
         {
             throw new NotFoundException("Origem de ingestão não encontrada.");
         }
@@ -136,7 +143,7 @@ public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestion
 
     private static void ValidateReference(string reference, string parameterName)
     {
-        if (string.IsNullOrWhiteSpace(reference) || reference.Length > IngestionReferenceRules.MaxExternalReferenceLength)
+        if (!IngestionReferenceRules.IsValid(reference))
         {
             throw new ArgumentException("Referência externa inválida.", parameterName);
         }

@@ -38,6 +38,29 @@ public sealed class IngestionMovementInputValidatorTests
         }).Errors, error => error.ErrorCode == nameof(IngestionIssueCode.InvalidInstallments));
     }
 
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(null, true)]
+    public void ConfirmedBillRespectsTheOriginalPurchaseDateWhenAvailable(int? dueDateOffset, bool valid)
+    {
+        var purchase = new DateOnly(2026, 10, 29);
+        var charge = CreateInput() with
+        {
+            OperationHint = IngestionOperationHint.CardCharge,
+            Card = new(IngestionBillingStatus.Confirmed,
+                PurchaseDate: dueDateOffset.HasValue ? purchase : null,
+                BillingDueDate: purchase.AddDays(dueDateOffset ?? -1))
+        };
+        var result = new IngestionMovementInputValidator().Validate(charge);
+        Assert.Equal(valid, result.IsValid);
+        if (!valid)
+        {
+            Assert.Equal(nameof(IngestionIssueCode.InvalidBillingDetails), Assert.Single(result.Errors).ErrorCode);
+        }
+    }
+
     private static IngestionMovementInput CreateInput() =>
         new(Guid.NewGuid(), "conta-ficticia", "movimento-ficticio", new DateOnly(2026, 10, 29),
             "Despesa fictícia", IngestionDirection.Debit, 9999999999999999.99m, "BRL");

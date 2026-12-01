@@ -49,7 +49,8 @@ public sealed class IngestionMovementInputValidator : AbstractValidator<Ingestio
     private static bool HasValidBillingDates(IngestionCardInput? card) =>
         card is null || (card.PurchaseDate != DateOnly.MinValue && (card.BillingStatus switch
         {
-            IngestionBillingStatus.Confirmed => card.BillingDueDate is { } due && due != DateOnly.MinValue,
+            IngestionBillingStatus.Confirmed => card.BillingDueDate is { } due && due != DateOnly.MinValue &&
+                (card.PurchaseDate is not { } purchase || due >= purchase),
             IngestionBillingStatus.Forecast => card.BillingDueDate is null &&
                 card.ForecastBillingMonth is { Day: IngestionMovementRules.MonthStartDay } month && month != DateOnly.MinValue,
             IngestionBillingStatus.Unknown => card.BillingDueDate is null && card.ForecastBillingMonth is null,

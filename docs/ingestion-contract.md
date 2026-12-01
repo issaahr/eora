@@ -40,7 +40,7 @@ Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` 
 
 | `card.billingStatus` | Campos de data | Efeito |
 | --- | --- | --- |
-| `Confirmed` | `billingDueDate` obrigatório em `AAAA-MM-DD`. A previsão é descartada. | A cobrança entra no Livro-caixa consolidado, no Resumo e no limite da categoria no mês do vencimento. |
+| `Confirmed` | `billingDueDate` obrigatório em `AAAA-MM-DD`. Quando a data original da compra estiver disponível, o vencimento deve ser no mesmo dia ou posterior. A previsão é descartada. | A cobrança entra no Livro-caixa consolidado, no Resumo e no limite da categoria no mês do vencimento. |
 | `Forecast` | `forecastBillingMonth` obrigatório em `AAAA-MM`. O vencimento permanece ausente. | A cobrança pode aparecer como provisória no mês previsto. Fica fora dos totais consolidados e do consumo do limite. |
 | `Unknown` | Vencimento e mês previsto ausentes. | A cobrança fica para revisão, sem entrar no consolidado. |
 

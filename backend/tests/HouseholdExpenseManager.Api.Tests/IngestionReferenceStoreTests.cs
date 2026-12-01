@@ -96,6 +96,18 @@ public sealed class IngestionReferenceStoreTests
             Card = new(IngestionBillingStatus.Forecast, input.MovementDate, 2, 3,
                 ForecastBillingMonth: new DateOnly(2026, 11, 1))
         };
+        var invalidBill = await normalizer.NormalizeAsync(installment with
+        {
+            Card = installment.Card! with
+            {
+                BillingStatus = IngestionBillingStatus.Confirmed,
+                BillingDueDate = new DateOnly(2026, 9, 10)
+            }
+        }, default);
+        Assert.Equal(IngestionNormalizationStatus.Invalid, invalidBill.Status);
+        Assert.Equal(IngestionIssueCode.InvalidBillingDetails, Assert.Single(invalidBill.Issues).Code);
+        Assert.Null(invalidBill.Candidate);
+
         var forecast = await normalizer.NormalizeAsync(installment, default);
         Assert.Equal(IngestionNormalizationStatus.Ready, forecast.Status);
         Assert.Null(forecast.Candidate!.ConsolidationMonth);

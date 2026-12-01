@@ -881,6 +881,53 @@ public sealed class ImportReconciliationTests
     }
 
     [PostgresFact]
+    public async Task GoalCreationReplaysConcurrentRequestsAndKeepsTheOriginalPayload()
+    {
+        await using var factory = CreateFactory();
+        var (user, other) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
+        const string path = "/api/savings-goals";
+        var payload = new SavingsGoalRequest("Viagem", 1200m, new(2099, 12, 1));
+        Guid key = Guid.NewGuid();
+
+        using var missingKey = await PostAsync(client, path, payload);
+        Assert.Equal(HttpStatusCode.BadRequest, missingKey.StatusCode);
+        Task<HttpResponseMessage> firstRequest = PostAsync(client, path, payload, key);
+        Task<HttpResponseMessage> replayRequest = PostAsync(client, path, payload, key);
+        await Task.WhenAll(firstRequest, replayRequest);
+        using var first = await firstRequest;
+        using var replay = await replayRequest;
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+        var goal = (await first.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
+        Assert.Equal(goal.Id, (await replay.Content.ReadFromJsonAsync<SavingsGoalResponse>())!.Id);
+        Assert.Single((await client.GetFromJsonAsync<SavingsGoalResponse[]>(path))!);
+
+        using var edit = new HttpRequestMessage(HttpMethod.Put, $"{path}/{goal.Id}")
+        {
+            Content = JsonContent.Create(payload with { Name = "Viagem revista", TargetAmount = 1500m })
+        };
+        edit.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        edit.Headers.Add("X-Savings-Goal-Version", goal.Version.ToString());
+        using var edited = await client.SendAsync(edit);
+        edited.EnsureSuccessStatusCode();
+        using var original = await PostAsync(client, path, payload, key);
+        original.EnsureSuccessStatusCode();
+        var current = (await original.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
+        Assert.Equal(goal.Id, current.Id);
+        Assert.Equal("1500.00", current.TargetAmountDecimal);
+
+        using var changed = await PostAsync(client, path, payload with { TargetAmount = 1500m }, key);
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        using var isolated = await PostAsync(otherClient, path, payload, key);
+        Assert.Equal(HttpStatusCode.Created, isolated.StatusCode);
+        Assert.NotEqual(goal.Id, (await isolated.Content.ReadFromJsonAsync<SavingsGoalResponse>())!.Id);
+    }
+
+    [PostgresFact]
     public async Task GoalContributionKeepsItsTransferThroughReconciliationAndReplay()
     {
         await using var factory = CreateFactory();
@@ -913,7 +960,7 @@ public sealed class ImportReconciliationTests
         transferResponse.EnsureSuccessStatusCode();
         var transfer = (await transferResponse.Content.ReadFromJsonAsync<AccountTransactionResponse>())!;
         using var goalResponse = await PostAsync(client, "/api/savings-goals",
-            new SavingsGoalRequest("Viagem", 1200m, new(2099, 12, 1)));
+            new SavingsGoalRequest("Viagem", 1200m, new(2099, 12, 1)), Guid.NewGuid());
         Assert.Equal(HttpStatusCode.Created, goalResponse.StatusCode);
         var goal = (await goalResponse.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
         string path = $"/api/savings-goals/{goal.Id}";
@@ -924,7 +971,7 @@ public sealed class ImportReconciliationTests
         using var forbidden = await SaveContributionAsync(otherClient, contributionPath, new(300m, transfer.Id));
         Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
         using var otherGoalResponse = await PostAsync(otherClient, "/api/savings-goals",
-            new SavingsGoalRequest("Meta de outro espaço", 500m, new(2099, 12, 1)));
+            new SavingsGoalRequest("Meta de outro espaço", 500m, new(2099, 12, 1)), Guid.NewGuid());
         otherGoalResponse.EnsureSuccessStatusCode();
         var otherGoal = (await otherGoalResponse.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
         using var crossTransfer = await SaveContributionAsync(otherClient,
@@ -1063,10 +1110,12 @@ public sealed class ImportReconciliationTests
         return (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, object? payload = null)
+    private static async Task<HttpResponseMessage> PostAsync(
+        HttpClient client, string path, object? payload = null, Guid? idempotencyKey = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
         request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        if (idempotencyKey is Guid key) request.Headers.Add("Idempotency-Key", key.ToString());
         if (payload is not null) request.Content = JsonContent.Create(payload);
         return await client.SendAsync(request);
     }

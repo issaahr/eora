@@ -158,8 +158,8 @@ export function SavingsGoalsPage() {
         <SavingsGoalForm
           goal={dialog.goal}
           onClose={() => setDialog(undefined)}
-          onSave={async (request) => {
-            await saveGoal(request, dialog.goal);
+          onSave={async (request, creationKey) => {
+            await saveGoal(request, creationKey, dialog.goal);
             setDialog(undefined);
             setNotice('Meta salva.');
           }}

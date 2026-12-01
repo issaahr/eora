@@ -426,6 +426,13 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<Guid?>("CreationKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CreationRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -446,6 +453,11 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "CreationKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SavingsGoals_WorkspaceId_CreationKey")
+                        .HasFilter(" \"CreationKey\" IS NOT NULL ");
 
                     b.ToTable("SavingsGoals", t =>
                         {

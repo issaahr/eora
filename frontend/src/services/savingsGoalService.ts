@@ -25,11 +25,11 @@ export const savingsGoalService = {
     return data;
   },
 
-  async saveGoal(request: SavingsGoalRequest, goal?: SavingsGoal) {
+  async saveGoal(request: SavingsGoalRequest, creationKey: string, goal?: SavingsGoal) {
     if (goal) {
       await api.put(`${path}/${goal.id}`, request, versionHeader(goal.version));
     } else {
-      await api.post(path, request);
+      await api.post(path, request, { headers: { 'Idempotency-Key': creationKey } });
     }
   },
 

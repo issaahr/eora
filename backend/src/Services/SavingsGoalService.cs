@@ -1,10 +1,14 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
+using HouseholdExpenseManager.Api.Data.Configurations;
 using HouseholdExpenseManager.Api.DTOs.SavingsGoal;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HouseholdExpenseManager.Api.Services;
 
@@ -37,16 +41,62 @@ public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
 
     /// <summary>Cadastra uma meta no espaço autenticado.</summary>
     /// <param name="request">Nome, valor-alvo e prazo.</param>
+    /// <param name="creationKey">Identificador reutilizado nas tentativas do mesmo cadastro.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Meta cadastrada.</returns>
-    public async Task<SavingsGoalResponse> CreateAsync(SavingsGoalRequest request, CancellationToken cancellationToken)
+    public async Task<SavingsGoalResponse> CreateAsync(
+        SavingsGoalRequest request, Guid creationKey, CancellationToken cancellationToken)
     {
-        var goal = new SavingsGoal { WorkspaceId = context.WorkspaceId };
+        string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Name = request.Name.Trim(),
+            Amount = FormatAmount(request.TargetAmount),
+            request.TargetDate
+        })));
+        var existing = await ReplayCreationAsync(creationKey, hash, cancellationToken);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var goal = new SavingsGoal
+        {
+            WorkspaceId = context.WorkspaceId,
+            CreationKey = creationKey,
+            CreationRequestHash = hash
+        };
         Apply(goal, request);
         context.SavingsGoals.Add(goal);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: SavingsGoalConfiguration.CreationKeyIndexName })
+        {
+            context.Entry(goal).State = EntityState.Detached;
+            return await ReplayCreationAsync(creationKey, hash, cancellationToken) ?? throw CreationKeyConflict();
+        }
         return Map(goal, 0m, Today());
     }
+
+    private async Task<SavingsGoalResponse?> ReplayCreationAsync(Guid creationKey, string hash, CancellationToken cancellationToken)
+    {
+        var item = await WithProgress(context.PersonalSavingsGoals.Where(goal => goal.CreationKey == creationKey))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (item is null)
+        {
+            return null;
+        }
+        if (item.Goal.CreationRequestHash != hash)
+        {
+            throw CreationKeyConflict();
+        }
+        return Map(item.Goal, item.Reserved, Today());
+    }
+
+    private static ConflictException CreationKeyConflict() =>
+        new("A chave de cadastro já foi usada com outros dados.");
 
     /// <summary>Altera os dados de uma meta do espaço autenticado.</summary>
     /// <param name="id">Identificador da meta.</param>

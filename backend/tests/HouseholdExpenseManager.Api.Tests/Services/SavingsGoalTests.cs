@@ -13,7 +13,7 @@ public sealed class SavingsGoalTests
     {
         await using var context = TestDbContextFactory.Create();
         var service = new SavingsGoalService(context, new FixedClock());
-        var goal = await service.CreateAsync(new("Viagem", 1200.01m, new(2027, 1, 31)), default);
+        var goal = await service.CreateAsync(new("Viagem", 1200.01m, new(2027, 1, 31)), Guid.NewGuid(), default);
 
         Assert.Equal("0.00", goal.ReservedAmountDecimal);
         Assert.Equal("1200.01", goal.RemainingAmountDecimal);

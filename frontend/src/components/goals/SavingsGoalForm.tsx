@@ -11,11 +11,12 @@ import { FormDialog } from '../common/FormDialog';
 interface Props {
   goal?: SavingsGoal;
   onClose(): void;
-  onSave(request: SavingsGoalRequest): Promise<void>;
+  onSave(request: SavingsGoalRequest, creationKey: string): Promise<void>;
 }
 
 export function SavingsGoalForm({ goal, onClose, onSave }: Props) {
   const [error, setError] = useState('');
+  const [creationKey] = useState(() => crypto.randomUUID());
   const { control, formState, handleSubmit } = useForm({
     resolver: zodResolver(savingsGoalSchema),
     defaultValues: {
@@ -27,13 +28,15 @@ export function SavingsGoalForm({ goal, onClose, onSave }: Props) {
   const submit = handleSubmit(async (request) => {
     setError('');
     try {
-      await onSave(request);
+      await onSave(request, creationKey);
     } catch (cause) {
-      setError(
-        savingsGoalConflict(cause)
-          ? 'A meta mudou em outra sessão. Feche o formulário e confira os dados atualizados.'
-          : 'Não foi possível salvar a meta. Tente novamente.',
-      );
+      if (!savingsGoalConflict(cause)) {
+        setError('Não foi possível salvar a meta. Tente novamente.');
+      } else if (goal) {
+        setError('A meta mudou em outra sessão. Feche o formulário e confira os dados atualizados.');
+      } else {
+        setError('Já existe uma meta para esta tentativa. Feche o formulário e confira a lista.');
+      }
     }
   });
 

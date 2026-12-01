@@ -36,9 +36,9 @@ export function useSavingsGoals() {
   return {
     result,
     retry,
-    async saveGoal(request: SavingsGoalRequest, goal?: SavingsGoal) {
+    async saveGoal(request: SavingsGoalRequest, creationKey: string, goal?: SavingsGoal) {
       try {
-        await savingsGoalService.saveGoal(request, goal);
+        await savingsGoalService.saveGoal(request, creationKey, goal);
       } catch (error) {
         if (savingsGoalConflict(error)) retry();
         throw error;

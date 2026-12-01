@@ -16,6 +16,35 @@ vi.mock('../services/sessionService', () => ({
 
 beforeEach(() => vi.resetAllMocks());
 
+it('repete a criação de meta com a mesma chave quando a resposta falha', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.get).mockResolvedValue({ data: [] });
+  vi.mocked(api.post).mockRejectedValueOnce(new Error('Resposta perdida')).mockResolvedValueOnce({ data: null });
+  render(
+    <MemoryRouter initialEntries={['/goals']}>
+      <App />
+    </MemoryRouter>,
+  );
+
+  await user.click(await screen.findByRole('button', { name: 'Nova meta' }));
+  const form = within(await screen.findByRole('dialog'));
+  await user.type(form.getByLabelText('Nome'), 'Viagem');
+  await user.type(form.getByLabelText('Valor-alvo (R$)'), '1200,00');
+  fireEvent.change(form.getByLabelText('Prazo'), { target: { value: '2099-12-01' } });
+  await user.click(form.getByRole('button', { name: 'Salvar meta' }));
+  expect(await form.findByText('Não foi possível salvar a meta. Tente novamente.')).toBeVisible();
+  await user.click(form.getByRole('button', { name: 'Salvar meta' }));
+
+  expect(await screen.findByText('Meta salva.')).toBeVisible();
+  expect(api.post).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(api.post).mock.calls[0]).toEqual(vi.mocked(api.post).mock.calls[1]);
+  expect(api.post).toHaveBeenCalledWith(
+    '/api/savings-goals',
+    { name: 'Viagem', targetAmount: '1200.00', targetDate: '2099-12-01' },
+    { headers: { 'Idempotency-Key': expect.stringMatching(/^[\da-f-]{36}$/) } },
+  );
+});
+
 it('abre Metas pela navegação e registra um aporte vinculado com centavos', async () => {
   const user = userEvent.setup();
   const goal: SavingsGoal = {

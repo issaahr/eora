@@ -399,8 +399,11 @@ Para completar o exemplo, confirme `2026-12-10` no quarto item desse lote. Consu
 
 ### Cadastrar e editar metas de economia
 
-Com sessão autenticada e o cabeçalho CSRF descrito acima, envie `POST /api/savings-goals` com
+Com sessão autenticada e o cabeçalho CSRF descrito acima, gere um UUID para o cabeçalho
+`Idempotency-Key` e envie `POST /api/savings-goals` com
 `{"name":"Reserva de viagem","targetAmount":"1200.00","targetDate":"2027-05-31"}`.
+Se a resposta se perder, repita a requisição com a mesma chave e o mesmo corpo. A resposta traz
+a meta já cadastrada. Reutilizar a chave com outro corpo retorna `409`.
 Consulte a lista em `GET /api/savings-goals` ou a meta em `GET /api/savings-goals/{id}`.
 Para alterar nome, valor ou prazo, envie os três campos em `PUT /api/savings-goals/{id}`
 com o cabeçalho `X-Savings-Goal-Version` retornado no campo `version` da última consulta.

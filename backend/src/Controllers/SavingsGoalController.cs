@@ -36,17 +36,25 @@ public sealed class SavingsGoalController(SavingsGoalService service, SavingsCon
 
     /// <summary>Cadastra uma meta de economia.</summary>
     /// <param name="request">Nome, valor-alvo e prazo. O valor aceita texto decimal com ponto.</param>
+    /// <param name="creationKey">Chave reutilizada nas tentativas do mesmo cadastro.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Meta cadastrada e seu endereço.</returns>
     [HttpPost]
     [ProducesResponseType<SavingsGoalResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
     public async Task<ActionResult<SavingsGoalResponse>> Create(
-        [Required] SavingsGoalRequest request, CancellationToken cancellationToken)
+        [Required] SavingsGoalRequest request, [FromHeader(Name = "Idempotency-Key"), Required] Guid? creationKey,
+        CancellationToken cancellationToken)
     {
-        var goal = await service.CreateAsync(request, cancellationToken);
+        if (creationKey == Guid.Empty)
+        {
+            ModelState.AddModelError(nameof(creationKey), "Informe uma chave de cadastro válida.");
+            return ValidationProblem(ModelState);
+        }
+        var goal = await service.CreateAsync(request, creationKey!.Value, cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = goal.Id }, goal);
     }
 

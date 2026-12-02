@@ -20,6 +20,8 @@ Na sincronização Pluggy, o reenvio do mesmo conjunto de movimentos durante uma
 reaproveita o lote. Uma leitura posterior a uma sincronização concluída pode registrar um novo
 lote para os mesmos dados. Isso permite revisar uma transação cujo valor ou vencimento voltou a
 um estado anterior, preservando a identidade interna do lançamento.
+A leitura completa percorre o histórico disponibilizado pela Pluggy. Entre leituras completas,
+a leitura incremental usa o marcador de criação no provedor com sobreposição.
 
 Para uma referência vinculada, somente a observação válida processada de maior ordem pode
 oferecer uma decisão de alteração financeira. Uma revisão superada continua disponível para
@@ -39,7 +41,7 @@ Ao criar o vínculo, a origem autorizada informa o tipo interno `BankAccount` ou
 | `currency` | Sim | Moeda do valor normalizado. O MVP consolida em `BRL`. Se a fonte informar uma compra em outra moeda e o valor correspondente na conta em reais, use o valor em reais. Sem esse valor, encaminhe para revisão. |
 | `settlementStatus` | — | `Pending` ou `Settled`, quando a fonte informar a situação da movimentação. É independente da confirmação do vencimento da fatura. |
 | `suggestedCategory` | — | Texto sugerido pela origem, com o limite de tamanho do catálogo após remover espaços nas pontas. Texto vazio equivale a ausência de sugestão. Valores acima do limite ou com caractere NUL tornam o item `Invalid` com o código `InvalidSuggestedCategory`. A sugestão respeita a decisão manual, inclusive quando o usuário deixa a transação sem categoria. |
-| `operationHint` | — | Indício traduzido pelo adaptador. `CardCharge` e `CardBillPayment` identificam, respectivamente, cobrança no cartão e possível pagamento de fatura. A direção por si só não define receita, despesa ou transferência. |
+| `operationHint` | — | Indício traduzido pelo adaptador. `CardCharge` indica cobrança, `CardBillPayment` indica possível pagamento de fatura e `CardAdjustment` indica um ajuste no cartão, como cashback ou estorno. A direção por si só não define receita, despesa ou transferência. |
 | `card` | Para `CardCharge` | Metadados da compra, da parcela e da fatura. |
 
 Na criação de uma despesa, a ingestão procura a sugestão pelo nome normalizado no catálogo do espaço. Sem correspondência, usa a mesma descrição após aparar espaços nas pontas e ignorar diferenças entre maiúsculas e minúsculas. A categoria só é sugerida se todas as decisões manuais anteriores para a descrição no espaço apontarem para a mesma categoria. Um histórico vazio, decisões divergentes ou uma escolha explícita de deixar sem categoria impedem essa sugestão por descrição.
@@ -60,7 +62,22 @@ Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` 
 
 Ao confirmar que uma cobrança importada corresponde a um lançamento que ainda não tem vencimento, o Eora aplica o vencimento confirmado ao registro existente. O lançamento conserva o ID, a categoria e a data original da compra. O consolidado passa a usar o mês da fatura.
 
-O adaptador Pluggy usa `purchaseDate` quando disponível e consulta o `dueDate` da fatura vinculada pelo `billId` da cobrança. `billForecastDate` pode preencher a previsão. Credenciais, paginação, webhooks e nomes de campos do Pluggy ficam no adaptador da HEM-13. A disponibilidade para uma conta e um cartão reais é verificada na HEM-11. [Transações do Pluggy](https://docs.pluggy.ai/en/reference/transaction/transactions-retrieve) · [Faturas do Pluggy](https://docs.pluggy.ai/en/reference/bill/bills-retrieve) · [HEM-11](https://github.com/issaahr/eora/issues/11) · [HEM-13](https://github.com/issaahr/eora/issues/13)
+O adaptador Pluggy interpreta os tipos explícitos de operação antes de classificar pela direção.
+`PAGAMENTO_FATURA` usa a conciliação de pagamentos. `CASHBACK` e `ESTORNO` permanecem em revisão
+como ajustes de cartão, fora do Livro-caixa e do consolidado, até haver um fluxo de conciliação
+para esses ajustes. No Sandbox básico, um crédito negativo sem tipo explícito pode ser
+interpretado como compra quando traz número e total válidos de parcelas. Sem essa evidência,
+o movimento segue para revisão.
+
+O adaptador preserva `purchaseDate` quando disponível e usa o `dueDate` da fatura do mesmo
+cartão vinculada pelo `billId`. Sem vínculo resolvido, traduz `billForecastDate` para um mês
+provisório. Também pode estimar o mês com a data de lançamento na fatura e os fechamentos
+de dois meses consecutivos. Com apenas a data genérica da movimentação, a estimativa exige
+pelo menos três dias de margem em relação aos dois fechamentos e exclui movimentos com
+indicação de parcelamento ou referência de fatura sem vínculo. Uma divergência entre a
+previsão da origem e o ciclo inferido pela data de lançamento na fatura segue para revisão.
+Credenciais, paginação, webhooks e campos do Pluggy ficam no adaptador da HEM-13.
+[Transações do Pluggy](https://docs.pluggy.ai/en/reference/transaction/transactions-retrieve) · [Faturas do Pluggy](https://docs.pluggy.ai/en/reference/bill/bills-retrieve) · [HEM-11](https://github.com/issaahr/eora/issues/11) · [HEM-13](https://github.com/issaahr/eora/issues/13)
 
 Se o pagamento da fatura for identificado, a reconciliação verifica a cobertura das cobranças e o vínculo com a conta pagadora antes de tratá-lo como transferência própria. Se só chegar o pagamento, sinalize cobertura incompleta e encaminhe para revisão. O pagamento fica fora das despesas e não consome o limite. [Escopo do MVP](project-scope.md)
 

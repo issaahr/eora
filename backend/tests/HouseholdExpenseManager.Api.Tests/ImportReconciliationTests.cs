@@ -864,6 +864,30 @@ public sealed class ImportReconciliationTests
         Assert.Equal(2, ownerHistory.TotalCount);
         Assert.Equal(1, otherHistory.TotalCount);
         Assert.Equal("Ready", Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+        var initialBatches = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        Assert.Equal(2, initialBatches.Items.Count);
+
+        async Task ApplyProviderAmountAsync(decimal amount, string expectedAmount)
+        {
+            fixture.FirstAmount = amount;
+            Assert.Equal(HttpStatusCode.Accepted, await SignalAsync(fixture.FirstItem, Guid.NewGuid(), true));
+            Assert.True(await worker.ProcessNextAsync(default));
+            var batches = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+            var batch = Assert.Single(batches.Items, entry => entry.ReviewCount == 1);
+            var detail = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{batch.Id}"))!;
+            var item = Assert.Single(detail.Items);
+            var change = Assert.IsType<ImportSourceChange>(item.SourceChange);
+            Assert.Equal(expectedAmount, change.Proposed.AmountDecimal);
+            using var response = await PostAsync(client, $"/api/imports/{batch.Id}/items/{item.Number}/source-change",
+                new ResolveImportSourceChangeRequest(true, change.Version));
+            response.EnsureSuccessStatusCode();
+        }
+
+        await ApplyProviderAmountAsync(120m, "120.00");
+        await ApplyProviderAmountAsync(20m, "20.00");
+        var reverted = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        Assert.Equal("31.00", reverted.ExpenseDecimal);
+        Assert.Equal(ownerHistory.Items.Select(item => item.Id), reverted.Items.Select(item => item.Id));
     }
 
     private sealed class SandboxFixture : HttpMessageHandler
@@ -876,6 +900,7 @@ public sealed class ImportReconciliationTests
         internal Guid FirstItem { get; } = Guid.NewGuid();
         internal Guid SecondItem { get; } = Guid.NewGuid();
         internal bool FailSecondPage { get; set; } = true;
+        internal decimal FirstAmount { get; set; } = 20m;
         internal HttpClient Client { get; }
 
         internal SandboxFixture() =>
@@ -897,7 +922,7 @@ public sealed class ImportReconciliationTests
                     FailSecondPage ? new(HttpStatusCode.TooManyRequests) :
                         Ok(new { results = new[] { Movement(extra, firstAccount, 11m) }, next = (string?)null }),
                 "/v2/transactions" when query["accountId"] == firstAccount.ToString("D") =>
-                    Ok(new { results = new[] { Movement(purchase, firstAccount, 20m) }, next = "?after=next-page" }),
+                    Ok(new { results = new[] { Movement(purchase, firstAccount, FirstAmount) }, next = "?after=next-page" }),
                 "/v2/transactions" => Ok(new
                 {
                     results = new[] { Movement(otherPurchase, secondAccount, 23m) }, next = (string?)null

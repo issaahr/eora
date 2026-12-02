@@ -154,7 +154,12 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
     private static async Task ProcessChunkAsync(IServiceProvider services, IImportService imports, IImportStore store,
         PluggyConnection connection, IngestionMovementInput[] chunk, CancellationToken cancellationToken)
     {
-        Guid batch = new(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(chunk)).AsSpan(0, 16));
+        // The last completed read stays fixed across retries and changes after every successful read.
+        Guid batch = new(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            PreviousSuccessfulRead = connection.LastSuccessAt,
+            Movements = chunk
+        })).AsSpan(0, 16));
         var database = services.GetRequiredService<AppDbContext>();
         await store.InTransactionAsync(async () =>
         {

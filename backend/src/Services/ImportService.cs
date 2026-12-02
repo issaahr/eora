@@ -236,7 +236,10 @@ internal sealed partial class ImportService(
                         await store.MarkProvisionalItemsReviewedAsync(current.Entry.Id, cancellationToken);
                     }
                 }
-                Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, null), ImportItemStatus.AlreadyImported);
+                var status = current.Entry is
+                    { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null }
+                    ? ImportItemStatus.Provisional : ImportItemStatus.AlreadyImported;
+                Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, null), status);
                 item.Reason = request.AcceptUpdate == true ? null : ImportItemReason.SourceChangeDismissed;
                 await store.SaveAsync(cancellationToken);
             }, cancellationToken);
@@ -277,7 +280,8 @@ internal sealed partial class ImportService(
             (reference.LastObservedBatchOrder, reference.LastObservedItemNumber)) < 0;
 
     private static ImportFinancialValues FinancialValues(Transaction entry) =>
-        new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate, entry.ReviewedBillingMonth);
+        new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate, entry.ReviewedBillingMonth,
+            entry.BillingForecastMonth);
 
     private static bool CanConfirmBillingDate(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
         item.Status == ImportItemStatus.NeedsReview && movement.OperationHint == IngestionOperationHint.CardCharge &&
@@ -360,8 +364,16 @@ internal sealed partial class ImportService(
             var existing = await store.FindTransactionAsync(forecastId, cancellationToken);
             if (existing is { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null })
             {
-                CopyBillingForecast(existing, movement.Card.ForecastBillingMonth,
-                    movement.Card.ForecastEvidence, movement.Card.ForecastRuleVersion);
+                var forecastFingerprint = Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null);
+                if (reference.AppliedFingerprint != forecastFingerprint && SetAppliedResult(item, reference, forecastFingerprint))
+                {
+                    return;
+                }
+                if (Fingerprint(existing, null) == forecastFingerprint)
+                {
+                    CopyBillingForecast(existing, movement.Card.ForecastBillingMonth,
+                        movement.Card.ForecastEvidence, movement.Card.ForecastRuleVersion);
+                }
                 item.Status = ImportItemStatus.Provisional;
             }
             else
@@ -447,6 +459,7 @@ internal sealed partial class ImportService(
                     }
                     RecordBillingMonth(current, selected, movement.Card?.ForecastBillingMonth, item);
                 }
+                await store.MarkProvisionalItemsReviewedAsync(current.Id, cancellationToken);
             }
             Link(item, reference, match.Id, fingerprint, ImportItemStatus.AlreadyImported);
             LinkPayer(payer, match.Id);

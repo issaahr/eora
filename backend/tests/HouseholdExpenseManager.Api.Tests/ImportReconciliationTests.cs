@@ -1153,6 +1153,79 @@ public sealed class ImportReconciliationTests
         Assert.Equal("0.00", (await HistoryAsync(selected)).ExpenseDecimal);
     }
 
+    [PostgresFact]
+    public async Task ReviewsFinancialChangesToAForecastAndRejectsBatchConfirmationForItsOldMonth()
+    {
+        await using var factory = CreateFactory();
+        var (user, _) = await CreateUsersAsync(factory);
+        Guid workspace = user.Workspace.Id;
+        Guid source = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(
+                new("Cartão fictício", IngestionAccountKind.CreditCard), default);
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            var id = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await references.BindAccountAsync(id, "cartao", account.Id, IngestionAccountKind.CreditCard, default);
+            return id;
+        });
+        var first = new IngestionMovementInput(source, "cartao", "compra-um", October.AddDays(14),
+            "Compra fictícia A", IngestionDirection.Debit, 20m, "BRL",
+            OperationHint: IngestionOperationHint.CardCharge,
+            Card: new(IngestionBillingStatus.Forecast, ForecastBillingMonth: November));
+        var second = first with { ExternalMovementRef = "compra-dois", Description = "Compra fictícia B", Amount = 11m };
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+        Guid initialBatch = await RecordAsync(factory, workspace, first, second);
+        var initialItems = (await RetryAsync(client, initialBatch)).Items;
+        Assert.All(initialItems, item => Assert.Equal(ImportItemStatus.Provisional, item.Status));
+
+        DateOnly newMonth = November.AddMonths(1);
+        var observation = first with
+        {
+            Amount = 25m,
+            Card = first.Card! with { ForecastBillingMonth = newMonth }
+        };
+        Guid newBatch = await RecordAsync(factory, workspace, observation);
+        var changed = Assert.Single((await RetryAsync(client, newBatch)).Items);
+        Assert.Equal(ImportItemReason.SourceMovementChanged, changed.Reason);
+        var proposal = Assert.IsType<ImportSourceChange>(changed.SourceChange);
+        Assert.Equal(November, proposal.Current.BillingForecastMonth);
+        Assert.Equal("20.00", proposal.Current.AmountDecimal);
+        Assert.Equal(newMonth, proposal.Proposed.BillingForecastMonth);
+        Assert.Equal("25.00", proposal.Proposed.AmountDecimal);
+
+        using var dismissed = await PostAsync(client, $"/api/imports/{newBatch}/items/{changed.Number}/source-change",
+            new ResolveImportSourceChangeRequest(false, proposal.Version));
+        dismissed.EnsureSuccessStatusCode();
+        Guid repeatedBatch = await RecordAsync(factory, workspace, observation);
+        var repeated = Assert.Single((await RetryAsync(client, repeatedBatch)).Items);
+        Assert.Equal(ImportItemStatus.Provisional, repeated.Status);
+        Assert.Equal(November, repeated.BillingMonthReview?.Month);
+
+        newBatch = await RecordAsync(factory, workspace, observation with { Amount = 27m });
+        changed = Assert.Single((await RetryAsync(client, newBatch)).Items);
+        proposal = Assert.IsType<ImportSourceChange>(changed.SourceChange);
+        using var applied = await PostAsync(client, $"/api/imports/{newBatch}/items/{changed.Number}/source-change",
+            new ResolveImportSourceChangeRequest(true, proposal.Version));
+        applied.EnsureSuccessStatusCode();
+        Assert.Equal(ImportItemStatus.Provisional,
+            Assert.Single((await applied.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items).Status);
+
+        var updated = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{initialBatch}"))!;
+        var selections = updated.Items.Select(item => new ReviewCardMonthSelection(item.Number, item.BillingMonthReview!.Version))
+            .Reverse().ToArray();
+        using var stale = await PostAsync(client, $"/api/imports/{initialBatch}/billing-month",
+            new ReviewCardMonthBatchRequest(November, selections));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        foreach (DateOnly month in new[] { November, newMonth })
+        {
+            var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(
+                $"/api/transaction/history/paged?month={month:yyyy-MM-dd}"))!;
+            Assert.Single(history.Items);
+            Assert.Equal("0.00", history.ExpenseDecimal);
+        }
+    }
+
     private sealed class CardSandboxFixture : HttpMessageHandler
     {
         private readonly Guid basicCard = Guid.NewGuid();

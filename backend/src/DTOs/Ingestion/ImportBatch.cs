@@ -47,7 +47,7 @@ public sealed record ImportMatch(
     int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply);
 
 public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate,
-    DateOnly? ReviewedBillingMonth = null);
+    DateOnly? ReviewedBillingMonth = null, DateOnly? BillingForecastMonth = null);
 public sealed record ImportSourceChange(uint Version, ImportFinancialValues Current, ImportFinancialValues Proposed);
 
 public sealed record ImportItemResult(

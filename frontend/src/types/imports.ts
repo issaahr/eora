@@ -76,6 +76,7 @@ type ImportFinancialValues = {
   date: string | null;
   billingDueDate: string | null;
   reviewedBillingMonth?: string | null;
+  billingForecastMonth?: string | null;
 };
 
 export type ImportSourceChange = {

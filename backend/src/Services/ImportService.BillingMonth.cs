@@ -58,7 +58,7 @@ internal sealed partial class ImportService
                     {
                         throw new ConflictException("Um dos itens já não corresponde à previsão selecionada.");
                     }
-                    await ReviewImportItemAsync(item, movement, new(month, selection.Version), cancellationToken);
+                    await ReviewImportItemAsync(item, movement, new(month, selection.Version), requireMatchingForecast, cancellationToken);
                 }
                 await store.SaveAsync(cancellationToken);
             }, cancellationToken);
@@ -71,7 +71,7 @@ internal sealed partial class ImportService
     }
 
     private async Task ReviewImportItemAsync(ImportBatchItem item, IngestionMovementInput movement,
-        ReviewCardMonthRequest request, CancellationToken cancellationToken)
+        ReviewCardMonthRequest request, bool requireMatchingForecast, CancellationToken cancellationToken)
     {
         var reference = await GetBillingMonthReferenceAsync(item, movement, ReadIssues(item), cancellationToken)
             ?? throw new ConflictException("Este item não está disponível para revisão de mês.");
@@ -80,6 +80,11 @@ internal sealed partial class ImportService
             var entry = await store.FindTransactionAsync(id, cancellationToken)
                 ?? throw new ConflictException("O lançamento vinculado foi excluído.");
             await EnsureCardExpenseAsync(entry, cancellationToken);
+            if (requireMatchingForecast && entry.ReviewedBillingMonth != request.Month &&
+                (entry.ReviewedBillingMonth.HasValue || entry.BillingDueDate.HasValue || entry.BillingForecastMonth != request.Month))
+            {
+                throw new ConflictException("A previsão de um dos lançamentos mudou. Consulte o mês atual antes de confirmar.");
+            }
             EnsureReviewVersion(entry, request);
             RecordBillingMonth(entry, request.Month, movement.Card?.ForecastBillingMonth, item);
             await store.MarkProvisionalItemsReviewedAsync(id, cancellationToken);

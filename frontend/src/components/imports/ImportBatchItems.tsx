@@ -68,6 +68,9 @@ function FinancialValues({ label, value }: { label: string; value: ImportSourceC
       {label} · {formatDecimalCurrency(value.amountDecimal)} · {value.date ? dateLabel(value.date) : 'Sem data'}
       {value.billingDueDate && ` · Vencimento em ${dateLabel(value.billingDueDate)}`}
       {value.reviewedBillingMonth && ` · Mês confirmado em ${monthLabel(value.reviewedBillingMonth.slice(0, 7))}`}
+      {value.billingForecastMonth &&
+        !value.reviewedBillingMonth &&
+        ` · Mês estimado em ${monthLabel(value.billingForecastMonth.slice(0, 7))}`}
     </Typography>
   );
 }

@@ -106,6 +106,70 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
 
 beforeEach(() => vi.resetAllMocks());
 
+it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async () => {
+  const item = {
+    ...detail.items[0],
+    status: 'NeedsReview',
+    reason: null,
+    matches: [],
+    billingMonthReview: { month: null, purchaseDate: '2026-10-12', version: null },
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : { batch, items: [item] },
+  }));
+  vi.mocked(api.post).mockResolvedValue({
+    data: {
+      batch,
+      items: [{ ...item, status: 'Imported', billingMonthReview: { ...item.billingMonthReview, month: '2026-11-01' } }],
+    },
+  });
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  await user.click(await screen.findByRole('button', { name: 'Associar mês da fatura' }));
+  fireEvent.change(screen.getByLabelText('Mês da fatura'), { target: { value: '2026-11' } });
+  await user.click(screen.getByRole('button', { name: 'Salvar mês' }));
+  expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-month', {
+    month: '2026-11-01',
+    version: null,
+  });
+  expect(await screen.findByText(/Mês da fatura ·/)).toBeVisible();
+});
+
+it('mostra as compras de uma previsão comum antes de confirmar o mês em lote', async () => {
+  const estimated = {
+    ...detail.items[0],
+    status: 'Provisional',
+    reason: null,
+    matches: [],
+    forecastBillingMonth: '2026-11-01',
+    billingMonthReview: { month: '2026-11-01', purchaseDate: '2026-10-12', version: 1 },
+  };
+  const items = [
+    { ...estimated, description: 'Compra fictícia A' },
+    { ...estimated, number: 2, description: 'Compra fictícia B' },
+  ];
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : { batch, items },
+  }));
+  vi.mocked(api.post).mockResolvedValue({ data: { batch, items: [] } });
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  await user.click(await screen.findByRole('button', { name: /Confirmar 2 compras/ }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText(/Compra fictícia A.*Compra fictícia B/)).toBeVisible();
+  expect(api.post).not.toHaveBeenCalled();
+  await user.click(dialog.getByRole('button', { name: 'Confirmar mês' }));
+  expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/billing-month', {
+    month: '2026-11-01',
+    items: [
+      { number: 1, version: 1 },
+      { number: 2, version: 1 },
+    ],
+  });
+});
+
 it('mostra mensagem de revisão para códigos conhecidos e desconhecidos sem oferecer confirmação indevida', async () => {
   const pending = {
     ...detail.items[0],

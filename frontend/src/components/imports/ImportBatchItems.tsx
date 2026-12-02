@@ -9,9 +9,14 @@ import type {
   ImportSourceChange,
   ImportStatus,
   IngestionIssueCode,
+  ReviewCardMonthBatchRequest,
+  ReviewCardMonthRequest,
 } from '../../types/imports';
+import { forecastEvidenceLabels } from '../../utils/billingMonth';
 import { monthLabel } from '../../utils/calendar';
 import { formatDecimalCurrency } from '../../utils/currency';
+import { BillingMonthForm } from '../common/BillingMonthForm';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 const statuses: Record<ImportStatus, string> = {
   Pending: 'Aguardando processamento',
@@ -62,6 +67,7 @@ function FinancialValues({ label, value }: { label: string; value: ImportSourceC
     <Typography>
       {label} · {formatDecimalCurrency(value.amountDecimal)} · {value.date ? dateLabel(value.date) : 'Sem data'}
       {value.billingDueDate && ` · Vencimento em ${dateLabel(value.billingDueDate)}`}
+      {value.reviewedBillingMonth && ` · Mês confirmado em ${monthLabel(value.reviewedBillingMonth.slice(0, 7))}`}
     </Typography>
   );
 }
@@ -140,11 +146,98 @@ function BillingDateForm({
   );
 }
 
+function BillingMonthReview({
+  option,
+  disabled,
+  onSave,
+}: {
+  option: NonNullable<ImportItem['billingMonthReview']>;
+  disabled: boolean;
+  onSave: (request: ReviewCardMonthRequest) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  if (!editing)
+    return (
+      <Button size="small" onClick={() => setEditing(true)} disabled={disabled} sx={{ alignSelf: 'flex-start' }}>
+        {option.month ? 'Alterar ou confirmar mês' : 'Associar mês da fatura'}
+      </Button>
+    );
+
+  return (
+    <BillingMonthForm
+      month={option.month}
+      purchaseDate={option.purchaseDate}
+      disabled={disabled}
+      onCancel={() => setEditing(false)}
+      onSave={async (month) => {
+        if (await onSave({ month, version: option.version })) setEditing(false);
+      }}
+    />
+  );
+}
+
+function BillingMonthGroupActions({
+  items,
+  disabled,
+  onSave,
+}: {
+  items: ImportItem[];
+  disabled: boolean;
+  onSave: (request: ReviewCardMonthBatchRequest) => Promise<boolean>;
+}) {
+  const [selectedMonth, setSelectedMonth] = useState<string>();
+  const groups = new Map<string, ImportItem[]>();
+  for (const item of items) {
+    const option = item.billingMonthReview;
+    if (item.status !== 'Provisional' || !option?.month || option.month !== item.forecastBillingMonth) continue;
+    const group = groups.get(option.month) ?? [];
+    group.push(item);
+    groups.set(option.month, group);
+  }
+  const selected = selectedMonth ? groups.get(selectedMonth) : undefined;
+  const available = [...groups].filter(([, group]) => group.length > 1);
+  if (available.length === 0) return null;
+
+  return (
+    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      {available.map(([month, group]) => (
+        <Button key={month} size="small" disabled={disabled} onClick={() => setSelectedMonth(month)}>
+          Confirmar {group.length} compras em {monthLabel(month.slice(0, 7))}
+        </Button>
+      ))}
+      {selectedMonth && selected && (
+        <ConfirmDialog
+          open
+          title="Confirmar mês das compras"
+          message={selected.map((item) => item.description || `Movimento ${item.number}`).join(' · ')}
+          confirmColor="primary"
+          confirmLabel="Confirmar mês"
+          isConfirming={disabled}
+          onCancel={() => setSelectedMonth(undefined)}
+          onConfirm={() =>
+            void onSave({
+              month: selectedMonth,
+              items: selected.map((item) => ({
+                number: item.number,
+                version: item.billingMonthReview?.version ?? null,
+              })),
+            }).then((saved) => {
+              if (saved) setSelectedMonth(undefined);
+            })
+          }
+        />
+      )}
+    </Stack>
+  );
+}
+
 export function ImportBatchItems({
   items,
   disabled,
   onReview,
   onConfirmBillingDate,
+  onReviewBillingMonth,
+  onReviewBillingMonths,
   onResolveSourceChange,
 }: {
   items: ImportItem[];
@@ -152,85 +245,103 @@ export function ImportBatchItems({
   onResolveSourceChange: (number: number, acceptUpdate: boolean, version: number) => void;
   onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
   onConfirmBillingDate: (number: number, billingDueDate: string) => void;
+  onReviewBillingMonth: (number: number, request: ReviewCardMonthRequest) => Promise<boolean>;
+  onReviewBillingMonths: (request: ReviewCardMonthBatchRequest) => Promise<boolean>;
 }) {
   return (
-    <Stack component="ul" divider={<Divider component="li" />} spacing={3} sx={{ listStyle: 'none', p: 0, m: 0 }}>
-      {items.map((item) => (
-        <Stack component="li" key={item.number} spacing={2}>
-          <Typography component="h3" variant="subtitle1" sx={{ overflowWrap: 'anywhere' }}>
-            {item.description || `Movimento ${item.number}`}
-          </Typography>
-          <Typography>
-            {item.currency === 'BRL'
-              ? formatDecimalCurrency(item.amountDecimal)
-              : `${item.amountDecimal} ${item.currency}`}{' '}
-            · {dateLabel(item.date)} · {statuses[item.status]}
-          </Typography>
-          {item.status === 'Provisional' && item.forecastBillingMonth && (
-            <Typography color="text.secondary">
-              Previsão de fatura para {monthLabel(item.forecastBillingMonth.slice(0, 7))}.
+    <Stack spacing={2}>
+      <BillingMonthGroupActions items={items} disabled={disabled} onSave={onReviewBillingMonths} />
+      <Stack component="ul" divider={<Divider component="li" />} spacing={3} sx={{ listStyle: 'none', p: 0, m: 0 }}>
+        {items.map((item) => (
+          <Stack component="li" key={item.number} spacing={2}>
+            <Typography component="h3" variant="subtitle1" sx={{ overflowWrap: 'anywhere' }}>
+              {item.description || `Movimento ${item.number}`}
             </Typography>
-          )}
-          {item.reason && item.reason !== 'PossibleDuplicate' && (
-            <Typography color="text.secondary">{messageFor(item.reason)}</Typography>
-          )}
-          {!item.reason &&
-            item.issues.map(({ code, field }) => (
-              <Typography key={`${field}:${code}`} color="text.secondary">
-                {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
-                  ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
-                  : messageFor(code)}
+            <Typography>
+              {item.currency === 'BRL'
+                ? formatDecimalCurrency(item.amountDecimal)
+                : `${item.amountDecimal} ${item.currency}`}{' '}
+              · {dateLabel(item.date)} · {statuses[item.status]}
+            </Typography>
+            {item.status === 'Provisional' && item.forecastBillingMonth && (
+              <Typography color="text.secondary">
+                Previsão de fatura para {monthLabel(item.forecastBillingMonth.slice(0, 7))}.
+                {item.billingForecastEvidence && ` ${forecastEvidenceLabels[item.billingForecastEvidence]}`}
               </Typography>
-            ))}
-          {item.canConfirmBillingDate &&
-            !item.reason &&
-            item.issues.some(({ code }) => code === 'UnknownBillingMonth') && (
-              <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
             )}
-          {item.sourceChange && (
-            <SourceChangeActions
-              change={item.sourceChange}
-              disabled={disabled}
-              onResolve={(accept, version) => onResolveSourceChange(item.number, accept, version)}
-            />
-          )}
-          {item.status === 'PossibleDuplicate' && (
-            <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
-              {item.matches.length === 0 && (
-                <Typography>
-                  As correspondências mudaram. Para registrar um novo lançamento, escolha Manter distinto.
+            {item.status !== 'Provisional' && item.billingMonthReview?.month && (
+              <Typography color="text.secondary">
+                Mês da fatura · {monthLabel(item.billingMonthReview.month.slice(0, 7))}
+              </Typography>
+            )}
+            {item.billingMonthReview && (
+              <BillingMonthReview
+                option={item.billingMonthReview}
+                disabled={disabled}
+                onSave={(request) => onReviewBillingMonth(item.number, request)}
+              />
+            )}
+            {item.reason && item.reason !== 'PossibleDuplicate' && (
+              <Typography color="text.secondary">{messageFor(item.reason)}</Typography>
+            )}
+            {!item.reason &&
+              item.issues.map(({ code, field }) => (
+                <Typography key={`${field}:${code}`} color="text.secondary">
+                  {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
+                    ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
+                    : messageFor(code)}
                 </Typography>
-              )}
-              {item.matches.map((match) => (
-                <Stack
-                  key={match.id}
-                  direction={{ xs: 'column', sm: 'row' }}
-                  sx={{ gap: 2, alignItems: { sm: 'center' } }}
-                >
-                  <Typography sx={{ overflowWrap: 'anywhere' }}>
-                    {match.description} · {formatDecimalCurrency(match.amountDecimal)}
-                    {match.date && ` · ${dateLabel(match.date)}`}
-                    {match.billingDueDateToApply &&
-                      ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
-                  </Typography>
-                  <Button
-                    variant="outlined"
-                    disabled={disabled}
-                    onClick={() =>
-                      onReview(item, { decision: 'MatchExisting', transactionId: match.id }, match.description)
-                    }
-                  >
-                    Confirmar correspondência
-                  </Button>
-                </Stack>
               ))}
-              <Button disabled={disabled} onClick={() => onReview(item, { decision: 'KeepSeparate' })}>
-                Manter distinto
-              </Button>
-            </Stack>
-          )}
-        </Stack>
-      ))}
+            {item.canConfirmBillingDate &&
+              !item.reason &&
+              item.issues.some(({ code }) => code === 'UnknownBillingMonth') && (
+                <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
+              )}
+            {item.sourceChange && (
+              <SourceChangeActions
+                change={item.sourceChange}
+                disabled={disabled}
+                onResolve={(accept, version) => onResolveSourceChange(item.number, accept, version)}
+              />
+            )}
+            {item.status === 'PossibleDuplicate' && (
+              <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+                {item.matches.length === 0 && (
+                  <Typography>
+                    As correspondências mudaram. Para registrar um novo lançamento, escolha Manter distinto.
+                  </Typography>
+                )}
+                {item.matches.map((match) => (
+                  <Stack
+                    key={match.id}
+                    direction={{ xs: 'column', sm: 'row' }}
+                    sx={{ gap: 2, alignItems: { sm: 'center' } }}
+                  >
+                    <Typography sx={{ overflowWrap: 'anywhere' }}>
+                      {match.description} · {formatDecimalCurrency(match.amountDecimal)}
+                      {match.date && ` · ${dateLabel(match.date)}`}
+                      {match.billingDueDateToApply &&
+                        ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
+                    </Typography>
+                    <Button
+                      variant="outlined"
+                      disabled={disabled}
+                      onClick={() =>
+                        onReview(item, { decision: 'MatchExisting', transactionId: match.id }, match.description)
+                      }
+                    >
+                      Confirmar correspondência
+                    </Button>
+                  </Stack>
+                ))}
+                <Button disabled={disabled} onClick={() => onReview(item, { decision: 'KeepSeparate' })}>
+                  Manter distinto
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+        ))}
+      </Stack>
     </Stack>
   );
 }

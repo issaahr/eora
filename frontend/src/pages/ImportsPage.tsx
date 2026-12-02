@@ -203,6 +203,8 @@ export function ImportsPage({
                     void imports.resolveSourceChange(number, accept, version)
                   }
                   onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
+                  onReviewBillingMonth={imports.reviewBillingMonth}
+                  onReviewBillingMonths={imports.reviewBillingMonths}
                   onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
                 />
               </>

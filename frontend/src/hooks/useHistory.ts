@@ -162,6 +162,12 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     refreshHistory();
   }
 
+  async function reviewBillingMonth(transaction: AccountTransaction, month: string) {
+    await historyService.reviewBillingMonth(transaction.id, { month, version: transaction.version });
+    setQuery((current) => ({ ...current, month: month.slice(0, 7), page: 1 }));
+    refreshHistory();
+  }
+
   return {
     today,
     query,
@@ -186,6 +192,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     createAccount,
     createCategory,
     setTransactionCategory,
+    reviewBillingMonth,
     createEntry,
     updateEntry,
     deleteEntry,

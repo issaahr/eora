@@ -80,6 +80,10 @@ export interface AccountTransaction {
   isManualExpense: boolean;
   billingDueDate?: string;
   isBillingPending?: boolean;
+  billingForecastMonth?: string;
+  reviewedBillingMonth?: string;
+  canReviewBillingMonth?: boolean;
+  billingForecastEvidence?: BillingForecastEvidence;
   isManualIncome: boolean;
   categoryId: number | null;
   categoryName: string | null;
@@ -88,3 +92,4 @@ export interface AccountTransaction {
   destinationAccountName?: string | null;
   isManualTransfer?: boolean;
 }
+import type { BillingForecastEvidence } from './imports';

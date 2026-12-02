@@ -7,6 +7,7 @@ import type {
   ManualTransactionRequest,
   MonthlyHistory,
 } from '../types/history';
+import type { ReviewCardMonthRequest } from '../types/imports';
 import { api } from './api';
 
 function versionHeader(version: number) {
@@ -39,6 +40,10 @@ export const historyService = {
 
   async setCategory(transactionId: number, categoryId: number | null, version: number): Promise<void> {
     await api.put(`/api/transaction/${transactionId}/category`, { categoryId }, versionHeader(version));
+  },
+
+  async reviewBillingMonth(id: number, request: ReviewCardMonthRequest): Promise<void> {
+    await api.post(`/api/transaction/${id}/billing-month`, request);
   },
 
   async getHistory(query: HistoryQuery, signal: AbortSignal): Promise<MonthlyHistory> {

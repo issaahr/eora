@@ -32,7 +32,7 @@ Em uma instalação com o modo demo habilitado e um usuário fictício, abra **I
 
 O simulador roda com dados fictícios e sem credenciais do Pluggy. A homologação com o Sandbox
 oficial está pendente. A prova com uma conta e um cartão reais é acompanhada na HEM-11.
-[Guia de publicação e homologação](./docs/demo-deployment.md) · [HEM-11](https://github.com/issaahr/eora/issues/11)
+[Publicação e Pluggy Sandbox](./backend/README.md#publicação-e-pluggy-sandbox) · [HEM-11](https://github.com/issaahr/eora/issues/11)
 
 ## Estrutura
 

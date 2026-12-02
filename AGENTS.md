@@ -4,7 +4,7 @@
 - Confira o estado do Git antes de editar e preserve alterações locais fora da entrega. Dê preferência a mudanças pequenas que possam ser verificadas pela API ou pela interface.
 - Use o mesmo modelo financeiro para lançamentos manuais e importados. Mantenha clientes HTTP, tipos de resposta e lógica de sincronização do Pluggy no conector. Use identificadores internos no domínio e guarde referências externas para rastreabilidade e reconciliação.
 - Use dados fictícios em testes, seeds e demonstrações. Mantenha credenciais e dados financeiros reais fora do Git, das issues e dos logs.
-- Mantenha a [demonstração pública](docs/demo-deployment.md) isolada da homologação Pluggy. Habilite o simulador na demo e use apenas itens Sandbox em homologação. A prova com Meu Pluggy pessoal é local e depende do titular.
+- Mantenha a [demonstração pública](backend/README.md#publicação-e-pluggy-sandbox) isolada da homologação Pluggy. Habilite o simulador na demo e use apenas itens Sandbox em homologação. A prova com Meu Pluggy pessoal é local e depende do titular.
 - Use commits semânticos em inglês, com o ID da tarefa entre parênteses, como `feat(HEM-03): add manual expense editing`.
 
 ## Credenciais e configuração

@@ -108,7 +108,7 @@ A conexão bancária ou o lote de planilha determina o espaço pessoal de destin
 
 O [contrato interno de ingestão](ingestion-contract.md) define os campos normalizados, as referências da origem e os estados de confirmação da fatura.
 
-Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ingestão ao espaço. O worker abre um escopo novo e resolve o espaço a partir desse vínculo. O webhook assinado guarda apenas os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. Veja o [roteiro de publicação e homologação](demo-deployment.md).
+Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ingestão ao espaço. O worker abre um escopo novo e resolve o espaço a partir desse vínculo. O webhook assinado guarda apenas os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. Veja o [README do backend](../backend/README.md#publicação-e-pluggy-sandbox).
 
 ### Lotes e reprocessamento
 

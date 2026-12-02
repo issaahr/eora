@@ -67,6 +67,33 @@ Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o Po
 
 Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
 
+## Publicação e Pluggy Sandbox
+
+Na demonstração pública, use um banco separado e um espaço fictício por visitante.
+Gere as imagens com `docker build -t eora-api ./backend` e
+`docker build --target production -t eora-web ./frontend`. Aplique as migrations antes de
+liberar tráfego. Configure a API em `Production` com `Demo__Enabled=true`,
+`Swagger__Enabled=true`, `AllowedHosts` para o domínio publicado, o proxy imediato em
+`Security__TrustedProxies__0` e um volume persistente em `Security__DataProtectionKeyPath`.
+Forneça a conexão do banco pelo gerenciador de segredos. Na borda HTTPS, encaminhe `/api`,
+`/swagger` e `/health` à API e as demais rotas ao frontend na mesma origem. O proxy fornece
+`X-Forwarded-For` e `X-Forwarded-Proto`.
+
+Para testar a leitura do Sandbox localmente, mantenha as portas em loopback. Use um item
+sintético Pluggy Bank de uma aplicação dedicada. Configure `Pluggy__Enabled=true`,
+`Pluggy__SandboxConnectorId` com o ID do conector, `Demo__Enabled=false` e as variáveis
+`Pluggy__ClientId`, `Pluggy__ClientSecret` e `Pluggy__WebhookSecret` no servidor.
+Com o Compose rodando e um usuário fictício provisionado, vincule o item:
+
+```powershell
+docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --link-pluggy USUARIO_FICTICIO ITEM_SANDBOX
+```
+
+Entre no Eora e acompanhe o lote em **Importar**. Para validar a entrega de eventos,
+registre o endpoint público HTTPS `/api/pluggy/webhook` no ambiente separado de homologação
+e confira a resposta `202` no Dashboard. A prova com Meu Pluggy pessoal é feita localmente
+pelo titular, com registro apenas das conclusões de cobertura. [Sandbox oficial](https://docs.pluggy.ai/en/docs/guides/sandbox) · [Webhooks do Pluggy](https://docs.pluggy.ai/en/reference/webhooks) · [HEM-11](https://github.com/issaahr/eora/issues/11)
+
 ## Acesso individual
 
 Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.

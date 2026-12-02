@@ -918,7 +918,7 @@ public sealed class ImportReconciliationTests
             builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:WebhookSecret", Guid.NewGuid().ToString("N"));
-            builder.UseSetting("Pluggy:SandboxConnectorId", "1");
+            builder.UseSetting("Pluggy:SandboxConnectorId", sandbox.ConnectorId.ToString(System.Globalization.CultureInfo.InvariantCulture));
             builder.ConfigureServices(services =>
             {
                 services.Remove(services.Single(service => service.ServiceType == typeof(IHostedService) &&
@@ -1022,6 +1022,7 @@ public sealed class ImportReconciliationTests
 
         internal Guid BasicItem { get; } = Guid.NewGuid();
         internal Guid OpenFinanceItem { get; } = Guid.NewGuid();
+        internal int ConnectorId { get; } = Random.Shared.Next(100_000, 200_000);
         internal bool ConfirmForecast { get; set; }
         internal HttpClient Client { get; }
 
@@ -1056,7 +1057,11 @@ public sealed class ImportReconciliationTests
                 _ when uri.AbsolutePath.StartsWith("/items/", StringComparison.Ordinal) => new
                 {
                     id = Guid.Parse(uri.Segments.Last()), status = "UPDATED",
-                    connector = new { id = 1, isSandbox = true, isOpenFinance = uri.Segments.Last() == OpenFinanceItem.ToString("D") }
+                    connector = new
+                    {
+                        id = ConnectorId, isSandbox = true,
+                        isOpenFinance = uri.Segments.Last() == OpenFinanceItem.ToString("D")
+                    }
                 },
                 _ => throw new InvalidOperationException()
             };

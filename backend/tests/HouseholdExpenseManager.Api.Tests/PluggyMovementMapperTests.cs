@@ -23,7 +23,7 @@ public sealed class PluggyMovementMapperTests
         var account = CardAccount();
         var transaction = Movement(account, type, amount) with { OperationType = operation };
         var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard,
-            transaction, new Dictionary<Guid, CardStatementCycle>(), new(1, true, true));
+            transaction, new Dictionary<Guid, CardStatementCycle>(), TestConnector(sandbox: true, openFinance: true));
 
         Assert.Equal(expectedOperation, mapped.OperationHint);
         Assert.Equal(expectedDirection, mapped.Direction);
@@ -46,7 +46,7 @@ public sealed class PluggyMovementMapperTests
             CreditCardMetadata = new(null, null, installment, total, null)
         };
         var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard,
-            transaction, new Dictionary<Guid, CardStatementCycle>(), new(1, sandbox, openFinance));
+            transaction, new Dictionary<Guid, CardStatementCycle>(), TestConnector(sandbox, openFinance));
 
         Assert.Equal(isPurchase ? IngestionOperationHint.CardCharge : null, mapped.OperationHint);
         Assert.Equal(isPurchase ? IngestionDirection.Debit : IngestionDirection.Credit, mapped.Direction);
@@ -72,6 +72,9 @@ public sealed class PluggyMovementMapperTests
     }
 
     private static PluggyAccount CardAccount() => new(Guid.NewGuid(), Guid.NewGuid(), "CREDIT", "CREDIT_CARD", "BRL");
+
+    private static PluggyConnector TestConnector(bool sandbox, bool openFinance) =>
+        new(Random.Shared.Next(100_000, 200_000), sandbox, openFinance);
 
     private static PluggyTransaction Movement(PluggyAccount account, string type, decimal amount) =>
         new(Guid.NewGuid(), account.Id, "2025-04-29T00:00:00Z", "Movimento fictício", amount, type,

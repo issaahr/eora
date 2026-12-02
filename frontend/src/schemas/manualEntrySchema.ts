@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const manualAccountSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome da conta.').max(150, 'Use até 150 caracteres.'),
+  kind: z.enum(['Unclassified', 'BankAccount', 'CreditCard']),
 });
 
 const accountId = z
@@ -38,7 +39,15 @@ const manualTransferSchema = entrySchema
   });
 
 export const manualTransactionSchema = z.discriminatedUnion('kind', [
-  entrySchema.extend({ kind: z.literal('expense') }),
+  entrySchema
+    .extend({
+      kind: z.literal('expense'),
+      billingDueDate: z.union([z.iso.date(), z.literal('')]).optional(),
+    })
+    .refine((value) => !value.billingDueDate || value.billingDueDate >= value.transactionDate, {
+      path: ['billingDueDate'],
+      message: 'Informe um vencimento igual ou posterior à data da compra.',
+    }),
   entrySchema.extend({ kind: z.literal('income') }),
   manualTransferSchema,
 ]);

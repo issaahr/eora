@@ -1,6 +1,6 @@
-import { isAxiosError } from 'axios';
 import { useEffect, useState } from 'react';
 
+import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
 import type { ImportBatchDetail, ImportBatchPage, ImportReviewRequest } from '../types/imports';
 
@@ -13,6 +13,7 @@ export function useImports(page: number, batchId: string | undefined) {
   const [list, setList] = useState<{ page: number; revision: number; result: Result<ImportBatchPage> }>();
   const [detail, setDetail] = useState<{ id: string; revision: number; result: Result<ImportBatchDetail> }>();
   const [busy, setBusy] = useState(false);
+  const [demoError, setDemoError] = useState(false);
   const [actionError, setActionError] = useState<{ id: string; message: string }>();
 
   useEffect(() => {
@@ -54,12 +55,12 @@ export function useImports(page: number, batchId: string | undefined) {
       refreshList();
       return true;
     } catch (error) {
-      const response = isAxiosError<{ detail?: string }>(error) ? error.response : undefined;
+      const { status, detail } = readApiFailure(error);
       setActionError({
         id: batchId,
         message:
-          response?.data?.detail ||
-          (response?.status === 409
+          detail ||
+          (status === 409
             ? 'A revisão mudou. Confira os dados atualizados do lote.'
             : 'Não foi possível concluir a ação. Tente novamente.'),
       });
@@ -75,11 +76,27 @@ export function useImports(page: number, batchId: string | undefined) {
     list: list?.page === page && list.revision === listRevision ? list.result : loading,
     detail: detail && detail.id === batchId && detail.revision === detailRevision ? detail.result : loading,
     busy,
+    demoError,
+    async runDemo(cycle: 1 | 2) {
+      if (busy) return undefined;
+      setBusy(true);
+      setDemoError(false);
+      try {
+        return await importService.runDemo(cycle);
+      } catch {
+        setDemoError(true);
+        return undefined;
+      } finally {
+        setBusy(false);
+      }
+    },
     actionError: actionError?.id === batchId ? actionError?.message : undefined,
     refreshList,
     refreshDetail,
     retry: () => run(importService.retry),
     resolve: (number: number, request: ImportReviewRequest) => run((id) => importService.resolve(id, number, request)),
+    resolveSourceChange: (number: number, acceptUpdate: boolean, version: number) =>
+      run((id) => importService.resolveSourceChange(id, number, acceptUpdate, version)),
     confirmBillingDate: (number: number, due: string) => run((id) => importService.confirmBillingDate(id, number, due)),
   };
 }

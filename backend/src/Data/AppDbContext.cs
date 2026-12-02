@@ -3,6 +3,7 @@ using HouseholdExpenseManager.Api.Data.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
 using HouseholdExpenseManager.Api.Security;
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
 
 namespace HouseholdExpenseManager.Api.Data;
 
@@ -20,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<ManualEntryReceipt> ManualEntryReceipts => Set<ManualEntryReceipt>();
     internal DbSet<IngestionSource> IngestionSources => Set<IngestionSource>();
+    internal DbSet<PluggyConnection> PluggyConnections => Set<PluggyConnection>();
     internal DbSet<IngestionAccountLink> IngestionAccountLinks => Set<IngestionAccountLink>();
     internal DbSet<IngestionMovementReference> IngestionMovementReferences => Set<IngestionMovementReference>();
     internal DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();

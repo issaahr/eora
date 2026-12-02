@@ -15,9 +15,24 @@ Gerenciador privado de finanças pessoais.
 
 ## Sobre
 
-O MVP reúne várias contas de uma pessoa em um histórico financeiro. O escopo inclui sincronização bancária pelo Meu Pluggy, importação de planilha e lançamento manual, com classificação de gastos, limites mensais por categoria e metas de economia.
+O Eora reúne contas e cartões em um Livro-caixa privado. Cada usuário tem seu próprio espaço.
+O aplicativo oferece lançamentos manuais, importação de CSV e Excel, revisão de duplicatas e
+classificação de despesas. O Resumo mostra os totais do mês, os limites por categoria e o
+progresso das metas. Compras de cartão entram nos totais pelo mês de vencimento da fatura confirmada.
 
 As entregas e os critérios de aceite são acompanhados no [GitHub Project](https://github.com/users/issaahr/projects/4).
+
+## Demonstração
+
+Em uma instalação com o modo demo habilitado e um usuário fictício, abra **Importar**:
+
+1. Execute **Simular primeira sincronização** para conferir as contas, a despesa do mês e uma parcela provisória.
+2. Execute **Simular atualização** para conferir a confirmação da parcela, a conciliação do pagamento e a revisão das mudanças da origem.
+3. Adicione um lançamento manual e importe uma planilha do mesmo mês. Confira os totais no **Livro-caixa** e no **Resumo**.
+
+O simulador roda com dados fictícios e sem credenciais do Pluggy. A homologação com o Sandbox
+oficial está pendente. A prova com uma conta e um cartão reais é acompanhada na HEM-11.
+[Publicação e Pluggy Sandbox](./backend/README.md#publicação-e-pluggy-sandbox) · [HEM-11](https://github.com/issaahr/eora/issues/11)
 
 ## Estrutura
 
@@ -40,7 +55,11 @@ cp env/backend/.env.example env/backend/.env
 cp env/backend/postgres/.env.example env/backend/postgres/.env
 ```
 
-Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e os mesmos banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API. Se você já usava um `.env` na raiz, copie os valores existentes para os arquivos correspondentes antes de subir o Compose.
+Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e a porta interna `5432`, com o mesmo banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API.
+
+Se você já tem `env/backend/.env`, inclua `ASPNETCORE_ENVIRONMENT=Development` para rodar a API localmente. Se usava `EORA_FRONTEND_ORIGIN`, transfira a origem para `Security__AllowedOrigins__0` no arquivo da API.
+
+O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT` e `EORA_POSTGRES_PORT` para mudar as portas publicadas no host. Se trocar a porta do frontend, ajuste as origens `Security__AllowedOrigins__0` e `Security__AllowedOrigins__1` em `env/backend/.env`. Se trocar a porta pública da API, atualize `VITE_API_URL` em `env/frontend/.env`.
 
 Suba a aplicação:
 
@@ -71,11 +90,14 @@ Consulte os guias específicos:
 - [Decisões técnicas](./docs/technical-decisions.md)
 - [Escopo do MVP](./docs/project-scope.md)
 - [Contrato interno de ingestão](./docs/ingestion-contract.md)
+- [Formato e roteiro da importação de planilha](./docs/spreadsheet-import.md)
 - [Instruções de desenvolvimento](./AGENTS.md)
 
 ## Integração contínua
 
-O [workflow de CI](./.github/workflows/ci.yml) roda em pull requests para `main` e em pushes na `main`. O job **Frontend** instala as dependências pelo lockfile, roda lint e testes e gera o build. O job **Backend** usa o SDK do `global.json` para rodar a suíte em `Release`.
+O workflow roda em pull requests para `main` e em pushes na `main`. O job **Frontend** instala
+as dependências pelo lockfile, roda lint e testes e gera o build. O job **Backend** usa o SDK do
+`global.json`, aplica as migrations em PostgreSQL 16 e roda a suíte em `Release`. [Workflow de CI](./.github/workflows/ci.yml)
 
 ## Licença
 

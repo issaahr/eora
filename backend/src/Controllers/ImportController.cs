@@ -14,6 +14,23 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class ImportController(IImportService service) : ControllerBase
 {
+    /// <summary>Resolve alterações de valor, data ou vencimento na origem.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="number">Número do item em revisão.</param>
+    /// <param name="request">Decisão e versão do lançamento consultado.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resultado atualizado do lote.</returns>
+    [HttpPost("{batchId:guid}/items/{number:int}/source-change")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> ResolveSourceChange(Guid batchId, int number,
+        ResolveImportSourceChangeRequest request, CancellationToken cancellationToken) =>
+        Ok(await service.ResolveSourceChangeAsync(batchId, number, request, cancellationToken));
+
     /// <summary>Confirma o vencimento de uma cobrança de cartão pendente em um lote de planilha.</summary>
     /// <param name="batchId">Identificador do lote de planilha.</param>
     /// <param name="number">Número do item no lote.</param>

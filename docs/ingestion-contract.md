@@ -16,6 +16,16 @@ O servidor resolve o espaço pessoal e a conta interna pelo vínculo da origem a
 
 A chave de rastreio combina espaço, origem, conta externa e referência do movimento. Repetir essa chave indica o mesmo registro da origem, inclusive quando ele chega com informações atualizadas. A reimportação da mesma planilha para a mesma conta deve reutilizar a identidade do lote, conforme o fluxo da HEM-15. Quando outro provedor traz um ID diferente para o mesmo movimento, a HEM-14 encaminha a possível correspondência para revisão. Confirmar a correspondência preserva o ID interno, as categorias corrigidas e os vínculos existentes. [HEM-14](https://github.com/issaahr/eora/issues/14) · [HEM-15](https://github.com/issaahr/eora/issues/15)
 
+Na sincronização Pluggy, o reenvio do mesmo conjunto de movimentos durante uma tentativa retomada
+reaproveita o lote. Uma leitura posterior a uma sincronização concluída pode registrar um novo
+lote para os mesmos dados. Isso permite revisar uma transação cujo valor ou vencimento voltou a
+um estado anterior, preservando a identidade interna do lançamento.
+
+Para uma referência vinculada, somente a observação válida processada de maior ordem pode
+oferecer uma decisão de alteração financeira. Uma revisão superada continua disponível para
+consulta com o motivo `SourceChangeSuperseded`. A tentativa de resolvê-la retorna `409`, inclusive
+se a versão do Livro-caixa estiver atualizada.
+
 Ao criar o vínculo, a origem autorizada informa o tipo interno `BankAccount` ou `CreditCard`. A aplicação resolve a conta e o seu tipo pelo vínculo persistido. Repetir o vínculo com a mesma conta e tipo é aceito. Substituir a conta ou um tipo já confirmado retorna conflito. Vínculos anteriores à classificação ficam `Unclassified` e exigem confirmação do tipo para consolidar movimentos. Registrar uma referência de movimento reserva a identidade na origem. A HEM-14 associa essa referência ao lançamento interno após a reconciliação.
 
 ## Dados do movimento

@@ -11,6 +11,7 @@ internal sealed class ImportBatchConfiguration :
     public void Configure(EntityTypeBuilder<ImportBatch> builder)
     {
         builder.HasKey(batch => new { batch.WorkspaceId, batch.Id });
+        builder.Property(batch => batch.ObservationOrder).UseIdentityAlwaysColumn();
         builder.HasIndex(batch => new { batch.WorkspaceId, batch.CreatedAt, batch.Id });
         builder.HasIndex(batch => new { batch.WorkspaceId, batch.SpreadsheetKey }).IsUnique();
         builder.HasOne<IngestionSource>().WithMany()
@@ -22,7 +23,7 @@ internal sealed class ImportBatchConfiguration :
     public void Configure(EntityTypeBuilder<ImportBatchItem> builder)
     {
         builder.HasKey(item => new { item.WorkspaceId, item.BatchId, item.Number });
-        builder.HasOne<ImportBatch>().WithMany(batch => batch.Items)
+        builder.HasOne(item => item.Batch).WithMany(batch => batch.Items)
             .HasForeignKey(item => new { item.WorkspaceId, item.BatchId });
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(32);
         builder.Property(item => item.Reason).HasConversion<string>().HasMaxLength(32);

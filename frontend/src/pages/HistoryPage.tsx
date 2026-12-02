@@ -1,6 +1,5 @@
 import { Alert, Box, Button, CircularProgress, Pagination, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { isAxiosError } from 'axios';
 import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -14,6 +13,7 @@ import { TransactionCategoryDialog } from '../components/history/TransactionCate
 import { useHistory } from '../hooks/useHistory';
 import { eoraTokens } from '../theme/eoraTokens';
 import type {
+  AccountKind,
   AccountTransaction,
   ManualTransactionKind,
   ManualTransactionRequest,
@@ -99,6 +99,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   }, [history.categoriesStatus]);
 
   function closeDialog() {
+    if (editingEntry) setEditConflict('');
     setDialog(null);
   }
 
@@ -113,10 +114,11 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     try {
       await action;
     } catch (error) {
-      if (!isAxiosError<{ detail?: string }>(error) || error.response?.status !== 409) throw error;
-      const detail = showConflictDetail ? error.response.data?.detail : undefined;
+      const conflict = history.getConflict(error);
+      if (!conflict) throw error;
+      const detail = showConflictDetail ? conflict.detail : undefined;
       setEditConflict(detail || 'O lançamento foi alterado. Confira os dados atualizados antes de tentar novamente.');
-      history.retryHistory();
+      if (editingEntry) return false;
       closeAfterHistoryChange();
       return false;
     }
@@ -124,8 +126,8 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     return true;
   }
 
-  async function createAccount(name: string) {
-    const account = await history.createAccount(name);
+  async function createAccount(name: string, kind: AccountKind) {
+    const account = await history.createAccount(name, kind);
     setDraft((current) => ({ ...current, accountId: account.id }));
     closeDialog();
   }
@@ -159,7 +161,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
 
   return (
     <Stack spacing={3}>
-      {editConflict && (
+      {editConflict && !editingEntry && (
         <Alert severity="warning" onClose={() => setEditConflict('')}>
           {editConflict}
         </Alert>
@@ -395,6 +397,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           defaultAccountId={draft.accountId ?? history.query.accountId}
           defaultDate={draft.date}
           transaction={editingEntry}
+          conflict={editingEntry ? editConflict : undefined}
           onSave={saveEntry}
           onClose={closeDialog}
         />

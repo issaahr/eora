@@ -46,8 +46,8 @@ public sealed class MonthlyInsightsTests
         })
         {
             var limit = Assert.Single((await limits.GetMonthlyUsageAsync(month, default)).Items);
-            var insights = await transactions.GetMonthlyInsightsAsync(month, default);
-            var history = await transactions.GetPagedHistoryAsync(
+            var insights = await new LedgerReadService(context).GetMonthlyInsightsAsync(month, default);
+            var history = await new LedgerReadService(context).GetPagedHistoryAsync(
                 new HistoryQuery { Month = month, AccountId = card.Id, Type = TransactionType.Expense }, default);
             Assert.Equal(expected, limit.SpentDecimal);
             Assert.Equal(expected, insights.ExpenseDecimal);
@@ -60,7 +60,7 @@ public sealed class MonthlyInsightsTests
             });
         }
 
-        var february = await transactions.GetMonthlyInsightsAsync(january.AddMonths(1), default);
+        var february = await new LedgerReadService(context).GetMonthlyInsightsAsync(january.AddMonths(1), default);
         Assert.Equal(january, february.Comparison?.PreviousMonth);
         Assert.Equal("350.25", Assert.Single(february.Comparison!.CategoryChanges).PreviousExpenseDecimal);
     }
@@ -106,7 +106,7 @@ public sealed class MonthlyInsightsTests
 
         await transactions.SetCategoryAsync(imported.Id, new SetTransactionCategoryRequest(transport.Id), default);
         CategoryLimitUsageResponse moved = await limits.GetMonthlyUsageAsync(month, default);
-        MonthlyInsightsResponse insights = await transactions.GetMonthlyInsightsAsync(month, default);
+        MonthlyInsightsResponse insights = await new LedgerReadService(context).GetMonthlyInsightsAsync(month, default);
         Assert.Equal("450.01", moved.Items[0].SpentDecimal);
         Assert.Equal("100.02", moved.Items[1].SpentDecimal);
         foreach (CategoryLimitUsageItemResponse item in moved.Items)
@@ -147,10 +147,10 @@ public sealed class MonthlyInsightsTests
         context.ChangeTracker.Clear();
         TransactionService service = new(context);
 
-        MonthlyInsightsResponse insights = await service.GetMonthlyInsightsAsync(january, default);
-        MonthlyHistoryResponse history = await service.GetPagedHistoryAsync(
+        MonthlyInsightsResponse insights = await new LedgerReadService(context).GetMonthlyInsightsAsync(january, default);
+        MonthlyHistoryResponse history = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = january, PageSize = 1 }, default);
-        MonthlyHistoryResponse unclassifiedHistory = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse unclassifiedHistory = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = january, Type = TransactionType.Expense, Uncategorized = true }, default);
 
         Assert.Equal(4, history.TotalCount);
@@ -170,8 +170,8 @@ public sealed class MonthlyInsightsTests
             Assert.Single(comparison.LargestIncreases));
 
         await service.SetCategoryAsync(unclassified.Id, new SetTransactionCategoryRequest(transport.Id), default);
-        MonthlyInsightsResponse recategorized = await service.GetMonthlyInsightsAsync(january, default);
-        MonthlyHistoryResponse categoryHistory = await service.GetPagedHistoryAsync(
+        MonthlyInsightsResponse recategorized = await new LedgerReadService(context).GetMonthlyInsightsAsync(january, default);
+        MonthlyHistoryResponse categoryHistory = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = january, Type = TransactionType.Expense, CategoryId = transport.Id }, default);
         Assert.Equal(insights.ExpenseDecimal, recategorized.ExpenseDecimal);
         Assert.Equal("0.00", recategorized.UncategorizedExpenseDecimal);
@@ -192,10 +192,9 @@ public sealed class MonthlyInsightsTests
             Entry(wallet, month.AddDays(-1), 25m, type: TransactionType.Transfer, destination: reserve),
             Entry(wallet, month, 1.25m));
         await context.SaveChangesAsync();
-        TransactionService service = new(context);
 
-        MonthlyInsightsResponse current = await service.GetMonthlyInsightsAsync(month, default);
-        MonthlyInsightsResponse empty = await service.GetMonthlyInsightsAsync(month.AddMonths(1), default);
+        MonthlyInsightsResponse current = await new LedgerReadService(context).GetMonthlyInsightsAsync(month, default);
+        MonthlyInsightsResponse empty = await new LedgerReadService(context).GetMonthlyInsightsAsync(month.AddMonths(1), default);
 
         Assert.Equal("1.25", current.UncategorizedExpenseDecimal);
         Assert.Null(current.Comparison);
@@ -205,7 +204,7 @@ public sealed class MonthlyInsightsTests
         Assert.Equal("0.00", empty.UncategorizedExpenseDecimal);
         Assert.Empty(empty.Categories);
         Assert.Null(empty.Comparison);
-        Assert.Null((await service.GetMonthlyInsightsAsync(DateOnly.MinValue, default)).Comparison);
+        Assert.Null((await new LedgerReadService(context).GetMonthlyInsightsAsync(DateOnly.MinValue, default)).Comparison);
     }
 
     [Fact]
@@ -230,7 +229,7 @@ public sealed class MonthlyInsightsTests
             Entry(account, month, 1m, unchanged));
         await context.SaveChangesAsync();
 
-        MonthlyInsightsResponse insights = await new TransactionService(context).GetMonthlyInsightsAsync(month, default);
+        MonthlyInsightsResponse insights = await new LedgerReadService(context).GetMonthlyInsightsAsync(month, default);
 
         MonthlySpendingComparisonResponse comparison = Assert.IsType<MonthlySpendingComparisonResponse>(insights.Comparison);
         Assert.Equal(6, comparison.CategoryChanges.Count);

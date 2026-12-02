@@ -1,5 +1,6 @@
 import type {
   Account,
+  AccountKind,
   Category,
   HistoryQuery,
   ManualTransactionKind,
@@ -18,8 +19,11 @@ export const historyService = {
     return data;
   },
 
-  async createAccount(name: string): Promise<Account> {
-    const { data } = await api.post<Account>('/api/account', { name });
+  async createAccount(name: string, kind: AccountKind): Promise<Account> {
+    const { data } = await api.post<Account>('/api/account', {
+      name,
+      ...(kind !== 'Unclassified' && { kind }),
+    });
     return data;
   },
 

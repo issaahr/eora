@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
@@ -22,7 +23,9 @@ public enum ImportItemReason
     PossibleDuplicate,
     BillCoverageIncomplete,
     ProcessingFailed,
-    BillPaymentConflict
+    BillPaymentConflict,
+    SourceChangeDismissed,
+    SourceChangeSuperseded
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ImportReviewDecision>))]
@@ -41,12 +44,17 @@ public sealed record ImportBatchPage(int Page, IReadOnlyList<ImportBatchSummary>
 public sealed record ImportMatch(
     int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply);
 
+public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate);
+public sealed record ImportSourceChange(uint Version, ImportFinancialValues Current, ImportFinancialValues Proposed);
+
 public sealed record ImportItemResult(
     int Number, string Description, string AmountDecimal, string Currency, DateOnly Date, DateOnly? ForecastBillingMonth,
     ImportItemStatus Status, int Attempts, int? TransactionId, string? Reason,
-    IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches, bool CanConfirmBillingDate = false);
+    IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches, bool CanConfirmBillingDate = false,
+    ImportSourceChange? SourceChange = null);
 
 public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
 
 public sealed record ResolveImportItemRequest(ImportReviewDecision Decision, int? TransactionId);
 public sealed record ConfirmImportBillingDateRequest(DateOnly BillingDueDate);
+public sealed record ResolveImportSourceChangeRequest([property: Required] bool? AcceptUpdate, [property: Required] uint? Version);

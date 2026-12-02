@@ -1,6 +1,6 @@
 namespace HouseholdExpenseManager.Api.Enums;
 
-/// <summary>Tipo interno da conta no vínculo de ingestão.</summary>
+/// <summary>Tipo da conta interna usado no Livro-caixa e nos vínculos de ingestão.</summary>
 public enum IngestionAccountKind
 {
     Unclassified = 0,

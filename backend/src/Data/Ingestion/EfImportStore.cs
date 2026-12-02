@@ -29,7 +29,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         }
         catch (DbUpdateException exception)
         {
-            throw new ImportWriteException(exception);
+            throw new ImportWriteException(exception, exception is DbUpdateConcurrencyException);
         }
         finally
         {
@@ -57,10 +57,13 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     public async Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken) =>
         await context.IngestionAccountLinks.Where(link => link.WorkspaceId == WorkspaceId && ids.Contains(link.AccountId) &&
                 link.Kind != IngestionAccountKind.Unclassified)
-            .Select(link => new IngestionAccountBinding(link.AccountId, link.Kind)).Distinct().ToArrayAsync(cancellationToken);
+            .Select(link => new { link.AccountId, link.Kind })
+            .Union(context.PersonalAccounts.Where(account => ids.Contains(account.Id) && account.Kind != IngestionAccountKind.Unclassified)
+                .Select(account => new { AccountId = account.Id, account.Kind }))
+            .Select(account => new IngestionAccountBinding(account.AccountId, account.Kind)).ToArrayAsync(cancellationToken);
 
     public async Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken) =>
-        await context.ImportBatchItems.SingleOrDefaultAsync(item =>
+        await context.ImportBatchItems.Include(item => item.Batch).SingleOrDefaultAsync(item =>
             item.WorkspaceId == WorkspaceId && item.BatchId == batchId && item.Number == number, cancellationToken)
         ?? throw new NotFoundException("Item de importação não encontrado.");
 
@@ -118,15 +121,26 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .Select(entry => entry.CategoryId).Distinct().Take(limit).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Transaction proposed, CancellationToken cancellationToken) =>
-        await context.PersonalTransactions.AsNoTracking().Where(entry =>
+    public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(
+        Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken)
+    {
+        Guid workspaceId = WorkspaceId;
+        bool bankConnection = await context.IngestionSources.AnyAsync(source =>
+            source.WorkspaceId == workspaceId && source.Id == sourceId && source.Kind == IngestionSourceKind.BankConnection,
+            cancellationToken);
+        string normalizedDescription = proposed.Description.Trim().ToUpperInvariant();
+        return await context.PersonalTransactions.AsNoTracking().Where(entry =>
             entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&
             entry.Amount == proposed.Amount && entry.Type == proposed.Type &&
             (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||
                 (entry.BillingDueDate == null || proposed.BillingDueDate == null) && entry.TransactionDate == proposed.TransactionDate) &&
-            !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == WorkspaceId &&
-                reference.SourceId == sourceId && reference.TransactionId == entry.Id))
+            (bankConnection && entry.Description.Trim().ToUpper() == normalizedDescription &&
+                !context.ImportBatchItems.Any(item => item.WorkspaceId == workspaceId && item.BatchId == batchId &&
+                    item.TransactionId == entry.Id) ||
+                !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == workspaceId &&
+                    reference.SourceId == sourceId && reference.TransactionId == entry.Id)))
             .OrderBy(entry => entry.Id).Take(MatchLimit).ToListAsync(cancellationToken);
+    }
 
     public async Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,
         IngestionBillPaymentInput bill, CancellationToken cancellationToken)

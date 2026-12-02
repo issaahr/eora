@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, TextField } from '@mui/material';
-import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { createCategorySchema } from '../../schemas/categorySchema';
+import { readApiFailure } from '../../services/apiFailure';
 import { FormDialog } from '../common/FormDialog';
 
 interface CreateCategoryDialogProps {
@@ -26,7 +26,7 @@ export function CreateCategoryDialog({ onClose, onCreate }: CreateCategoryDialog
       await onCreate(name);
     } catch (error) {
       setSubmitError(
-        isAxiosError(error) && error.response?.status === 409
+        readApiFailure(error).status === 409
           ? 'Já existe uma categoria com esse nome.'
           : 'Não foi possível criar a categoria. Tente novamente.',
       );

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
+import { readApiFailure } from '../services/apiFailure';
 import { historyService } from '../services/historyService';
 import type {
   Account,
+  AccountKind,
   AccountTransaction,
   Category,
   CategoryFilter,
@@ -95,8 +97,8 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     return () => controller.abort();
   }, [query, historyRevision]);
 
-  async function createAccount(name: string) {
-    const account = await historyService.createAccount(name);
+  async function createAccount(name: string, kind: AccountKind) {
+    const account = await historyService.createAccount(name, kind);
     setAccounts((current) => [...current, account]);
     return account;
   }
@@ -123,7 +125,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setHistoryStatus('loading');
     setQuery((current) => ({
       ...current,
-      month: entry.transactionDate.slice(0, 7),
+      month: (entry.billingDueDate ?? entry.transactionDate).slice(0, 7),
       page: 1,
       accountId:
         current.accountId === entry.accountId || current.accountId === destinationAccountId ? current.accountId : null,
@@ -175,6 +177,12 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     categoriesStatus,
     result,
     historyStatus,
+    getConflict(error: unknown) {
+      const failure = readApiFailure(error);
+      if (failure.status !== 409) return undefined;
+      refreshHistory();
+      return failure;
+    },
     createAccount,
     createCategory,
     setTransactionCategory,

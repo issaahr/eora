@@ -7,6 +7,7 @@ import { App } from '../App';
 import { api } from '../services/api';
 import type { AccountTransaction, HistoryQuery, ManualTransactionRequest, MonthlyHistory } from '../types/history';
 import { TransactionType } from '../types/transaction';
+import { todayInFortaleza } from '../utils/calendar';
 import { HistoryPage } from './HistoryPage';
 
 vi.mock('../services/api', () => ({
@@ -142,6 +143,41 @@ it.each([true, false])('revisa classificações, com desktop=%s', async (desktop
   await user.click(review);
   expect(review).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('combobox', { name: 'Filtrar por tipo' })).toHaveTextContent('Receita');
+});
+
+it('preserva o formulário após conflito e exige reabrir a versão atual', async () => {
+  const user = userEvent.setup();
+  const expense: AccountTransaction = {
+    ...noCategory,
+    id: 7,
+    accountId: 1,
+    accountName: 'Carteira',
+    description: 'Mercado',
+    amount: 23.45,
+    amountDecimal: '23.45',
+    transactionDate: todayInFortaleza(),
+    type: TransactionType.Expense,
+    isManualExpense: true,
+    isManualIncome: false,
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/category') return { data: [] };
+    if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
+    return { data: historyPage([expense]) };
+  });
+  vi.mocked(api.put).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } });
+
+  render(<HistoryPage />);
+  await user.click(await screen.findByRole('button', { name: 'Editar Mercado' }));
+  const form = within(screen.getByRole('form', { name: 'Editar despesa' }));
+  const description = form.getByLabelText('Descrição');
+  await user.clear(description);
+  await user.type(description, 'Mercado da semana');
+  await user.click(form.getByRole('button', { name: 'Salvar alterações' }));
+
+  expect(await form.findByRole('alert')).toHaveTextContent('Feche e reabra');
+  expect(description).toHaveValue('Mercado da semana');
+  expect(form.getByRole('button', { name: 'Salvar alterações' })).toBeDisabled();
 });
 
 it('preserva os centavos ao mover uma despesa para outro mês e atualiza o histórico após excluir', async () => {

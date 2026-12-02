@@ -10,7 +10,9 @@ public interface IImportService
     /// <param name="movements">Movimentos traduzidos pelo adaptador.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Identificador persistente do lote.</returns>
-    Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements, CancellationToken cancellationToken);
+    /// <param name="batchIdentity">Identidade reservada pelo chamador quando a execução precisa retomar um lote conhecido.</param>
+    Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements, CancellationToken cancellationToken,
+        Guid? batchIdentity = null);
 
     /// <summary>Executa ou reprocessa os itens elegíveis de um lote.</summary>
     /// <param name="batchId">Identificador do lote previamente registrado.</param>
@@ -45,5 +47,14 @@ public interface IImportService
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Resultado do lote após reconciliar a cobrança confirmada.</returns>
     Task<ImportBatchDetail> ConfirmBillingDateAsync(Guid batchId, int number, ConfirmImportBillingDateRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>Aplica ou reconhece uma divergência financeira sem criar outro lançamento.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="number">Número do item no lote.</param>
+    /// <param name="request">Decisão e versão do Livro-caixa mostrada na revisão.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Resultado atualizado do lote.</returns>
+    Task<ImportBatchDetail> ResolveSourceChangeAsync(Guid batchId, int number, ResolveImportSourceChangeRequest request,
         CancellationToken cancellationToken);
 }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
+import { BankSyncPanel } from '../components/imports/BankSyncPanel';
 import { ImportBatchItems } from '../components/imports/ImportBatchItems';
 import { SpreadsheetImportForm } from '../components/imports/SpreadsheetImportForm';
 import { useImports } from '../hooks/useImports';
@@ -23,7 +24,13 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-export function ImportsPage() {
+export function ImportsPage({
+  demoEnabled = false,
+  pluggyEnabled = false,
+}: {
+  demoEnabled?: boolean;
+  pluggyEnabled?: boolean;
+}) {
   const [page, setPage] = useState(1);
   const [batchId, setBatchId] = useState<string>();
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -44,6 +51,20 @@ export function ImportsPage() {
     if (importRevision > 0) resultHeading.current?.focus();
   }, [importRevision]);
 
+  function showBatch(id: string) {
+    setUploadOpen(false);
+    setPage(1);
+    setBatchId(id);
+    setImportRevision((revision) => revision + 1);
+    imports.refreshList();
+    imports.refreshDetail();
+  }
+
+  async function runDemo(cycle: 1 | 2) {
+    const result = await imports.runDemo(cycle);
+    if (result) showBatch(result.batch.id);
+  }
+
   return (
     <FramedPanel labelledBy="imports-title">
       <Stack spacing={4}>
@@ -51,21 +72,30 @@ export function ImportsPage() {
           Importar
         </Typography>
         {uploadOpen ? (
-          <SpreadsheetImportForm
-            onClose={() => setUploadOpen(false)}
-            onImported={({ batch }) => {
-              setUploadOpen(false);
-              setPage(1);
-              setBatchId(batch.id);
-              setImportRevision((revision) => revision + 1);
-              imports.refreshList();
-              imports.refreshDetail();
-            }}
-          />
+          <SpreadsheetImportForm onClose={() => setUploadOpen(false)} onImported={({ batch }) => showBatch(batch.id)} />
         ) : (
           <Button variant="contained" sx={{ alignSelf: { sm: 'flex-start' } }} onClick={() => setUploadOpen(true)}>
             Importar planilha
           </Button>
+        )}
+        {pluggyEnabled && <BankSyncPanel />}
+        {demoEnabled && (
+          <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
+            <Typography id="demo-sync-title" component="h2" variant="h3">
+              Sincronização simulada
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <Button variant="outlined" disabled={imports.busy} onClick={() => void runDemo(1)}>
+                Simular primeira sincronização
+              </Button>
+              <Button variant="outlined" disabled={imports.busy} onClick={() => void runDemo(2)}>
+                Simular atualização
+              </Button>
+            </Stack>
+            {imports.demoError && (
+              <Alert severity="error">Não foi possível simular a sincronização. Tente novamente.</Alert>
+            )}
+          </Stack>
         )}
         {imports.list.status === 'loading' && <Loading label="Carregando lotes…" />}
         {imports.list.status === 'error' && (
@@ -169,6 +199,9 @@ export function ImportsPage() {
                 <ImportBatchItems
                   items={detail.items}
                   disabled={imports.busy}
+                  onResolveSourceChange={(number, accept, version) =>
+                    void imports.resolveSourceChange(number, accept, version)
+                  }
                   onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
                   onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
                 />

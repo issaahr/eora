@@ -3,6 +3,7 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
 import { SummaryGoals } from '../components/summary/SummaryGoals';
+import { SummaryLimits } from '../components/summary/SummaryLimits';
 import { SummaryMonthControls } from '../components/summary/SummaryMonthControls';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
 import { eoraTokens } from '../theme/eoraTokens';
@@ -287,6 +288,7 @@ export function SummaryPage() {
       </FramedPanel>
       <Stack spacing={7} sx={{ minWidth: 0 }}>
         {comparison && <SpendingIncreases comparison={comparison} month={month} />}
+        <SummaryLimits month={month} />
         <SummaryGoals />
       </Stack>
     </Box>

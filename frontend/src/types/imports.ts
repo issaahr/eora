@@ -11,6 +11,13 @@ export type ImportBatch = {
 
 export type ImportBatchPage = { page: number; items: ImportBatch[]; hasNext: boolean };
 
+export type BankSyncStatus = {
+  sourceId: string;
+  status: 'Pending' | 'Ready' | 'Failed' | 'ReauthorizationRequired';
+  lastSuccessAt: string | null;
+  nextAttemptAt: string;
+};
+
 export type ImportStatus =
   | 'Pending'
   | 'Imported'
@@ -29,6 +36,18 @@ export type ImportMatch = {
   billingDueDateToApply: string | null;
 };
 
+type ImportFinancialValues = {
+  amountDecimal: string;
+  date: string | null;
+  billingDueDate: string | null;
+};
+
+export type ImportSourceChange = {
+  version: number;
+  current: ImportFinancialValues;
+  proposed: ImportFinancialValues;
+};
+
 export type ImportItem = {
   canConfirmBillingDate: boolean;
   number: number;
@@ -41,6 +60,7 @@ export type ImportItem = {
   reason: string | null;
   issues: { field: string; code: string }[];
   matches: ImportMatch[];
+  sourceChange?: ImportSourceChange | null;
 };
 
 export type ImportBatchDetail = { batch: ImportBatch; items: ImportItem[] };

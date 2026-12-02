@@ -65,7 +65,26 @@ dotnet run
 
 Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o PostgreSQL em rede privada. Injete `ConnectionStrings__DefaultConnection` no servidor pelo gerenciador de segredos do ambiente e configure `AllowedHosts` com os hosts da API. Configure os IPs de proxies confiáveis em `Security__TrustedProxies__0`, `Security__TrustedProxies__1` e assim por diante. O proxy deve substituir `X-Forwarded-For` e `X-Forwarded-Proto` ao encaminhar a requisição. A API considera apenas o proxy imediato configurado. Fora de desenvolvimento a API redireciona HTTP para HTTPS.
 
-Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
+Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, configure o ambiente da API e as origens personalizadas em `env/backend/.env`. O Swagger está disponível em desenvolvimento.
+
+## Publicação e Pluggy Sandbox
+
+Na demonstração pública, use um banco separado e um espaço fictício por visitante.
+Gere as imagens com `docker build -t eora-api ./backend` e
+`docker build --target production -t eora-web ./frontend`. Aplique as migrations antes de
+liberar tráfego. Configure a API em `Production` com `Demo__Enabled=true`,
+`Swagger__Enabled=true`, `AllowedHosts` para o domínio publicado, o proxy imediato em
+`Security__TrustedProxies__0` e um volume persistente em `Security__DataProtectionKeyPath`.
+Forneça a conexão do banco pelo gerenciador de segredos. Na borda HTTPS, encaminhe `/api`,
+`/swagger` e `/health` à API e as demais rotas ao frontend na mesma origem. O proxy fornece
+`X-Forwarded-For` e `X-Forwarded-Proto`.
+
+O Pluggy Sandbox pode ser testado localmente com um item fictício, mantendo as portas em
+loopback. O guia cobre a obtenção de cada variável, o vínculo por usuário e a conferência
+do lote. [Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
+
+A prova com Meu Pluggy pessoal é feita localmente pelo titular, com registro apenas das
+conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)
 
 ## Acesso individual
 
@@ -138,7 +157,19 @@ dotnet test
 
 Com a aplicação rodando em desenvolvimento, o Swagger fica disponível em `/swagger`.
 
+Em uma publicação, ative o Swagger público com `Swagger__Enabled=true` e mantenha a API em
+`Production`. Em `/swagger`, execute `GET /api/session/csrf`, copie o campo `token` para
+`X-CSRF-Token` no login e consulte o token novamente após o login. O navegador carrega
+os cookies da mesma origem. Use o token da sessão nas gravações. Os requisitos de acesso
+dos endpoints financeiros continuam ativos.
+
 ### Conta manual e histórico mensal
+
+Informe `"kind":"CreditCard"` ao cadastrar um cartão fictício em `POST /api/account`.
+Em `POST /api/transaction/manual-expense`, por exemplo, informe `"transactionDate":"2026-10-20"`
+e `"billingDueDate":"2026-11-10"`. A despesa entra em novembro. Se o vencimento estiver ausente,
+o Livro-caixa mostra a compra pendente no mês da movimentação, sem incluí-la nos totais. Edite a
+despesa com a versão atual para confirmar o vencimento. Omitir `kind` continua aceito em contas existentes.
 
 Na rota legada `POST /api/Transaction`, crie antes uma pessoa fictícia e use o ID retornado. Envie, por exemplo, `{"personId":1,"description":"Mercado de teste","amount":"89.50","type":0}`. A resposta é `201`. Valores com mais de duas casas significativas, como `"1.005"`, ou acima de `"9999999999999999.99"` retornam `400`.
 
@@ -366,6 +397,15 @@ Um adaptador autorizado usa `IImportService.RecordAsync` para registrar de 1 a 1
 Lotes de outro espaço retornam `404`. Uma decisão sobre item já resolvido ou uma correspondência que mudou retorna `409`. Os resultados preservam os motivos por item, inclusive operações alteradas na origem e pagamentos que aguardam a cobertura da fatura.
 
 ### Importar CSV ou Excel
+
+Quando um item importado sinalizar `SourceMovementChanged` e retornar `sourceChange`, compare os campos
+`current` e `proposed`. Envie `POST /api/imports/{lote}/items/{número}/source-change` com
+`{"acceptUpdate":true,"version":123}` para aplicar valor, data e vencimento. Use `false` para manter o
+lançamento e reconhecer essa versão da origem. Substitua `123` pela versão da consulta. Uma versão
+desatualizada retorna `409`. A revisão mantém o ID e a categoria do lançamento.
+Se um lote mais recente contiver outra observação válida já processada para a mesma referência,
+o lote anterior retorna `SourceChangeSuperseded` sem `sourceChange`. Use o lote mais recente
+para revisar a alteração. Enviar uma decisão no lote superado retorna `409`.
 
 Consulte os [cabeçalhos e modelos fictícios](../docs/spreadsheet-import.md). Cadastre as contas **Conta corrente** e **Cartão** no mesmo espaço e anote os IDs retornados. Os endpoints aceitam `multipart/form-data` e usam o cookie de sessão e o cabeçalho `X-CSRF-Token`, conforme o [acesso individual](#acesso-individual).
 

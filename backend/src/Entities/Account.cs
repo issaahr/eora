@@ -1,3 +1,5 @@
+using HouseholdExpenseManager.Api.Enums;
+
 namespace HouseholdExpenseManager.Api.Entities;
 
 public sealed class Account
@@ -7,4 +9,5 @@ public sealed class Account
 
     public int Id { get; set; }
     public required string Name { get; set; }
+    public IngestionAccountKind Kind { get; set; } = IngestionAccountKind.Unclassified;
 }

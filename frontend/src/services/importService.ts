@@ -1,4 +1,5 @@
 import type {
+  BankSyncStatus,
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
@@ -21,6 +22,14 @@ function upload(file: File, sheet: string | null, mapping?: SpreadsheetMapping, 
 }
 
 export const importService = {
+  async getBankSyncStatus(signal: AbortSignal) {
+    const { data } = await api.get<BankSyncStatus[]>('/api/pluggy/status', { signal });
+    return data;
+  },
+  async runDemo(cycle: 1 | 2) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);
+    return data;
+  },
   async inspectSpreadsheet(file: File, sheet: string | null) {
     const { data } = await api.postForm<SpreadsheetInspection>(`${spreadsheet}/inspect`, upload(file, sheet));
     return data;
@@ -50,6 +59,13 @@ export const importService = {
   },
   async resolve(id: string, item: number, request: ImportReviewRequest) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/resolve`, request);
+    return data;
+  },
+  async resolveSourceChange(id: string, item: number, acceptUpdate: boolean, version: number) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/source-change`, {
+      acceptUpdate,
+      version,
+    });
     return data;
   },
   async confirmBillingDate(id: string, item: number, billingDueDate: string) {

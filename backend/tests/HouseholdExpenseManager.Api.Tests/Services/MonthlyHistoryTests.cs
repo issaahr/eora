@@ -33,13 +33,13 @@ public sealed class MonthlyHistoryTests
             new ManualTransferRequest(wallet.Id, savings.Id, "Reserva", 50.01m, date), default);
         context.ChangeTracker.Clear();
 
-        MonthlyHistoryResponse first = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse first = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = date, PageSize = 1 }, default);
-        MonthlyHistoryResponse second = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse second = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = date, Page = 2, PageSize = 1 }, default);
-        MonthlyHistoryResponse origin = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse origin = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = date, AccountId = wallet.Id }, default);
-        MonthlyHistoryResponse destination = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse destination = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = date, AccountId = savings.Id }, default);
 
         Assert.Equal(3, first.TotalCount);
@@ -56,7 +56,7 @@ public sealed class MonthlyHistoryTests
         Assert.Equal(transfer, Assert.Single(destination.Items));
 
         await service.DeleteManualTransferAsync(transfer.Id, default);
-        MonthlyHistoryResponse afterDelete = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse afterDelete = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = date, AccountId = savings.Id, Page = 5 }, default);
         Assert.Equal(1, afterDelete.Page);
         Assert.Empty(afterDelete.Items);
@@ -106,9 +106,8 @@ public sealed class MonthlyHistoryTests
             });
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
-        TransactionService service = new(context);
 
-        MonthlyHistoryResponse history = await service.GetPagedHistoryAsync(new HistoryQuery
+        MonthlyHistoryResponse history = await new LedgerReadService(context).GetPagedHistoryAsync(new HistoryQuery
         {
             Month = october, AccountId = wallet.Id, Type = TransactionType.Expense,
             CategoryId = food.Id, Page = 2, PageSize = 1
@@ -147,9 +146,8 @@ public sealed class MonthlyHistoryTests
             });
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
-        TransactionService service = new(context);
 
-        MonthlyHistoryResponse history = await service.GetPagedHistoryAsync(new HistoryQuery
+        MonthlyHistoryResponse history = await new LedgerReadService(context).GetPagedHistoryAsync(new HistoryQuery
         {
             Month = month, AccountId = wallet.Id, Type = TransactionType.Expense, Uncategorized = true
         }, default);
@@ -180,7 +178,7 @@ public sealed class MonthlyHistoryTests
         AccountTransactionResponse income = await service.CreateManualIncomeAsync(request, default);
         context.ChangeTracker.Clear();
 
-        MonthlyHistoryResponse history = await service.GetPagedHistoryAsync(
+        MonthlyHistoryResponse history = await new LedgerReadService(context).GetPagedHistoryAsync(
             new HistoryQuery { Month = october, AccountId = wallet.Id, PageSize = 1 }, default);
         Assert.True(income.IsManualIncome);
         Assert.Equal(income, Assert.Single(history.Items));
@@ -193,13 +191,13 @@ public sealed class MonthlyHistoryTests
             income.Id, request with { AccountId = savings.Id, Amount = 200.10m, TransactionDate = november }, default);
         context.ChangeTracker.Clear();
 
-        history = await service.GetPagedHistoryAsync(new HistoryQuery { Month = october }, default);
+        history = await new LedgerReadService(context).GetPagedHistoryAsync(new HistoryQuery { Month = october }, default);
         Assert.Equal(expense, Assert.Single(history.Items));
         Assert.Equal("0.00", history.IncomeDecimal);
         Assert.Equal("-30.05", history.NetMovementDecimal);
 
         HistoryQuery savingsInNovember = new() { Month = november, AccountId = savings.Id };
-        history = await service.GetPagedHistoryAsync(savingsInNovember, default);
+        history = await new LedgerReadService(context).GetPagedHistoryAsync(savingsInNovember, default);
         Assert.Equal(income.Id, updated.Id);
         Assert.Equal(updated, Assert.Single(history.Items));
         Assert.Equal("200.10", history.IncomeDecimal);
@@ -207,7 +205,7 @@ public sealed class MonthlyHistoryTests
 
         await service.DeleteManualIncomeAsync(income.Id, default);
 
-        history = await service.GetPagedHistoryAsync(savingsInNovember, default);
+        history = await new LedgerReadService(context).GetPagedHistoryAsync(savingsInNovember, default);
         Assert.Empty(history.Items);
         Assert.Equal("0.00", history.IncomeDecimal);
         Assert.Equal("0.00", history.NetMovementDecimal);

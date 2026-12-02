@@ -27,5 +27,9 @@ public sealed class ManualTransactionRequestValidator
         RuleFor(request => request.TransactionDate)
             .NotEmpty()
             .WithMessage("A data da movimentação é obrigatória.");
+
+        RuleFor(request => request.BillingDueDate)
+            .Must((request, dueDate) => dueDate is null || !request.ClearBillingDueDate && dueDate >= request.TransactionDate)
+            .WithMessage("O vencimento deve ser igual ou posterior à data da compra.");
     }
 }

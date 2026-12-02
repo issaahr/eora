@@ -6,6 +6,7 @@ internal sealed class ImportBatch
 {
     public Guid WorkspaceId { get; init; }
     public Guid Id { get; init; }
+    public long ObservationOrder { get; private set; }
     public Guid SourceId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? LastAttemptAt { get; set; }
@@ -17,6 +18,7 @@ internal sealed class ImportBatchItem
 {
     public Guid WorkspaceId { get; init; }
     public Guid BatchId { get; init; }
+    public ImportBatch Batch { get; private set; } = null!;
     public int Number { get; init; }
     public required string Payload { get; set; }
     public ImportItemStatus Status { get; set; }

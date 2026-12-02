@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using HouseholdExpenseManager.Api.Adapters.Demo;
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
 using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Data.Ingestion;
@@ -12,9 +14,22 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 
 bool provisionUser = args is ["--create-user", _];
-WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser ? [] : args);
+bool linkPluggy = args is ["--link-pluggy", _, _];
+WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy ? [] : args);
+PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration);
+builder.Services.AddSingleton(pluggy);
+if (pluggy.Enabled)
+{
+    builder.Services.AddHttpClient<PluggyClient>(client =>
+    {
+        client.BaseAddress = new Uri("https://api.pluggy.ai");
+        client.Timeout = TimeSpan.FromSeconds(30);
+    }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    builder.Services.AddHostedService<PluggySyncWorker>();
+}
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
@@ -82,7 +97,7 @@ string connectionString = builder.Configuration.GetConnectionString("DefaultConn
 
 builder.Services.AddAntiforgery(options =>
 {
-    options.HeaderName = "X-CSRF-Token";
+    options.HeaderName = ValidateCsrfFilter.HeaderName;
     options.SuppressReadingTokenFromFormBody = true;
     options.Cookie.Name = "eora.csrf";
     options.Cookie.Path = "/api";
@@ -124,6 +139,15 @@ builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Eora API",
+        Version = "v1",
+        Description = "Para entrar, obtenha um token em GET /api/session/csrf e use-o em POST /api/session/login. "
+            + "O navegador guarda o cookie eora.session. Consulte o token CSRF novamente após o login "
+            + "e envie X-CSRF-Token nas gravações."
+    });
+    options.OperationFilter<BrowserCsrfOperationFilter>();
     string xmlFile =
         $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
 
@@ -154,12 +178,14 @@ builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks", LogLe
 builder.Logging.AddFilter("Npgsql", LogLevel.None);
 
 // Serviços da aplicação
-builder.Services.AddScoped<IPersonService, PersonService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
+builder.Services.AddScoped<ILedgerReadService, LedgerReadService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<IImportStore, EfImportStore>();
 builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddScoped<BillPaymentReconciler>();
+builder.Services.AddScoped<DemoBankSync>();
 builder.Services.AddSingleton<SpreadsheetReader>();
 builder.Services.AddScoped<ISpreadsheetImportService, SpreadsheetImportService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
@@ -193,6 +219,12 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (linkPluggy)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await PluggyConnectionProvisioning.RunAsync(scope.ServiceProvider, args[1], args[2]);
+    return;
+}
 if (provisionUser)
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -226,7 +258,7 @@ if (app.Environment.IsDevelopment())
 // Tratamento global de exceções
 app.UseMiddleware<ExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -260,6 +292,7 @@ app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health").AllowAnonymous();
+if (pluggy.Enabled) app.MapPluggy();
 
 await app.RunAsync();
 

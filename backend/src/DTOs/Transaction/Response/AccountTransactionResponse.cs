@@ -21,7 +21,8 @@ public sealed record AccountTransactionResponse(
     string? CategoryName = null,
     bool CategoryManuallySet = false,
     uint Version = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BillingDueDate = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BillingDueDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsBillingPending = false
 )
 {
     /// <summary>

@@ -202,6 +202,7 @@ export function HistoryEntries({
             <Box sx={{ overflowWrap: 'anywhere' }}>
               <Typography>{transaction.description}</Typography>
               {transaction.billingDueDate && <BillingDate date={transaction.billingDueDate} />}
+              {transaction.isBillingPending && <Typography color="warning.main">Fatura pendente</Typography>}
               <Typography variant="body2" color="text.secondary">
                 {transactionTypeLabels[transaction.type]} · {accountLabel(transaction)}
               </Typography>
@@ -270,6 +271,7 @@ export function HistoryEntries({
               <TableCell>
                 <Typography>{transaction.description}</Typography>
                 {transaction.billingDueDate && <BillingDate date={transaction.billingDueDate} />}
+                {transaction.isBillingPending && <Typography color="warning.main">Fatura pendente</Typography>}
                 {transaction.type === TransactionType.Transfer && (
                   <Typography component="div" variant="body2" color="text.secondary">
                     Transferência · <EntryAmount transaction={transaction} />

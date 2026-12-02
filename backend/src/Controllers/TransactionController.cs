@@ -17,7 +17,8 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [Route("api/[controller]")]
 public sealed class TransactionController(
-    ITransactionService service
+    ITransactionService service,
+    ILedgerReadService ledger
 ) : ControllerBase
 {
     /// <summary>
@@ -272,7 +273,7 @@ public sealed class TransactionController(
             return ValidationProblem(ModelState);
         }
 
-        return Ok(await service.GetMonthlyInsightsAsync(month, cancellationToken));
+        return Ok(await ledger.GetMonthlyInsightsAsync(month, cancellationToken));
     }
 
     /// <summary>
@@ -295,7 +296,7 @@ public sealed class TransactionController(
             return ValidationProblem(ModelState);
         }
 
-        return Ok(await service.GetPagedHistoryAsync(query, cancellationToken));
+        return Ok(await ledger.GetPagedHistoryAsync(query, cancellationToken));
     }
 
     /// <summary>
@@ -321,6 +322,6 @@ public sealed class TransactionController(
             return ValidationProblem(ModelState);
         }
 
-        return Ok(await service.GetHistoryAsync(month, cancellationToken, query));
+        return Ok(await ledger.GetHistoryAsync(month, cancellationToken, query));
     }
 }

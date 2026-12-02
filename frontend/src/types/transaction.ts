@@ -15,25 +15,3 @@ export const transactionTypeLabels = {
   [TransactionType.Income]: 'Receita',
   [TransactionType.Transfer]: 'Transferência',
 } as const;
-
-/**
- * Payload para criação de transação.
- */
-export interface CreateTransactionRequest {
-  description: string;
-  amount: string | number;
-  type: TransactionType;
-  personId: number;
-}
-
-/**
- * Resposta de transação.
- */
-export interface TransactionResponse {
-  id: number;
-  description: string;
-  amount: number;
-  type: TransactionType;
-  personId: number;
-  personName: string;
-}

@@ -64,7 +64,27 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
     status: 'Active',
     version: 'goal-version',
   } satisfies SavingsGoal;
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/savings-goals' ? [goal] : summary }));
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/savings-goals') return { data: [goal] };
+    if (url === '/api/category-limits/usage')
+      return {
+        data: {
+          month: summary.month,
+          items: [
+            {
+              categoryId: 2,
+              categoryName: 'Mercado',
+              amountDecimal: '25.00',
+              spentDecimal: '30.35',
+              remainingDecimal: '0.00',
+              exceededDecimal: '5.35',
+              version: 'version',
+            },
+          ],
+        },
+      };
+    return { data: summary };
+  });
   await act(async () => {
     render(
       <MemoryRouter>
@@ -90,7 +110,14 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
   expect(screen.getByRole('region', { name: 'Maiores altas de gastos' })).toHaveTextContent(/10,25/);
   const savings = await screen.findByRole('region', { name: 'Progresso atual das metas' });
   expect(savings).toHaveTextContent(/900,00 restantes/);
+  expect(savings).toHaveTextContent('Prazo em 28/02/2027');
   expect(within(savings).getByRole('link', { name: 'Gerenciar metas' })).toHaveAttribute('href', '/goals');
+  const limits = screen.getByRole('region', { name: 'Limites do mês' });
+  expect(limits).toHaveTextContent(/5,35 excedidos/);
+  expect(within(limits).getByRole('link', { name: 'Gerenciar limites' })).toHaveAttribute(
+    'href',
+    `/limits?month=${todayInFortaleza().slice(0, 7)}`,
+  );
 });
 
 it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', async () => {
@@ -99,6 +126,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   let monthLoads = 0;
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/savings-goals') return { data: [] };
+    if (url === '/api/category-limits/usage') return { data: { items: [] } };
     monthLoads++;
     if (monthLoads === 1) {
       return new Promise<never>((_resolve, reject) => {
@@ -142,7 +170,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Saídas por categoria' })).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Maiores altas de gastos' })).not.toBeInTheDocument();
-  expect(api.get).toHaveBeenLastCalledWith(
+  expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/insights',
     expect.objectContaining({
       params: { month: '2026-12-01' },
@@ -152,7 +180,11 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
 
 it('oferece os dois meses anteriores na virada do ano', async () => {
   const user = userEvent.setup();
-  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/savings-goals' ? [] : summary }));
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/savings-goals') return { data: [] };
+    if (url === '/api/category-limits/usage') return { data: { items: [] } };
+    return { data: summary };
+  });
   render(
     <MemoryRouter initialEntries={['/summary?month=2027-01']}>
       <App />
@@ -162,7 +194,7 @@ it('oferece os dois meses anteriores na virada do ano', async () => {
   expect(await screen.findByRole('button', { name: 'novembro de 2026' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'dezembro de 2026' }));
   expect(screen.getByRole('heading', { level: 1, name: /Balanço de dezembro/ })).toBeVisible();
-  expect(api.get).toHaveBeenLastCalledWith(
+  expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/insights',
     expect.objectContaining({ params: { month: '2026-12-01' } }),
   );
@@ -176,6 +208,7 @@ it.each([
   const user = userEvent.setup();
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/savings-goals') return { data: [] };
+    if (url === '/api/category-limits/usage') return { data: { items: [] } };
     if (url === '/api/transaction/history/insights') return { data: summary };
     if (url === '/api/category') return { data: [{ id: 2, name: 'Mercado' }] };
     if (url === '/api/account') return { data: [] };

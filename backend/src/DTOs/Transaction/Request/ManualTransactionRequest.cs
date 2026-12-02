@@ -6,5 +6,7 @@ public record ManualTransactionRequest(
     int AccountId,
     string Description,
     [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] decimal Amount,
-    DateOnly TransactionDate
+    DateOnly TransactionDate,
+    DateOnly? BillingDueDate = null,
+    bool ClearBillingDueDate = false
 );

@@ -2,7 +2,7 @@ import { Button, Divider, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { z } from 'zod';
 
-import type { ImportItem, ImportReviewRequest, ImportStatus } from '../../types/imports';
+import type { ImportItem, ImportReviewRequest, ImportSourceChange, ImportStatus } from '../../types/imports';
 import { monthLabel } from '../../utils/calendar';
 import { formatDecimalCurrency } from '../../utils/currency';
 
@@ -19,6 +19,8 @@ const statuses: Record<ImportStatus, string> = {
 
 const messages: Record<string, string> = {
   SourceMovementChanged: 'A origem alterou os dados financeiros. Confira a operação na origem.',
+  SourceChangeDismissed: 'O lançamento atual foi mantido na revisão.',
+  SourceChangeSuperseded: 'Um lote mais recente substituiu esta revisão.',
   LedgerEntryRemoved: 'O lançamento vinculado foi excluído do Livro-caixa.',
   BillCoverageIncomplete: 'Confira se as cobranças da fatura e a conta pagadora estão disponíveis e reprocesse.',
   ProcessingFailed: 'Reprocesse o lote para tentar gravar este item novamente.',
@@ -36,6 +38,40 @@ const messages: Record<string, string> = {
 
 function dateLabel(value: string) {
   return value === '0001-01-01' ? 'Data indisponível' : value.split('-').reverse().join('/');
+}
+
+function FinancialValues({ label, value }: { label: string; value: ImportSourceChange['current'] }) {
+  return (
+    <Typography>
+      {label} · {formatDecimalCurrency(value.amountDecimal)} · {value.date ? dateLabel(value.date) : 'Sem data'}
+      {value.billingDueDate && ` · Vencimento em ${dateLabel(value.billingDueDate)}`}
+    </Typography>
+  );
+}
+
+function SourceChangeActions({
+  change,
+  disabled,
+  onResolve,
+}: {
+  change: ImportSourceChange;
+  disabled: boolean;
+  onResolve: (acceptUpdate: boolean, version: number) => void;
+}) {
+  return (
+    <Stack spacing={1}>
+      <FinancialValues label="Lançamento atual" value={change.current} />
+      <FinancialValues label="Valor na origem" value={change.proposed} />
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Button disabled={disabled} onClick={() => onResolve(false, change.version)}>
+          Manter lançamento atual
+        </Button>
+        <Button variant="outlined" disabled={disabled} onClick={() => onResolve(true, change.version)}>
+          Aplicar alteração da origem
+        </Button>
+      </Stack>
+    </Stack>
+  );
 }
 
 function BillingDateForm({
@@ -92,9 +128,11 @@ export function ImportBatchItems({
   disabled,
   onReview,
   onConfirmBillingDate,
+  onResolveSourceChange,
 }: {
   items: ImportItem[];
   disabled: boolean;
+  onResolveSourceChange: (number: number, acceptUpdate: boolean, version: number) => void;
   onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
   onConfirmBillingDate: (number: number, billingDueDate: string) => void;
 }) {
@@ -129,6 +167,13 @@ export function ImportBatchItems({
             ))}
           {item.canConfirmBillingDate && (
             <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
+          )}
+          {item.sourceChange && (
+            <SourceChangeActions
+              change={item.sourceChange}
+              disabled={disabled}
+              onResolve={(accept, version) => onResolveSourceChange(item.number, accept, version)}
+            />
           )}
           {item.status === 'PossibleDuplicate' && (
             <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>

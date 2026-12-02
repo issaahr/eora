@@ -6,6 +6,15 @@ O repositório mantém a base do desafio técnico. O [escopo do MVP](project-sco
 
 Controllers recebem requisições HTTP. DTOs e Validators definem e validam os contratos de entrada. Services coordenam as operações e aplicam as regras de negócio. Entities e Data representam o modelo e seu mapeamento no banco.
 
+`ILedgerReadService` concentra a leitura do Livro-caixa e os agregados mensais. `ITransactionService` concentra gravações e classificação. As consultas mensais compartilham a seleção de período em `LedgerQueries`.
+
+Os serviços e telas do cadastro por pessoa foram retirados. O mapeamento de persistência legado ainda existe para preservar instalações que passaram pelas migrations do desafio. Antes de alterar esse schema, verifique se existem registros legados e defina a migração a partir desse estado.
+
+Para inventariar um banco existente, consulte `SELECT count(*) FROM "People";` e
+`SELECT count(*) FROM "Transactions" WHERE "PersonId" IS NOT NULL;` com acesso de leitura.
+Registre apenas as contagens. Se houver registros, defina com o responsável a retenção ou o
+arquivamento antes de remover tabelas ou colunas. Preserve os redirecionamentos das antigas URLs do frontend.
+
 ---
 
 ## Frontend
@@ -76,6 +85,11 @@ Contas e transações têm identidade interna. As referências externas ficam as
 
 ### Datas
 
+A conta interna guarda a classificação usada por entradas manuais e importadas. A migração
+aproveita classificações de ingestão que concordam. Contas sem classificação coerente mantêm o
+estado `Unclassified`. Uma despesa manual de cartão sem vencimento aparece como pendente no
+Livro-caixa e só entra no consolidado quando o vencimento é confirmado.
+
 A data da movimentação fica em `TransactionDate` e `CreatedAt` registra a criação do lançamento. Quando uma despesa tem vencimento confirmado em `BillingDueDate`, o histórico e os agregados mensais usam o mês desse vencimento. O histórico conserva a data original da compra. Cada parcela segue a sua própria fatura. O contrato de ingestão da HEM-12 deve preencher o vencimento a partir de dados normalizados. As regras de fechamento estão no [escopo do MVP](project-scope.md).
 
 ### Classificação
@@ -94,15 +108,33 @@ A conexão bancária ou o lote de planilha determina o espaço pessoal de destin
 
 O [contrato interno de ingestão](ingestion-contract.md) define os campos normalizados, as referências da origem e os estados de confirmação da fatura.
 
+Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ingestão ao espaço. O worker abre um escopo novo e resolve o espaço a partir desse vínculo. O webhook assinado guarda apenas os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. Veja o [README do backend](../backend/README.md#publicação-e-pluggy-sandbox).
+
 ### Lotes e reprocessamento
 
 Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.
 
 Cada referência aplicada preserva a identidade e as correções do lançamento. Alterações de valor, data, conta, tipo ou vencimento na origem seguem para revisão. Alterações de descrição e sugestão da origem preservam os dados já gravados. Uma referência associada a um lançamento excluído permanece registrada para evitar recriação automática. Referências distintas que podem apontar para a mesma operação aguardam decisão explícita.
 
+Na mesma conexão bancária, uma referência nova pode abrir revisão por coincidência da descrição
+normalizada e dos campos de correspondência de conta, valor, tipo e data ou fatura. Transações
+distintas do mesmo lote conservam referências próprias. A revisão de alterações compara valor,
+data e vencimento do lançamento vinculado e usa a versão do Livro-caixa para gravar a decisão.
+Mudanças de conta, tipo e pagamentos com evidência insuficiente continuam em revisão.
+
 O reprocessamento pula itens que aguardam decisão sobre uma possível duplicata. A consulta do lote apresenta as correspondências atuais. Se elas mudarem, o usuário ainda pode decidir manter o movimento distinto.
 
 Um worker pode buscar lotes pendentes no PostgreSQL quando houver necessidade de sincronizações agendadas ou importações maiores. Volume, duração e concorrência orientam a escolha de infraestrutura de fila. [Decisão da HEM-14](https://github.com/issaahr/eora/issues/14)
+
+O Pluggy deriva a identidade de cada lote do conteúdo e do marcador da última leitura concluída.
+O marcador fica fixo durante a retomada e avança após concluir a leitura. Uma nova leitura pode
+reobservar valores que já apareceram em um lote de um ciclo anterior.
+
+O PostgreSQL atribui uma ordem aos lotes. A ordem do lote e o número do item identificam a
+observação mais recente processada de cada referência. A decisão de alteração verifica essa ordem
+e a versão do lançamento dentro da transação do espaço. A migration preenche a ordem dos lotes
+existentes pela data de criação, com desempate por identificador, e reconstrói a observação mais
+recente a partir dos itens já processados.
 
 ---
 

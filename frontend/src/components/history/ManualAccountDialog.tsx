@@ -1,28 +1,29 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, TextField } from '@mui/material';
+import { Alert, MenuItem, TextField } from '@mui/material';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { manualAccountSchema } from '../../schemas/manualEntrySchema';
+import type { AccountKind } from '../../types/history';
 import { FormDialog } from '../common/FormDialog';
 
 interface ManualAccountDialogProps {
   onClose(): void;
-  onCreate(name: string): Promise<void>;
+  onCreate(name: string, kind: AccountKind): Promise<void>;
 }
 
 export function ManualAccountDialog({ onClose, onCreate }: ManualAccountDialogProps) {
   const [submitError, setSubmitError] = useState(false);
-  const { register, handleSubmit, formState } = useForm({
+  const { register, handleSubmit, formState } = useForm<{ name: string; kind: AccountKind }>({
     resolver: zodResolver(manualAccountSchema),
-    defaultValues: { name: '' },
+    defaultValues: { name: '', kind: 'Unclassified' },
   });
   const { ref, ...nameField } = register('name');
 
-  const submit = handleSubmit(async ({ name }) => {
+  const submit = handleSubmit(async ({ name, kind }) => {
     setSubmitError(false);
     try {
-      await onCreate(name);
+      await onCreate(name, kind);
     } catch {
       setSubmitError(true);
     }
@@ -46,6 +47,17 @@ export function ManualAccountDialog({ onClose, onCreate }: ManualAccountDialogPr
         error={!!formState.errors.name}
         helperText={formState.errors.name?.message}
       />
+      <TextField
+        label="Tipo de conta"
+        select
+        defaultValue="Unclassified"
+        disabled={formState.isSubmitting}
+        {...register('kind')}
+      >
+        <MenuItem value="Unclassified">Conta manual</MenuItem>
+        <MenuItem value="BankAccount">Conta bancária</MenuItem>
+        <MenuItem value="CreditCard">Cartão de crédito</MenuItem>
+      </TextField>
     </FormDialog>
   );
 }

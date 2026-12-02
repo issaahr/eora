@@ -18,7 +18,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
-public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery) : ControllerBase
+public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery, IConfiguration configuration) : ControllerBase
 {
     /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
     /// <returns>Token para enviar no cabeçalho X-CSRF-Token.</returns>
@@ -65,7 +65,7 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
             new AuthenticationProperties { ExpiresUtc = expiresAt, IsPersistent = true });
-        return Ok(new SessionResponse(user.Username, expiresAt));
+        return Ok(CreateResponse(user.Username, expiresAt));
     }
 
     /// <summary>Consulta a identidade da sessão atual.</summary>
@@ -79,9 +79,12 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     {
         AuthenticateResult ticket = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return ticket.Properties?.ExpiresUtc is { } expiration && User.Identity?.Name is { } username
-            ? Ok(new SessionResponse(username, expiration))
+            ? Ok(CreateResponse(username, expiration))
             : Unauthorized();
     }
+
+    private SessionResponse CreateResponse(string username, DateTimeOffset expiration) =>
+        new(username, expiration, configuration.GetValue<bool>("Demo:Enabled"), configuration.GetValue<bool>("Pluggy:Enabled"));
 
     /// <summary>Encerra a sessão atual e revoga seu identificador.</summary>
     /// <returns>Resposta sem conteúdo após remover o cookie.</returns>

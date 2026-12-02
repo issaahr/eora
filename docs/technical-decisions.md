@@ -126,6 +126,16 @@ O reprocessamento pula itens que aguardam decisão sobre uma possível duplicata
 
 Um worker pode buscar lotes pendentes no PostgreSQL quando houver necessidade de sincronizações agendadas ou importações maiores. Volume, duração e concorrência orientam a escolha de infraestrutura de fila. [Decisão da HEM-14](https://github.com/issaahr/eora/issues/14)
 
+O Pluggy deriva a identidade de cada lote do conteúdo e do marcador da última leitura concluída.
+O marcador fica fixo durante a retomada e avança após concluir a leitura. Uma nova leitura pode
+reobservar valores que já apareceram em um lote de um ciclo anterior.
+
+O PostgreSQL atribui uma ordem aos lotes. A ordem do lote e o número do item identificam a
+observação mais recente processada de cada referência. A decisão de alteração verifica essa ordem
+e a versão do lançamento dentro da transação do espaço. A migration preenche a ordem dos lotes
+existentes pela data de criação, com desempate por identificador, e reconstrói a observação mais
+recente a partir dos itens já processados.
+
 ---
 
 ## Docker

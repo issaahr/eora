@@ -384,6 +384,9 @@ Quando um item importado sinalizar `SourceMovementChanged` e retornar `sourceCha
 `{"acceptUpdate":true,"version":123}` para aplicar valor, data e vencimento. Use `false` para manter o
 lançamento e reconhecer essa versão da origem. Substitua `123` pela versão da consulta. Uma versão
 desatualizada retorna `409`. A revisão mantém o ID e a categoria do lançamento.
+Se um lote mais recente contiver outra observação válida já processada para a mesma referência,
+o lote anterior retorna `SourceChangeSuperseded` sem `sourceChange`. Use o lote mais recente
+para revisar a alteração. Enviar uma decisão no lote superado retorna `409`.
 
 Consulte os [cabeçalhos e modelos fictícios](../docs/spreadsheet-import.md). Cadastre as contas **Conta corrente** e **Cartão** no mesmo espaço e anote os IDs retornados. Os endpoints aceitam `multipart/form-data` e usam o cookie de sessão e o cabeçalho `X-CSRF-Token`, conforme o [acesso individual](#acesso-individual).
 

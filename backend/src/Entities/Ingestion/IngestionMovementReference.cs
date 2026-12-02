@@ -8,4 +8,6 @@ internal sealed class IngestionMovementReference
     public required string ExternalMovementRef { get; init; }
     public int? TransactionId { get; set; }
     public string? AppliedFingerprint { get; set; }
+    public long LastObservedBatchOrder { get; set; }
+    public int LastObservedItemNumber { get; set; }
 }

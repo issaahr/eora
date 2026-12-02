@@ -702,17 +702,35 @@ public sealed class ImportReconciliationTests
         Guid replay = await RecordAsync(factory, workspace, changed);
         Assert.Equal(ImportItemStatus.AlreadyImported, Assert.Single((await RetryAsync(client, replay)).Items).Status);
 
+        Guid olderVersion = await RecordAsync(factory, workspace, changed with { Amount = 28m });
+        var older = Assert.IsType<ImportSourceChange>(Assert.Single((await RetryAsync(client, olderVersion)).Items).SourceChange);
         Guid newVersion = await RecordAsync(factory, workspace, changed with { Amount = 23.45m });
         var next = Assert.Single((await RetryAsync(client, newVersion)).Items).SourceChange!;
         Assert.Equal("18.22", next.Current.AmountDecimal);
+        string oldPath = $"/api/imports/{olderVersion}/items/1/source-change";
+        using var superseded = await PostAsync(client, oldPath, new ResolveImportSourceChangeRequest(true, older.Version));
+        Assert.Equal(HttpStatusCode.Conflict, superseded.StatusCode);
         string path = $"/api/imports/{newVersion}/items/1/source-change";
         using var stale = await PostAsync(client, path, new ResolveImportSourceChangeRequest(true, next.Version + 1));
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         using var accept = await PostAsync(client, path, new ResolveImportSourceChangeRequest(true, next.Version));
         accept.EnsureSuccessStatusCode();
+        var olderDetail = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{olderVersion}"))!;
+        var supersededItem = Assert.Single(olderDetail.Items);
+        Assert.Null(supersededItem.SourceChange);
+        Assert.Equal("SourceChangeSuperseded", supersededItem.Reason);
+
         var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
         Assert.Equal("23.45", history.ExpenseDecimal);
-        Assert.Equal(id, Assert.Single(history.Items).Id);
+        var entry = Assert.Single(history.Items);
+        Assert.Equal(id, entry.Id);
+        using var olderWithCurrentVersion = await PostAsync(client, oldPath, new ResolveImportSourceChangeRequest(true, entry.Version));
+        Assert.Equal(HttpStatusCode.Conflict, olderWithCurrentVersion.StatusCode);
+        var retriedOlder = Assert.Single((await RetryAsync(client, olderVersion)).Items);
+        Assert.Equal("SourceChangeSuperseded", retriedOlder.Reason);
+        Assert.Null(retriedOlder.SourceChange);
+        var afterRetry = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal("23.45", afterRetry.ExpenseDecimal);
     }
 
     [PostgresFact]

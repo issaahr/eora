@@ -24,7 +24,8 @@ public enum ImportItemReason
     BillCoverageIncomplete,
     ProcessingFailed,
     BillPaymentConflict,
-    SourceChangeDismissed
+    SourceChangeDismissed,
+    SourceChangeSuperseded
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ImportReviewDecision>))]

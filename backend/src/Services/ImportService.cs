@@ -103,10 +103,15 @@ internal sealed class ImportService(
                         entry.BillingDueDate is null ? proposed.BillingDueDate : null)));
                 }
             }
-            var change = await ReadSourceChangeAsync(item, movement, cancellationToken);
+            var reviewReference = await GetSourceChangeReferenceAsync(item, movement, cancellationToken);
+            bool superseded = reviewReference is not null && IsSuperseded(item, reviewReference);
+            var change = reviewReference is not null && !superseded
+                ? await ReadSourceChangeAsync(item, movement, cancellationToken)
+                : null;
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
-                movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId, item.Reason?.ToString(),
+                movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId,
+                (superseded ? ImportItemReason.SourceChangeSuperseded : item.Reason)?.ToString(),
                 issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
                 change is { } current
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))
@@ -195,13 +200,17 @@ internal sealed class ImportService(
             {
                 var item = await store.GetItemAsync(batchId, number, cancellationToken);
                 var movement = ReadMovement(item);
+                var reference = await GetSourceChangeReferenceAsync(item, movement, cancellationToken);
+                if (reference is null || IsSuperseded(item, reference))
+                {
+                    throw new ConflictException("Este lote não contém a revisão mais recente da origem.");
+                }
                 var change = await ReadSourceChangeAsync(item, movement, cancellationToken);
                 if (change is not { } current || current.Entry.Version != request.Version)
                 {
                     throw new ConflictException("O lançamento mudou. Confira a revisão atual.");
                 }
 
-                var reference = await store.GetReferenceAsync(movement, cancellationToken);
                 if (reference.TransactionId != current.Entry.Id)
                 {
                     throw new ConflictException("O vínculo do lançamento mudou. Confira a revisão atual.");
@@ -227,7 +236,7 @@ internal sealed class ImportService(
     private async Task<(Transaction Entry, Transaction Proposed)?> ReadSourceChangeAsync(
         ImportBatchItem item, IngestionMovementInput movement, CancellationToken cancellationToken)
     {
-        if (item.Reason != ImportItemReason.SourceMovementChanged || item.TransactionId is not int transactionId ||
+        if (item.TransactionId is not int transactionId ||
             movement.OperationHint == IngestionOperationHint.CardBillPayment)
         {
             return null;
@@ -241,6 +250,16 @@ internal sealed class ImportService(
         var proposed = CreateEntry(movement, binding.AccountId, store.WorkspaceId);
         return proposed.Type == entry.Type ? (entry, proposed) : null;
     }
+
+    private async Task<IngestionMovementReference?> GetSourceChangeReferenceAsync(
+        ImportBatchItem item, IngestionMovementInput movement, CancellationToken cancellationToken) =>
+        item.Reason == ImportItemReason.SourceMovementChanged
+            ? await store.GetReferenceAsync(movement, cancellationToken)
+            : null;
+
+    private static bool IsSuperseded(ImportBatchItem item, IngestionMovementReference reference) =>
+        (item.Batch.ObservationOrder, item.Number).CompareTo(
+            (reference.LastObservedBatchOrder, reference.LastObservedItemNumber)) < 0;
 
     private static ImportFinancialValues FinancialValues(Transaction entry) =>
         new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate);
@@ -264,6 +283,26 @@ internal sealed class ImportService(
         }
 
         var movement = candidate.Movement;
+        var reference = candidate.AccountId.HasValue ? await store.GetReferenceAsync(movement, cancellationToken) : null;
+        if (reference is not null)
+        {
+            if (IsSuperseded(item, reference))
+            {
+                if (reference.TransactionId is int transactionId)
+                {
+                    item.TransactionId = transactionId;
+                    item.Status = ImportItemStatus.AlreadyImported;
+                    item.Reason = ImportItemReason.SourceChangeSuperseded;
+                    item.Issues = null;
+                    return;
+                }
+            }
+            else
+            {
+                reference.LastObservedBatchOrder = item.Batch.ObservationOrder;
+                reference.LastObservedItemNumber = item.Number;
+            }
+        }
         if (candidate.AccountId is int linkedAccount && (await store.ListAccountKindsAsync([linkedAccount], cancellationToken)).Count > 1)
         {
             item.Issues = JsonSerializer.Serialize(new[]
@@ -275,14 +314,13 @@ internal sealed class ImportService(
         }
         var paymentReview = result.Issues.Count == 1 &&
             result.Issues[0].Code == IngestionIssueCode.BillPaymentNeedsReconciliation;
-        if (candidate.AccountId is not int accountId ||
+        if (reference is null || candidate.AccountId is not int accountId ||
             (result.Status == IngestionNormalizationStatus.NeedsReview && !paymentReview))
         {
             item.Status = ImportItemStatus.NeedsReview;
             return;
         }
 
-        var reference = await store.GetReferenceAsync(movement, cancellationToken);
         if (movement.OperationHint == IngestionOperationHint.CardBillPayment && movement.Direction == IngestionDirection.Debit &&
             reference.TransactionId is int paymentId &&
             await store.FindTransactionAsync(paymentId, cancellationToken) is { Type: TransactionType.Transfer } &&

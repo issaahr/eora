@@ -63,7 +63,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .Select(account => new IngestionAccountBinding(account.AccountId, account.Kind)).ToArrayAsync(cancellationToken);
 
     public async Task<ImportBatchItem> GetItemAsync(Guid batchId, int number, CancellationToken cancellationToken) =>
-        await context.ImportBatchItems.SingleOrDefaultAsync(item =>
+        await context.ImportBatchItems.Include(item => item.Batch).SingleOrDefaultAsync(item =>
             item.WorkspaceId == WorkspaceId && item.BatchId == batchId && item.Number == number, cancellationToken)
         ?? throw new NotFoundException("Item de importação não encontrado.");
 

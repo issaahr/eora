@@ -294,6 +294,12 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<DateTimeOffset?>("LastAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("ObservationOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("ObservationOrder"));
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 
@@ -372,6 +378,12 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<string>("AppliedFingerprint")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<long>("LastObservedBatchOrder")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LastObservedItemNumber")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("TransactionId")
                         .HasColumnType("integer");
@@ -743,11 +755,13 @@ namespace HouseholdExpenseManager.Api.Migrations
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatchItem", b =>
                 {
-                    b.HasOne("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", null)
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", "Batch")
                         .WithMany("Items")
                         .HasForeignKey("WorkspaceId", "BatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Batch");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.IngestionMovementReference", b =>

@@ -20,6 +20,7 @@ const statuses: Record<ImportStatus, string> = {
 const messages: Record<string, string> = {
   SourceMovementChanged: 'A origem alterou os dados financeiros. Confira a operação na origem.',
   SourceChangeDismissed: 'O lançamento atual foi mantido na revisão.',
+  SourceChangeSuperseded: 'Um lote mais recente substituiu esta revisão.',
   LedgerEntryRemoved: 'O lançamento vinculado foi excluído do Livro-caixa.',
   BillCoverageIncomplete: 'Confira se as cobranças da fatura e a conta pagadora estão disponíveis e reprocesse.',
   ProcessingFailed: 'Reprocesse o lote para tentar gravar este item novamente.',

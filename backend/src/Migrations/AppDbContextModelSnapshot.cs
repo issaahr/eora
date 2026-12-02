@@ -280,6 +280,57 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.CardMonthDecision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ItemNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateOnly?>("PreviousMonth")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("SelectedMonth")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("SuggestedMonth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SuggestionEvidence")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("SuggestionRuleVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TransactionId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "TransactionId", "Id");
+
+                    b.ToTable("CardMonthDecisions");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
@@ -342,6 +393,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<string>("Reason")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly?>("ReviewedBillingMonth")
+                        .HasColumnType("date");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -584,6 +638,16 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<DateOnly?>("BillingDueDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("BillingForecastEvidence")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly?>("BillingForecastMonth")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("BillingForecastRuleVersion")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("CategoryId")
                         .HasColumnType("integer");
 
@@ -607,6 +671,9 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.Property<int?>("PersonId")
                         .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ReviewedBillingMonth")
+                        .HasColumnType("date");
 
                     b.Property<DateOnly?>("TransactionDate")
                         .HasColumnType("date");
@@ -634,12 +701,18 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasIndex("WorkspaceId", "BillingDueDate")
                         .HasFilter("\"BillingDueDate\" IS NOT NULL");
 
+                    b.HasIndex("WorkspaceId", "BillingForecastMonth")
+                        .HasFilter("\"BillingForecastMonth\" IS NOT NULL");
+
                     b.HasIndex("WorkspaceId", "CategoryId");
 
                     b.HasIndex("WorkspaceId", "DestinationAccountId");
 
                     b.HasIndex("WorkspaceId", "Id")
                         .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "ReviewedBillingMonth")
+                        .HasFilter("\"ReviewedBillingMonth\" IS NOT NULL");
 
                     b.HasIndex("WorkspaceId", "Id", "Type")
                         .IsUnique();
@@ -649,6 +722,8 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.ToTable("Transactions", t =>
                         {
                             t.HasCheckConstraint("CK_Transactions_BillingDueDate", "\"BillingDueDate\" IS NULL OR (\"AccountId\" IS NOT NULL AND \"Type\" = 'Expense')");
+
+                            t.HasCheckConstraint("CK_Transactions_BillingMonths", "(\"ReviewedBillingMonth\" IS NULL OR EXTRACT(DAY FROM \"ReviewedBillingMonth\") = 1) AND (\"BillingForecastMonth\" IS NULL OR EXTRACT(DAY FROM \"BillingForecastMonth\") = 1) AND ((\"ReviewedBillingMonth\" IS NULL AND \"BillingForecastMonth\" IS NULL) OR (\"AccountId\" IS NOT NULL AND \"Type\" = 'Expense'))");
 
                             t.HasCheckConstraint("CK_Transactions_OwnerAndDate", "(\"PersonId\" IS NOT NULL AND \"AccountId\" IS NULL AND \"TransactionDate\" IS NULL AND \"WorkspaceId\" IS NULL AND \"CategoryId\" IS NULL) OR (\"PersonId\" IS NULL AND \"AccountId\" IS NOT NULL AND \"TransactionDate\" IS NOT NULL AND \"WorkspaceId\" IS NOT NULL)");
 
@@ -741,6 +816,15 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasConstraintName("FK_CategoryLimits_Categories_WorkspaceId_CategoryId");
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.CardMonthDecision", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Entities.Ingestion.ImportBatch", b =>

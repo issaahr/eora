@@ -22,7 +22,11 @@ public sealed record AccountTransactionResponse(
     bool CategoryManuallySet = false,
     uint Version = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BillingDueDate = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsBillingPending = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsBillingPending = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BillingForecastMonth = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReviewedBillingMonth = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CanReviewBillingMonth = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BillingForecastEvidence? BillingForecastEvidence = null
 )
 {
     /// <summary>

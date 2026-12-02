@@ -12,8 +12,9 @@ using static HouseholdExpenseManager.Api.Services.ImportLedgerMovement;
 namespace HouseholdExpenseManager.Api.Services;
 
 /// <inheritdoc />
-internal sealed class ImportService(
-    IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references, BillPaymentReconciler billPayments) : IImportService
+internal sealed partial class ImportService(
+    IImportStore store, IIngestionNormalizer normalizer, IIngestionReferenceStore references,
+    BillPaymentReconciler billPayments, TimeProvider clock) : IImportService
 {
     /// <inheritdoc />
     public async Task<Guid> RecordAsync(Guid sourceId, IReadOnlyList<IngestionMovementInput> movements,
@@ -115,7 +116,8 @@ internal sealed class ImportService(
                 issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
                 change is { } current
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))
-                    : null));
+                    : null, await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
+                movement.Card?.ForecastEvidence));
         }
         var summary = new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, results.Count,
             results.Count(item => item.Status is ImportItemStatus.Imported or ImportItemStatus.AlreadyImported),
@@ -220,6 +222,15 @@ internal sealed class ImportService(
                     current.Entry.Amount = current.Proposed.Amount;
                     current.Entry.TransactionDate = current.Proposed.TransactionDate;
                     current.Entry.BillingDueDate = current.Proposed.BillingDueDate;
+                    if (current.Entry.ReviewedBillingMonth is DateOnly reviewed &&
+                        MonthOf(current.Proposed.BillingDueDate) is DateOnly originMonth && originMonth != reviewed)
+                    {
+                        AddMonthDecision(current.Entry, originMonth, reviewed, current.Entry.BillingForecastMonth,
+                            CardMonthDecisionKind.Corrected, item);
+                        current.Entry.ReviewedBillingMonth = null;
+                    }
+                    CopyBillingForecast(current.Entry, current.Proposed.BillingForecastMonth,
+                        current.Proposed.BillingForecastEvidence, current.Proposed.BillingForecastRuleVersion);
                 }
                 Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, null), ImportItemStatus.AlreadyImported);
                 item.Reason = request.AcceptUpdate == true ? null : ImportItemReason.SourceChangeDismissed;
@@ -262,7 +273,7 @@ internal sealed class ImportService(
             (reference.LastObservedBatchOrder, reference.LastObservedItemNumber)) < 0;
 
     private static ImportFinancialValues FinancialValues(Transaction entry) =>
-        new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate);
+        new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate, entry.ReviewedBillingMonth);
 
     private static bool CanConfirmBillingDate(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
         item.Status == ImportItemStatus.NeedsReview && movement.OperationHint == IngestionOperationHint.CardCharge &&
@@ -314,8 +325,20 @@ internal sealed class ImportService(
         }
         var paymentReview = result.Issues.Count == 1 &&
             result.Issues[0].Code == IngestionIssueCode.BillPaymentNeedsReconciliation;
+        bool unknownBillingMonth = result.Issues is [{ Code: IngestionIssueCode.UnknownBillingMonth }];
+        bool billingMonthSelected = item.ReviewedBillingMonth.HasValue && unknownBillingMonth;
+        if (unknownBillingMonth && reference?.TransactionId is int reviewedId &&
+            await store.FindTransactionAsync(reviewedId, cancellationToken) is
+                { ReviewedBillingMonth: not null } reviewedEntry && reviewedEntry.AccountId == candidate.AccountId &&
+            reference.AppliedFingerprint == Fingerprint(CreateEntry(movement, reviewedEntry.AccountId!.Value, store.WorkspaceId), null))
+        {
+            item.TransactionId = reviewedId;
+            item.Status = ImportItemStatus.AlreadyImported;
+            item.Issues = null;
+            return;
+        }
         if (reference is null || candidate.AccountId is not int accountId ||
-            (result.Status == IngestionNormalizationStatus.NeedsReview && !paymentReview))
+            (result.Status == IngestionNormalizationStatus.NeedsReview && !paymentReview && !billingMonthSelected))
         {
             item.Status = ImportItemStatus.NeedsReview;
             return;
@@ -328,10 +351,20 @@ internal sealed class ImportService(
         {
             return;
         }
-        if (movement.Card?.BillingStatus == IngestionBillingStatus.Forecast)
+        if (movement.Card?.BillingStatus == IngestionBillingStatus.Forecast && reference.TransactionId is int forecastId)
         {
-            item.Status = reference.TransactionId.HasValue ? ImportItemStatus.AlreadyImported : ImportItemStatus.Provisional;
-            item.TransactionId = reference.TransactionId;
+            var existing = await store.FindTransactionAsync(forecastId, cancellationToken);
+            if (existing is { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null })
+            {
+                CopyBillingForecast(existing, movement.Card.ForecastBillingMonth,
+                    movement.Card.ForecastEvidence, movement.Card.ForecastRuleVersion);
+                item.Status = ImportItemStatus.Provisional;
+            }
+            else
+            {
+                item.Status = ImportItemStatus.AlreadyImported;
+            }
+            item.TransactionId = forecastId;
             return;
         }
         var proposed = await billPayments.ProposeAsync(movement, accountId, cancellationToken);
@@ -344,6 +377,24 @@ internal sealed class ImportService(
         item.Issues = null;
 
         string fingerprint = Fingerprint(proposed, movement.BillPayment?.BillingDueDate);
+        if (proposed.BillingDueDate is DateOnly confirmedDue && reference.TransactionId is int existingId &&
+            await store.FindTransactionAsync(existingId, cancellationToken) is
+                { Type: TransactionType.Expense, BillingDueDate: null } existingCard &&
+            (existingCard.BillingForecastMonth.HasValue || existingCard.ReviewedBillingMonth.HasValue) &&
+            existingCard.AccountId == proposed.AccountId && existingCard.Amount == proposed.Amount &&
+            existingCard.TransactionDate == proposed.TransactionDate &&
+            (existingCard.ReviewedBillingMonth is null || existingCard.ReviewedBillingMonth == MonthOf(confirmedDue)))
+        {
+            if (existingCard.BillingForecastMonth is DateOnly suggested && MonthOf(confirmedDue) is DateOnly officialMonth)
+            {
+                AddMonthDecision(existingCard, officialMonth, existingCard.ReviewedBillingMonth ?? suggested, suggested,
+                    officialMonth == suggested ? CardMonthDecisionKind.SourceConfirmed : CardMonthDecisionKind.SourceCorrected, item);
+            }
+            existingCard.BillingDueDate = confirmedDue;
+            CopyBillingForecast(existingCard, null, null, null);
+            Link(item, reference, existingId, fingerprint, ImportItemStatus.AlreadyImported);
+            return;
+        }
         if (SetAppliedResult(item, reference, fingerprint))
         {
             return;
@@ -374,14 +425,23 @@ internal sealed class ImportService(
         {
             var match = matches.SingleOrDefault(entry => entry.Id == decision.TransactionId)
                 ?? throw new ConflictException("O lançamento selecionado mudou. Consulte as correspondências atuais.");
-            if (match.BillingDueDate is null && proposed.BillingDueDate is { } dueDate)
+            if ((match.BillingDueDate is null && proposed.BillingDueDate is not null) || item.ReviewedBillingMonth.HasValue)
             {
                 var current = await store.FindTransactionAsync(match.Id, cancellationToken);
                 if (current is null || current.Version != match.Version)
                 {
                     throw new ConflictException("O lançamento selecionado mudou. Consulte as correspondências atuais.");
                 }
-                current.BillingDueDate = dueDate;
+                current.BillingDueDate ??= proposed.BillingDueDate;
+                if (current.BillingDueDate.HasValue) CopyBillingForecast(current, null, null, null);
+                if (item.ReviewedBillingMonth is DateOnly selected)
+                {
+                    if (current.ReviewedBillingMonth is DateOnly reviewed && reviewed != selected)
+                    {
+                        throw new ConflictException("O lançamento já tem outro mês revisado. Altere o mês no Histórico.");
+                    }
+                    RecordBillingMonth(current, selected, movement.Card?.ForecastBillingMonth, item);
+                }
             }
             Link(item, reference, match.Id, fingerprint, ImportItemStatus.AlreadyImported);
             LinkPayer(payer, match.Id);
@@ -393,7 +453,13 @@ internal sealed class ImportService(
         }
         store.Add(proposed);
         await store.SaveAsync(cancellationToken);
-        Link(item, reference, proposed.Id, fingerprint, ImportItemStatus.Imported);
+        if (item.ReviewedBillingMonth is DateOnly month)
+        {
+            RecordBillingMonth(proposed, month, movement.Card?.ForecastBillingMonth, item);
+        }
+        Link(item, reference, proposed.Id, fingerprint,
+            proposed.BillingForecastMonth.HasValue && proposed.ReviewedBillingMonth is null
+                ? ImportItemStatus.Provisional : ImportItemStatus.Imported);
         LinkPayer(payer, proposed.Id);
     }
 
@@ -463,4 +529,11 @@ internal sealed class ImportService(
         JsonSerializer.Deserialize<IngestionMovementInput>(item.Payload)!;
 
     private static string FormatAmount(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static void CopyBillingForecast(Transaction entry, DateOnly? month, BillingForecastEvidence? evidence, int? version)
+    {
+        entry.BillingForecastMonth = month;
+        entry.BillingForecastEvidence = evidence;
+        entry.BillingForecastRuleVersion = version;
+    }
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using HouseholdExpenseManager.Api.Enums;
 
 namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
 
@@ -45,17 +46,23 @@ public sealed record ImportBatchPage(int Page, IReadOnlyList<ImportBatchSummary>
 public sealed record ImportMatch(
     int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply);
 
-public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate);
+public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate,
+    DateOnly? ReviewedBillingMonth = null);
 public sealed record ImportSourceChange(uint Version, ImportFinancialValues Current, ImportFinancialValues Proposed);
 
 public sealed record ImportItemResult(
     int Number, string Description, string AmountDecimal, string Currency, DateOnly Date, DateOnly? ForecastBillingMonth,
     ImportItemStatus Status, int Attempts, int? TransactionId, ImportItemReason? Reason,
     IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches, bool CanConfirmBillingDate = false,
-    ImportSourceChange? SourceChange = null);
+    ImportSourceChange? SourceChange = null, CardMonthReviewOption? BillingMonthReview = null,
+    BillingForecastEvidence? BillingForecastEvidence = null);
 
 public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
 
 public sealed record ResolveImportItemRequest(ImportReviewDecision Decision, int? TransactionId);
 public sealed record ConfirmImportBillingDateRequest(DateOnly BillingDueDate);
+public sealed record ReviewCardMonthRequest(DateOnly Month, uint? Version = null);
+public sealed record ReviewCardMonthSelection(int Number, uint? Version);
+public sealed record ReviewCardMonthBatchRequest(DateOnly Month, IReadOnlyList<ReviewCardMonthSelection> Items);
+public sealed record CardMonthReviewOption(DateOnly? Month, DateOnly PurchaseDate, uint? Version);
 public sealed record ResolveImportSourceChangeRequest([property: Required] bool? AcceptUpdate, [property: Required] uint? Version);

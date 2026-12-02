@@ -14,6 +14,39 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class ImportController(IImportService service) : ControllerBase
 {
+    /// <summary>Confirma juntas as compras do lote com a mesma previsão de mês.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="request">Mês previsto e lista de itens com suas versões.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resultado atualizado do lote.</returns>
+    [HttpPost("{batchId:guid}/billing-month")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> ReviewBillingMonths(Guid batchId,
+        [Required] ReviewCardMonthBatchRequest request, CancellationToken cancellationToken) =>
+        Ok(await service.ReviewImportMonthsAsync(batchId, request, cancellationToken));
+
+    /// <summary>Confirma ou corrige o mês de uma compra de cartão apresentada no lote.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="number">Número do item.</param>
+    /// <param name="request">Mês em AAAA-MM-01 e versão do lançamento quando informada no lote.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <returns>Resultado atualizado do lote.</returns>
+    [HttpPost("{batchId:guid}/items/{number:int}/billing-month")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType, "application/problem+json")]
+    public async Task<ActionResult<ImportBatchDetail>> ReviewBillingMonth(Guid batchId, int number,
+        [Required] ReviewCardMonthRequest request, CancellationToken cancellationToken) =>
+        Ok(await service.ReviewImportMonthAsync(batchId, number, request, cancellationToken));
+
     /// <summary>Resolve alterações de valor, data ou vencimento na origem.</summary>
     /// <param name="batchId">Identificador do lote.</param>
     /// <param name="number">Número do item em revisão.</param>

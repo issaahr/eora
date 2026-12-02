@@ -17,6 +17,9 @@ internal static class ImportLedgerMovement
         Amount = movement.Amount,
         TransactionDate = movement.Card?.PurchaseDate ?? movement.MovementDate,
         BillingDueDate = movement.Card?.BillingDueDate,
+        BillingForecastMonth = movement.Card?.ForecastBillingMonth,
+        BillingForecastEvidence = movement.Card?.ForecastEvidence,
+        BillingForecastRuleVersion = movement.Card?.ForecastRuleVersion,
         Type = movement.Direction == IngestionDirection.Debit ? TransactionType.Expense : TransactionType.Income
     };
 

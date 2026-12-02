@@ -12,6 +12,7 @@ internal interface IImportStore
     Task SaveAsync(CancellationToken cancellationToken);
     void Add(ImportBatch batch);
     void Add(Transaction transaction);
+    void Add(CardMonthDecision decision);
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
     Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
     Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);

@@ -40,6 +40,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
     public void Add(ImportBatch batch) => context.ImportBatches.Add(batch);
     public void Add(Transaction transaction) => context.Transactions.Add(transaction);
+    public void Add(CardMonthDecision decision) => context.CardMonthDecisions.Add(decision);
 
     public async Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken) =>
         await context.ImportBatches.AsNoTracking().Include(batch => batch.Items)

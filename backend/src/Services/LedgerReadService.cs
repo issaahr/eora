@@ -121,7 +121,8 @@ public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService
                 Count = group.Count(),
                 Income = group.Sum(transaction => transaction.Type == TransactionType.Income ? transaction.Amount : 0m),
                 Expense = group.Sum(transaction => transaction.Type == TransactionType.Expense &&
-                    (transaction.BillingDueDate != null || transaction.Account!.Kind != IngestionAccountKind.CreditCard)
+                    (transaction.ReviewedBillingMonth != null || transaction.BillingDueDate != null ||
+                        transaction.Account!.Kind != IngestionAccountKind.CreditCard)
                         ? transaction.Amount : 0m),
                 Transfers = group.Sum(transaction =>
                     accountId != null && transaction.Type == TransactionType.Transfer

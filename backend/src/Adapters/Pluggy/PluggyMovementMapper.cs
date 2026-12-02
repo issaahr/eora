@@ -77,8 +77,11 @@ internal static class PluggyMovementMapper
         DateOnly? forecast = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth
             ? null : explicitMonth ?? inferred;
 
+        BillingForecastEvidence? evidence = forecast is null ? null : explicitMonth.HasValue ? BillingForecastEvidence.ProviderForecast :
+            posting.HasValue ? BillingForecastEvidence.StatementPostingDate : BillingForecastEvidence.MovementDate;
         return new(forecast.HasValue ? IngestionBillingStatus.Forecast : IngestionBillingStatus.Unknown,
-            purchase, metadata?.InstallmentNumber, metadata?.TotalInstallments, ForecastBillingMonth: forecast);
+            purchase, metadata?.InstallmentNumber, metadata?.TotalInstallments, ForecastBillingMonth: forecast,
+            ForecastEvidence: evidence, ForecastRuleVersion: evidence.HasValue ? CardStatementCycle.EstimationRuleVersion : null);
     }
 
     private static DateOnly? ForecastMonth(string? value)

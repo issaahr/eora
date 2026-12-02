@@ -1,6 +1,7 @@
 using HouseholdExpenseManager.Api.Adapters.Pluggy;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
+using HouseholdExpenseManager.Api.Rules;
 using Xunit;
 
 namespace HouseholdExpenseManager.Api.Tests;
@@ -22,7 +23,7 @@ public sealed class PluggyMovementMapperTests
         var account = CardAccount();
         var transaction = Movement(account, type, amount) with { OperationType = operation };
         var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard,
-            transaction, new Dictionary<Guid, DateOnly>(), new(1, true, true));
+            transaction, new Dictionary<Guid, CardStatementCycle>(), new(1, true, true));
 
         Assert.Equal(expectedOperation, mapped.OperationHint);
         Assert.Equal(expectedDirection, mapped.Direction);
@@ -45,10 +46,29 @@ public sealed class PluggyMovementMapperTests
             CreditCardMetadata = new(null, null, installment, total, null)
         };
         var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard,
-            transaction, new Dictionary<Guid, DateOnly>(), new(1, sandbox, openFinance));
+            transaction, new Dictionary<Guid, CardStatementCycle>(), new(1, sandbox, openFinance));
 
         Assert.Equal(isPurchase ? IngestionOperationHint.CardCharge : null, mapped.OperationHint);
         Assert.Equal(isPurchase ? IngestionDirection.Debit : IngestionDirection.Credit, mapped.Direction);
+    }
+
+    [Theory]
+    [InlineData("2025-12-29", null, "2026-01-01")]
+    [InlineData(null, "2025-12-29", "2026-01-01")]
+    [InlineData(null, "2026-01-01", null)]
+    [InlineData("2026-01-02", null, null)]
+    [InlineData("2026-01-11", null, null)]
+    public void EstimatesOnlyWithinConsecutiveKnownCycles(string? posted, string? movementDate, string? month)
+    {
+        var calendar = new[]
+        {
+            new CardStatementCycle(new(2025, 12, 2), new(2025, 12, 9)),
+            new CardStatementCycle(new(2026, 1, 2), new(2026, 1, 9)),
+            new CardStatementCycle(new(2026, 3, 2), new(2026, 3, 9))
+        };
+        Assert.Equal(PluggyMovementMapper.CivilDate(month),
+            CardStatementCycle.EstimateMonth(calendar, PluggyMovementMapper.CivilDate(posted),
+                PluggyMovementMapper.CivilDate(movementDate)));
     }
 
     private static PluggyAccount CardAccount() => new(Guid.NewGuid(), Guid.NewGuid(), "CREDIT", "CREDIT_CARD", "BRL");

@@ -40,14 +40,21 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     internal IAsyncEnumerable<PluggyBill> ReadBillsAsync(Guid accountId, CancellationToken cancellationToken) =>
         ReadPagesAsync<PluggyBill>($"/bills?accountId={accountId:D}", cancellationToken);
 
+    /// <summary>Pagina o histórico disponível ou, em leitura incremental, os movimentos criados desde o marcador.</summary>
+    /// <param name="accountId">Conta externa já vinculada ao item.</param>
+    /// <param name="createdAfter">Marcador da leitura incremental. Nulo para uma leitura completa.</param>
+    /// <param name="cancellationToken">Cancelamento da leitura.</param>
+    /// <returns>Páginas de movimentos na ordem entregue pelo provedor.</returns>
     internal async IAsyncEnumerable<IReadOnlyList<PluggyTransaction>> ReadTransactionsAsync(
-        Guid accountId, DateOnly from, DateTimeOffset? createdAfter,
+        Guid accountId, DateTimeOffset? createdAfter,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string path = $"/v2/transactions?accountId={accountId:D}";
-        path = createdAfter is { } since
-            ? QueryHelpers.AddQueryString(path, "createdAtFrom", since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
-            : QueryHelpers.AddQueryString(path, "dateFrom", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        if (createdAfter is { } since)
+        {
+            path = QueryHelpers.AddQueryString(path, "createdAtFrom",
+                since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        }
         string request = path;
         HashSet<string> seen = [];
         for (int page = 0; page < MaxPages; page++)
@@ -116,9 +123,9 @@ internal sealed record PluggyConnector(int Id, bool IsSandbox, bool IsOpenFinanc
 internal sealed record PluggyItem(Guid Id, PluggyConnector? Connector, string? Status, DateTimeOffset? ConsentExpiresAt);
 internal sealed record PluggyPage<T>(IReadOnlyList<T>? Results, int? TotalPages, string? Next);
 internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode);
-internal sealed record PluggyBill(Guid Id, string? DueDate);
+internal sealed record PluggyBill(Guid Id, string? DueDate, string? BillClosingDate);
 internal sealed record PluggyCard(Guid? BillId, string? PurchaseDate, int? InstallmentNumber, int? TotalInstallments,
-    string? BillForecastDate);
+    string? BillForecastDate, string? BillPostDate = null, string? PaymentType = null);
 internal sealed record PluggyTransaction(Guid Id, Guid AccountId, string? Date, string? Description, decimal Amount,
     string? Type, string? CurrencyCode, string? Status, string? Category, PluggyCard? CreditCardMetadata,
     string? BillForecastDate, string? OperationType = null);

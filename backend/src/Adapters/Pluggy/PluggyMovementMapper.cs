@@ -1,6 +1,7 @@
 using System.Globalization;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Enums;
+using HouseholdExpenseManager.Api.Rules;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
@@ -13,11 +14,11 @@ internal static class PluggyMovementMapper
     /// <param name="account">Conta externa à qual o movimento pertence.</param>
     /// <param name="kind">Tipo interno da conta.</param>
     /// <param name="movement">Observação recebida do provedor.</param>
-    /// <param name="billDates">Vencimentos das faturas da conta consultada.</param>
+    /// <param name="statements">Fechamentos e vencimentos das faturas da conta consultada.</param>
     /// <param name="connector">Conector verificado do item.</param>
     /// <returns>Movimento normalizado para validação e reconciliação.</returns>
     internal static IngestionMovementInput Map(Guid sourceId, PluggyAccount account, IngestionAccountKind kind,
-        PluggyTransaction movement, IReadOnlyDictionary<Guid, DateOnly> billDates, PluggyConnector connector)
+        PluggyTransaction movement, IReadOnlyDictionary<Guid, CardStatementCycle> statements, PluggyConnector connector)
     {
         if (movement.AccountId != account.Id || movement.Id == Guid.Empty)
         {
@@ -50,14 +51,7 @@ internal static class PluggyMovementMapper
         IngestionCardInput? card = null;
         if (operation == IngestionOperationHint.CardCharge)
         {
-            var metadata = movement.CreditCardMetadata;
-            DateOnly? due = metadata?.BillId is Guid bill && billDates.TryGetValue(bill, out DateOnly confirmed)
-                ? confirmed : null;
-            DateOnly? forecast = CivilDate(metadata?.BillForecastDate ?? movement.BillForecastDate);
-            card = new(due.HasValue ? IngestionBillingStatus.Confirmed
-                    : forecast.HasValue ? IngestionBillingStatus.Forecast : IngestionBillingStatus.Unknown,
-                CivilDate(metadata?.PurchaseDate), metadata?.InstallmentNumber, metadata?.TotalInstallments, due,
-                due is null && forecast is DateOnly month ? new DateOnly(month.Year, month.Month, 1) : null);
+            card = MapCard(movement, date, statements);
         }
         return new(sourceId, account.Id.ToString("D"), movement.Id.ToString("D"), date ?? DateOnly.MinValue,
             movement.Description ?? "", direction, Math.Abs(movement.Amount), movement.CurrencyCode ?? account.CurrencyCode ?? "",
@@ -67,6 +61,38 @@ internal static class PluggyMovementMapper
                 "POSTED" => IngestionSettlementStatus.Settled,
                 _ => null
             }, movement.Category, operation, card);
+    }
+
+    private static IngestionCardInput MapCard(PluggyTransaction movement, DateOnly? movementDate,
+        IReadOnlyDictionary<Guid, CardStatementCycle> statements)
+    {
+        var metadata = movement.CreditCardMetadata;
+        var purchase = CivilDate(metadata?.PurchaseDate);
+        if (metadata?.BillId is Guid bill && statements.TryGetValue(bill, out var statement))
+        {
+            return new(IngestionBillingStatus.Confirmed, purchase, metadata.InstallmentNumber,
+                metadata.TotalInstallments, statement.DueDate);
+        }
+
+        DateOnly? posting = CivilDate(metadata?.BillPostDate);
+        DateOnly? explicitMonth = ForecastMonth(metadata?.BillForecastDate) ?? ForecastMonth(movement.BillForecastDate);
+        // Uma parcela pode usar a data original da compra, que não identifica o ciclo da cobrança.
+        bool useMovementDate = metadata is not { BillId: not null } &&
+            metadata is not { InstallmentNumber: > 1 } && metadata is not { TotalInstallments: > 1 } &&
+            metadata is not { PaymentType: "INSTALLMENT" or "A_PRAZO" };
+        DateOnly? inferred = CardStatementCycle.EstimateMonth(statements.Values, posting,
+            explicitMonth is null && useMovementDate ? movementDate : null);
+        DateOnly? forecast = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth
+            ? null : explicitMonth ?? inferred;
+
+        return new(forecast.HasValue ? IngestionBillingStatus.Forecast : IngestionBillingStatus.Unknown,
+            purchase, metadata?.InstallmentNumber, metadata?.TotalInstallments, ForecastBillingMonth: forecast);
+    }
+
+    private static DateOnly? ForecastMonth(string? value)
+    {
+        var date = CivilDate(value is { Length: 7 } ? value + "-01" : value);
+        return date is { } month && month != DateOnly.MinValue ? CardStatementCycle.StartOfMonth(month) : null;
     }
 
     private static IngestionOperationHint? ClassifyOperation(PluggyTransaction movement, bool cardAccount,
@@ -89,6 +115,9 @@ internal static class PluggyMovementMapper
         };
     }
 
+    /// <summary>Lê a data civil de um campo de data ou timestamp do Pluggy preservando o dia informado.</summary>
+    /// <param name="value">Valor devolvido pelo provedor.</param>
+    /// <returns>Data civil válida ou nulo.</returns>
     internal static DateOnly? CivilDate(string? value) =>
         value is { Length: >= 10 } &&
         DateOnly.TryParseExact(value.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)

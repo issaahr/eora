@@ -110,6 +110,11 @@ O [contrato interno de ingestão](ingestion-contract.md) define os campos normal
 
 Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ingestão ao espaço. O worker abre um escopo novo e resolve o espaço a partir desse vínculo. O webhook assinado guarda apenas os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. Veja o [README do backend](../backend/README.md#publicação-e-pluggy-sandbox).
 
+`PluggyWireValues` concentra a tradução dos códigos textuais da API. As decisões de ingestão
+usam os enums do Eora para direção, tipo de conta e liquidação, e os enums do adaptador para
+operações e estados específicos do Pluggy. Um código de operação desconhecido é distinto de
+um campo ausente, pois a ausência pode permitir a classificação pela direção onde previsto.
+
 ### Lotes e reprocessamento
 
 Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.

@@ -111,12 +111,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         await foreach (var account in client.ReadAccountsAsync(connection.ItemId, cancellationToken))
         {
             if (account.ItemId != connection.ItemId || account.Id == Guid.Empty) throw new PluggyReadException();
-            var kind = account switch
-            {
-                { Type: "BANK" } => IngestionAccountKind.BankAccount,
-                { Type: "CREDIT", Subtype: "CREDIT_CARD" } => IngestionAccountKind.CreditCard,
-                _ => IngestionAccountKind.Unclassified
-            };
+            var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
             if (kind == IngestionAccountKind.Unclassified) continue;
             string externalAccount = account.Id.ToString("D");
             await store.InTransactionAsync(async () =>

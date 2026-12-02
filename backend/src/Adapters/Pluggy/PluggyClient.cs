@@ -23,11 +23,12 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
         {
             throw new PluggyReadException();
         }
-        if (item.Status is "LOGIN_ERROR" or "WAITING_USER_INPUT" or "WAITING_USER_ACTION" || item.ConsentExpiresAt <= now)
+        var state = PluggyWireValues.ParseItemState(item.Status);
+        if (state == PluggyItemState.RequiresReauthorization || item.ConsentExpiresAt <= now)
         {
             throw new PluggyReadException(reauthorizationRequired: true);
         }
-        if (item.Status != "UPDATED")
+        if (state != PluggyItemState.Updated)
         {
             throw new PluggyReadException();
         }

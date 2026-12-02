@@ -17,6 +17,7 @@ public sealed class PluggyMovementMapperTests
     [InlineData("OUTROS", "DEBIT", -40, IngestionOperationHint.CardCharge, IngestionDirection.Debit)]
     [InlineData(null, "CREDIT", 40, null, IngestionDirection.Credit)]
     [InlineData("PAGAMENTO", "DEBIT", 40, null, IngestionDirection.Debit)]
+    [InlineData("OPERACAO_NOVA", "DEBIT", 40, null, IngestionDirection.Debit)]
     public void ClassifiesCardOperationBeforeNormalizingAmount(string? operation, string type, int amount,
         IngestionOperationHint? expectedOperation, IngestionDirection expectedDirection)
     {
@@ -50,6 +51,17 @@ public sealed class PluggyMovementMapperTests
 
         Assert.Equal(isPurchase ? IngestionOperationHint.CardCharge : null, mapped.OperationHint);
         Assert.Equal(isPurchase ? IngestionDirection.Debit : IngestionDirection.Credit, mapped.Direction);
+    }
+
+    [Theory]
+    [InlineData("DEBIT", IngestionDirection.Debit)]
+    [InlineData("CREDIT", IngestionDirection.Credit)]
+    [InlineData("1", null)]
+    [InlineData("DIRECAO_NOVA", null)]
+    [InlineData(null, null)]
+    public void TranslatesOnlyKnownProviderDirections(string? value, IngestionDirection? expected)
+    {
+        Assert.Equal(expected, PluggyWireValues.ParseDirection(value));
     }
 
     [Theory]

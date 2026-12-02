@@ -33,13 +33,9 @@ internal static class PluggyMovementMapper
                 : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Fortaleza).DateTime);
         }
         bool cardAccount = kind == IngestionAccountKind.CreditCard;
-        var direction = movement.Type switch
-        {
-            "DEBIT" => IngestionDirection.Debit,
-            "CREDIT" => IngestionDirection.Credit,
-            _ => default
-        };
-        var operation = ClassifyOperation(movement, cardAccount, direction, connector);
+        var direction = PluggyWireValues.ParseDirection(movement.Type);
+        var providerOperation = PluggyWireValues.ParseOperation(movement.OperationType);
+        var operation = ClassifyOperation(movement, cardAccount, direction, providerOperation, connector);
         if (operation == IngestionOperationHint.CardCharge)
         {
             direction = IngestionDirection.Debit;
@@ -54,13 +50,9 @@ internal static class PluggyMovementMapper
             card = MapCard(movement, date, statements);
         }
         return new(sourceId, account.Id.ToString("D"), movement.Id.ToString("D"), date ?? DateOnly.MinValue,
-            movement.Description ?? "", direction, Math.Abs(movement.Amount), movement.CurrencyCode ?? account.CurrencyCode ?? "",
-            movement.Status switch
-            {
-                "PENDING" => IngestionSettlementStatus.Pending,
-                "POSTED" => IngestionSettlementStatus.Settled,
-                _ => null
-            }, movement.Category, operation, card);
+            movement.Description ?? "", direction.GetValueOrDefault(), Math.Abs(movement.Amount),
+            movement.CurrencyCode ?? account.CurrencyCode ?? "", PluggyWireValues.ParseSettlementStatus(movement.Status),
+            movement.Category, operation, card);
     }
 
     private static IngestionCardInput MapCard(PluggyTransaction movement, DateOnly? movementDate,
@@ -79,7 +71,7 @@ internal static class PluggyMovementMapper
         // Uma parcela pode usar a data original da compra, que não identifica o ciclo da cobrança.
         bool useMovementDate = metadata is not { BillId: not null } &&
             metadata is not { InstallmentNumber: > 1 } && metadata is not { TotalInstallments: > 1 } &&
-            metadata is not { PaymentType: "INSTALLMENT" or "A_PRAZO" };
+            !PluggyWireValues.IsInstallmentPayment(metadata?.PaymentType);
         DateOnly? inferred = CardStatementCycle.EstimateMonth(statements.Values, posting,
             explicitMonth is null && useMovementDate ? movementDate : null);
         DateOnly? forecast = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth
@@ -96,18 +88,18 @@ internal static class PluggyMovementMapper
     }
 
     private static IngestionOperationHint? ClassifyOperation(PluggyTransaction movement, bool cardAccount,
-        IngestionDirection direction, PluggyConnector connector)
+        IngestionDirection? direction, PluggyOperation operation, PluggyConnector connector)
     {
-        if (movement.OperationType == "PAGAMENTO_FATURA") return IngestionOperationHint.CardBillPayment;
+        if (operation == PluggyOperation.BillPayment) return IngestionOperationHint.CardBillPayment;
         if (!cardAccount) return null;
 
-        return movement.OperationType switch
+        return operation switch
         {
-            "CASHBACK" or "ESTORNO" => IngestionOperationHint.CardAdjustment,
-            null or "" or "OUTROS" or "TARIFA" when direction == IngestionDirection.Debit =>
+            PluggyOperation.Cashback or PluggyOperation.Reversal => IngestionOperationHint.CardAdjustment,
+            PluggyOperation.Unspecified or PluggyOperation.Other or PluggyOperation.Fee when direction == IngestionDirection.Debit =>
                 IngestionOperationHint.CardCharge,
             // O Sandbox básico pode enviar parcelas de compra como créditos negativos.
-            null or "" when connector is { IsSandbox: true, IsOpenFinance: false } &&
+            PluggyOperation.Unspecified when connector is { IsSandbox: true, IsOpenFinance: false } &&
                 direction == IngestionDirection.Credit && movement.Amount < 0 &&
                 movement.CreditCardMetadata is { InstallmentNumber: > 0 and var number, TotalInstallments: > 1 and var total } &&
                 number <= total => IngestionOperationHint.CardCharge,

@@ -30,6 +30,8 @@ const messages: Record<string, string> = {
   LedgerCurrencyUnavailable: 'Confira o valor equivalente em reais na origem.',
   UnknownBillingMonth: 'Aguarde a origem informar o mês da fatura.',
   MissingCardDetails: 'Confira os dados da cobrança na origem.',
+  CardAdjustmentNeedsReconciliation:
+    'Confira o cashback ou estorno na origem. O ajuste ainda não entrou no Livro-caixa.',
   AccountKindMismatch: 'Confira o tipo de conta vinculado à origem.',
   InvalidAmount: 'Confira se o valor é positivo e tem até duas casas decimais.',
   InvalidDescription: 'Corrija a descrição do movimento na origem.',

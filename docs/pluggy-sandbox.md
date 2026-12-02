@@ -81,4 +81,10 @@ docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --link-pluggy
 
 O comando confere o conector do item, registra o vínculo no espaço do usuário e agenda a leitura. Entre no Eora com esse usuário, abra **Importar → Pluggy Sandbox**, clique em **Atualizar estado** e confira o lote. Repetir o vínculo com o mesmo usuário e item agenda outra leitura.
 
+### Confira compras, pagamentos e ajustes
+
+- **Fluxo básico:** confira uma parcela que traga `billId` e compare o mês no Livro-caixa com o vencimento retornado por `/bills` para o mesmo cartão. Um crédito negativo com os dados de parcela pode ser reconhecido como compra nesse fluxo. Créditos sem evidência suficiente aparecem em revisão.
+- **Fluxo Open Finance:** crie um item Sandbox pelo cenário de sucesso do guia da Pluggy, usando apenas o CPF, o login e a senha fictícios publicados no guia. Consulte o `connector.id` desse item. Se diferir do configurado, use uma instalação de teste separada ou ajuste a configuração antes de testar o segundo fluxo. A instalação aceita um ID de conector Sandbox por vez. [Fluxo Open Finance fictício](https://docs.pluggy.ai/en/docs/guides/sandbox#7--open-finance-flow)
+- Compare os resultados de **Importar** com as operações da origem. Pagamentos sem evidência de cobertura e ajustes como cashback ficam em revisão e fora das despesas. Cobranças com mês previsto aparecem como **Fatura provisória** até chegar a confirmação. Os dados do Sandbox variam. As regressões no PostgreSQL usam respostas sintéticas para reproduzir os dois perfis e exercitar também a associação e a confirmação posterior da fatura.
+
 A entrega real de eventos é uma etapa separada de homologação. Ela usa uma URL pública HTTPS para `/api/pluggy/webhook` e pode ser conferida pelo HTTP `202` no Dashboard. [Requisitos do webhook](https://docs.pluggy.ai/en/reference/webhooks#url-requirements)

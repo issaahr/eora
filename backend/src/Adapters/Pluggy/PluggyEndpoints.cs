@@ -64,8 +64,7 @@ internal static class PluggyEndpoints
         {
             return Results.BadRequest();
         }
-        if (notification.Event is "item/updated" or "item/created" or "item/error" or
-            "transactions/created" or "transactions/updated")
+        if (PluggyWireValues.TriggersSync(notification.Event))
         {
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH received AS (

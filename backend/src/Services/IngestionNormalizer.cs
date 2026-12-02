@@ -72,12 +72,12 @@ public sealed class IngestionNormalizer(
             issues.Add(new(nameof(movement.ExternalAccountRef), IngestionIssueCode.UnclassifiedAccount));
         }
         else if (binding.Kind == IngestionAccountKind.CreditCard && movement.Card is null &&
-                 movement.OperationHint != IngestionOperationHint.CardBillPayment)
+                 movement.OperationHint is not (IngestionOperationHint.CardBillPayment or IngestionOperationHint.CardAdjustment))
         {
             issues.Add(new(nameof(movement.Card), IngestionIssueCode.MissingCardDetails));
         }
         else if (binding.Kind == IngestionAccountKind.BankAccount &&
-                 movement.OperationHint == IngestionOperationHint.CardCharge)
+                 movement.OperationHint is IngestionOperationHint.CardCharge or IngestionOperationHint.CardAdjustment)
         {
             issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.AccountKindMismatch));
         }
@@ -97,6 +97,10 @@ public sealed class IngestionNormalizer(
         if (movement.OperationHint == IngestionOperationHint.CardBillPayment)
         {
             issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.BillPaymentNeedsReconciliation));
+        }
+        if (movement.OperationHint == IngestionOperationHint.CardAdjustment)
+        {
+            issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.CardAdjustmentNeedsReconciliation));
         }
         return issues;
     }

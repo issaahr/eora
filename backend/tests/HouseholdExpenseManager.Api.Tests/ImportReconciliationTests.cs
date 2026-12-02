@@ -908,6 +908,197 @@ public sealed class ImportReconciliationTests
         Assert.Equal(ownerHistory.Items.Select(item => item.Id), reverted.Items.Select(item => item.Id));
     }
 
+    [PostgresFact]
+    public async Task PluggyCardSandboxProfilesKeepAdjustmentsOutOfExpensesAndConfirmOnlyTheirOwnBills()
+    {
+        using var sandbox = new CardSandboxFixture();
+        await using var factory = CreateFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Pluggy:Enabled", "true");
+            builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:WebhookSecret", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:SandboxConnectorId", sandbox.ConnectorId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            builder.ConfigureServices(services =>
+            {
+                services.Remove(services.Single(service => service.ServiceType == typeof(IHostedService) &&
+                    service.ImplementationType == typeof(PluggySyncWorker)));
+                services.AddScoped(provider => new PluggyClient(sandbox.Client, provider.GetRequiredService<PluggyOptions>()));
+            });
+        });
+        var (user, _) = await CreateUsersAsync(factory);
+        await InWorkspaceAsync(factory, user.Workspace.Id, async services =>
+        {
+            var database = services.GetRequiredService<AppDbContext>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            foreach (var itemId in new[] { sandbox.BasicItem, sandbox.OpenFinanceItem })
+            {
+                Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+                database.PluggyConnections.Add(new PluggyConnection
+                {
+                    ItemId = itemId, SourceId = source, WorkspaceId = user.Workspace.Id,
+                    NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+                });
+            }
+            return await database.SaveChangesAsync();
+        });
+
+        var worker = new PluggySyncWorker(factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<PluggySyncWorker>.Instance);
+        Assert.True(await worker.ProcessNextAsync(default));
+        Assert.True(await worker.ProcessNextAsync(default));
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: user.Username);
+
+        async Task<ImportItemResult[]> ReadItemsAsync()
+        {
+            var batches = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+            return (await Task.WhenAll(batches.Items.Select(batch =>
+                client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{batch.Id}"))))
+                .SelectMany(batch => batch!.Items).ToArray();
+        }
+
+        var statuses = (await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
+        Assert.Equal(2, statuses.Length);
+        Assert.All(statuses, status => Assert.Equal("Ready", status.Status));
+        var items = await ReadItemsAsync();
+        Assert.All(items.Where(item => item.Description == "Crédito sintético de recompensa"), item =>
+        {
+            Assert.Equal(ImportItemStatus.NeedsReview, item.Status);
+            Assert.Equal(IngestionIssueCode.CardAdjustmentNeedsReconciliation, Assert.Single(item.Issues).Code);
+        });
+        Assert.Equal(100, items.Count(item => item.Issues.Any(
+            issue => issue.Code == IngestionIssueCode.CardAdjustmentNeedsReconciliation)));
+        Assert.Equal(2, items.Count(item => item.Reason == nameof(ImportItemReason.BillCoverageIncomplete)));
+        Assert.Equal(19, items.Count(item => item.Issues.Any(issue => issue.Code == IngestionIssueCode.MissingCardDetails)));
+        Assert.Equal(2, items.Count(item => item.Status == ImportItemStatus.Provisional && item.ForecastBillingMonth == November));
+        Assert.Equal(2, items.Count(item => item.Issues.Any(issue => issue.Code == IngestionIssueCode.UnknownBillingMonth)));
+        int purchaseId = Assert.Single(items, item => item.Status == ImportItemStatus.Imported).TransactionId!.Value;
+
+        async Task<MonthlyHistoryResponse> ReadHistoryAsync(DateOnly month) =>
+            (await client.GetFromJsonAsync<MonthlyHistoryResponse>($"/api/transaction/history/paged?month={month:yyyy-MM-dd}"))!;
+
+        Assert.Equal("0.00", (await ReadHistoryAsync(October)).ExpenseDecimal);
+        Assert.Equal("51.25", (await ReadHistoryAsync(November)).ExpenseDecimal);
+
+        async Task RefreshOpenFinanceAsync()
+        {
+            await InWorkspaceAsync(factory, user.Workspace.Id, services =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                return services.GetRequiredService<AppDbContext>().PluggyConnections
+                    .Where(item => item.ItemId == sandbox.OpenFinanceItem)
+                    .ExecuteUpdateAsync(update => update.SetProperty(item => item.NextAttemptAt, now)
+                        .SetProperty(item => item.LastSignalAt, now));
+            });
+            Assert.True(await worker.ProcessNextAsync(default));
+        }
+
+        sandbox.ConfirmForecast = true;
+        await RefreshOpenFinanceAsync();
+        await RefreshOpenFinanceAsync();
+        var confirmed = await ReadHistoryAsync(November);
+        Assert.Equal("61.25", confirmed.ExpenseDecimal);
+        Assert.Equal(2, confirmed.TotalCount);
+        Assert.Contains(confirmed.Items, item => item.Id == purchaseId);
+        Assert.Equal("0.00", (await ReadHistoryAsync(October)).ExpenseDecimal);
+    }
+
+    private sealed class CardSandboxFixture : HttpMessageHandler
+    {
+        private readonly Guid basicCard = Guid.NewGuid();
+        private readonly Guid openFinanceCard = Guid.NewGuid();
+        private readonly Guid basicBill = Guid.NewGuid();
+        private readonly Guid previousBill = Guid.NewGuid();
+        private readonly Guid openFinanceBill = Guid.NewGuid();
+        private readonly Guid forecastPurchase = Guid.NewGuid();
+        private readonly Guid cyclePurchase = Guid.NewGuid();
+        private readonly Guid conflictingPurchase = Guid.NewGuid();
+        private readonly Guid wrongCardPurchase = Guid.NewGuid();
+        private readonly Guid basicPurchase = Guid.NewGuid();
+        private readonly Guid[] ambiguousCredits = Enumerable.Range(0, 19).Select(_ => Guid.NewGuid()).ToArray();
+        private readonly Guid[] cashbacks = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToArray();
+        private readonly Guid[] payments = [Guid.NewGuid(), Guid.NewGuid()];
+
+        internal Guid BasicItem { get; } = Guid.NewGuid();
+        internal Guid OpenFinanceItem { get; } = Guid.NewGuid();
+        internal int ConnectorId { get; } = Random.Shared.Next(100_000, 200_000);
+        internal bool ConfirmForecast { get; set; }
+        internal HttpClient Client { get; }
+
+        internal CardSandboxFixture() =>
+            Client = new(this, disposeHandler: false) { BaseAddress = new Uri("https://api.pluggy.ai") };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Uri uri = request.RequestUri!;
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+            bool basic = query.GetValueOrDefault("itemId") == BasicItem.ToString("D") ||
+                query.GetValueOrDefault("accountId") == basicCard.ToString("D");
+            object payload = uri.AbsolutePath switch
+            {
+                "/auth" => new { apiKey = Guid.NewGuid().ToString("N") },
+                "/accounts" => new
+                {
+                    results = new[]
+                    {
+                        new { id = basic ? basicCard : openFinanceCard, itemId = basic ? BasicItem : OpenFinanceItem,
+                            type = "CREDIT", subtype = "CREDIT_CARD", currencyCode = "BRL" }
+                    }
+                },
+                "/bills" => new
+                {
+                    results = basic
+                        ? new[] { Bill(basicBill, "2026-11-09", "2026-11-02") }
+                        : new[] { Bill(previousBill, "2026-10-09", "2026-10-02"), Bill(openFinanceBill, "2026-11-09", "2026-11-02") }
+                },
+                "/v2/transactions" when !query.ContainsKey("dateFrom") =>
+                    new { results = basic ? BasicMovements() : OpenFinanceMovements() },
+                _ when uri.AbsolutePath.StartsWith("/items/", StringComparison.Ordinal) => new
+                {
+                    id = Guid.Parse(uri.Segments.Last()), status = "UPDATED",
+                    connector = new
+                    {
+                        id = ConnectorId, isSandbox = true,
+                        isOpenFinance = uri.Segments.Last() == OpenFinanceItem.ToString("D")
+                    }
+                },
+                _ => throw new InvalidOperationException()
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(payload) });
+        }
+
+        private IEnumerable<object> BasicMovements() =>
+            ambiguousCredits.Select(id => Movement(id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m))
+                .Append(Movement(basicPurchase, basicCard, "Parcela sintética", "CREDIT", -51.25m,
+                    metadata: new { billId = basicBill, installmentNumber = 2, totalInstallments = 3 }));
+
+        private IEnumerable<object> OpenFinanceMovements() =>
+            cashbacks.Select(id => Movement(id, openFinanceCard, "Crédito sintético de recompensa", "DEBIT", 19m,
+                    "CASHBACK", new { billPostDate = "2026-10-29", billForecastDate = "2026-11" }))
+                .Append(Movement(payments[0], openFinanceCard, "Pagamento sintético vinculado", "CREDIT", -37m,
+                    "PAGAMENTO_FATURA", new { billId = openFinanceBill }))
+                .Append(Movement(payments[1], openFinanceCard, "Pagamento sintético sem fatura", "CREDIT", -29m,
+                    "PAGAMENTO_FATURA", date: "2025-04-29T00:00:00Z"))
+                .Append(Movement(forecastPurchase, openFinanceCard, "Compra sintética com previsão", "DEBIT", 10m,
+                    metadata: new { billForecastDate = "2026-11", billId = ConfirmForecast ? openFinanceBill : (Guid?)null }))
+                .Append(Movement(cyclePurchase, openFinanceCard, "Compra sintética no ciclo", "DEBIT", 17m,
+                    metadata: new { billPostDate = "2026-10-29" }))
+                .Append(Movement(conflictingPurchase, openFinanceCard, "Compra sintética com datas conflitantes", "DEBIT", 19m,
+                    metadata: new { billPostDate = "2026-10-29", billForecastDate = "2026-10" }))
+                .Append(Movement(wrongCardPurchase, openFinanceCard, "Compra sintética com fatura externa", "DEBIT", 25m,
+                    metadata: new { billId = basicBill }));
+
+        private static object Bill(Guid id, string dueDate, string billClosingDate) => new { id, dueDate, billClosingDate };
+
+        private static object Movement(Guid id, Guid accountId, string description, string type, decimal amount,
+            string? operation = null, object? metadata = null, string date = "2026-10-29T00:00:00Z") => new
+            {
+                id, accountId, description, type, amount, currencyCode = "BRL", date,
+                status = "POSTED", operationType = operation, creditCardMetadata = metadata
+            };
+    }
+
     private sealed class SandboxFixture : HttpMessageHandler
     {
         private readonly Guid firstAccount = Guid.NewGuid();

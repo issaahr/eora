@@ -10,7 +10,12 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     private const int MaxPages = 500;
     private string? apiKey;
 
-    internal async Task EnsureSandboxItemAsync(Guid itemId, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>Confirma o vínculo com o conector Sandbox configurado e o estado do item.</summary>
+    /// <param name="itemId">Referência externa do item.</param>
+    /// <param name="now">Instante usado para verificar a validade do consentimento.</param>
+    /// <param name="cancellationToken">Cancelamento da consulta.</param>
+    /// <returns>O conector verificado para a leitura do item.</returns>
+    internal async Task<PluggyConnector> EnsureSandboxItemAsync(Guid itemId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var item = await ReadAsync<PluggyItem>($"/items/{itemId:D}", cancellationToken);
         if (item.Id != itemId || item.Connector is not { IsSandbox: true } connector ||
@@ -18,14 +23,16 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
         {
             throw new PluggyReadException();
         }
-        if (item.Status is "LOGIN_ERROR" or "WAITING_USER_INPUT" or "WAITING_USER_ACTION" || item.ConsentExpiresAt <= now)
+        var state = PluggyWireValues.ParseItemState(item.Status);
+        if (state == PluggyItemState.RequiresReauthorization || item.ConsentExpiresAt <= now)
         {
             throw new PluggyReadException(reauthorizationRequired: true);
         }
-        if (item.Status != "UPDATED")
+        if (state != PluggyItemState.Updated)
         {
             throw new PluggyReadException();
         }
+        return connector;
     }
 
     internal IAsyncEnumerable<PluggyAccount> ReadAccountsAsync(Guid itemId, CancellationToken cancellationToken) =>
@@ -34,14 +41,21 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     internal IAsyncEnumerable<PluggyBill> ReadBillsAsync(Guid accountId, CancellationToken cancellationToken) =>
         ReadPagesAsync<PluggyBill>($"/bills?accountId={accountId:D}", cancellationToken);
 
+    /// <summary>Pagina o histórico disponível ou, em leitura incremental, os movimentos criados desde o marcador.</summary>
+    /// <param name="accountId">Conta externa já vinculada ao item.</param>
+    /// <param name="createdAfter">Marcador da leitura incremental. Nulo para uma leitura completa.</param>
+    /// <param name="cancellationToken">Cancelamento da leitura.</param>
+    /// <returns>Páginas de movimentos na ordem entregue pelo provedor.</returns>
     internal async IAsyncEnumerable<IReadOnlyList<PluggyTransaction>> ReadTransactionsAsync(
-        Guid accountId, DateOnly from, DateTimeOffset? createdAfter,
+        Guid accountId, DateTimeOffset? createdAfter,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string path = $"/v2/transactions?accountId={accountId:D}";
-        path = createdAfter is { } since
-            ? QueryHelpers.AddQueryString(path, "createdAtFrom", since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
-            : QueryHelpers.AddQueryString(path, "dateFrom", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        if (createdAfter is { } since)
+        {
+            path = QueryHelpers.AddQueryString(path, "createdAtFrom",
+                since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        }
         string request = path;
         HashSet<string> seen = [];
         for (int page = 0; page < MaxPages; page++)
@@ -106,12 +120,13 @@ internal sealed class PluggyReadException(bool reauthorizationRequired = false, 
 }
 
 internal sealed record PluggyApiKey(string ApiKey);
-internal sealed record PluggyConnector(int Id, bool IsSandbox);
+internal sealed record PluggyConnector(int Id, bool IsSandbox, bool IsOpenFinance = false);
 internal sealed record PluggyItem(Guid Id, PluggyConnector? Connector, string? Status, DateTimeOffset? ConsentExpiresAt);
 internal sealed record PluggyPage<T>(IReadOnlyList<T>? Results, int? TotalPages, string? Next);
 internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode);
-internal sealed record PluggyBill(Guid Id, string? DueDate);
+internal sealed record PluggyBill(Guid Id, string? DueDate, string? BillClosingDate);
 internal sealed record PluggyCard(Guid? BillId, string? PurchaseDate, int? InstallmentNumber, int? TotalInstallments,
-    string? BillForecastDate);
+    string? BillForecastDate, string? BillPostDate = null, string? PaymentType = null);
 internal sealed record PluggyTransaction(Guid Id, Guid AccountId, string? Date, string? Description, decimal Amount,
-    string? Type, string? CurrencyCode, string? Status, string? Category, PluggyCard? CreditCardMetadata, string? BillForecastDate);
+    string? Type, string? CurrencyCode, string? Status, string? Category, PluggyCard? CreditCardMetadata,
+    string? BillForecastDate, string? OperationType = null);

@@ -105,20 +105,13 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         var accounts = services.GetRequiredService<IAccountService>();
         var imports = services.GetRequiredService<IImportService>();
         var store = services.GetRequiredService<IImportStore>();
-        await client.EnsureSandboxItemAsync(connection.ItemId, started, cancellationToken);
-        DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(started, PluggyMovementMapper.Fortaleza).DateTime);
+        var connector = await client.EnsureSandboxItemAsync(connection.ItemId, started, cancellationToken);
         bool fullRefresh = connection.LastSuccessAt is null || connection.LastSignalAt > connection.LastSuccessAt;
-        DateOnly from = today.AddYears(-1);
         DateTimeOffset? createdAfter = fullRefresh ? null : connection.LastSuccessAt - WatermarkOverlap;
         await foreach (var account in client.ReadAccountsAsync(connection.ItemId, cancellationToken))
         {
             if (account.ItemId != connection.ItemId || account.Id == Guid.Empty) throw new PluggyReadException();
-            var kind = account switch
-            {
-                { Type: "BANK" } => IngestionAccountKind.BankAccount,
-                { Type: "CREDIT", Subtype: "CREDIT_CARD" } => IngestionAccountKind.CreditCard,
-                _ => IngestionAccountKind.Unclassified
-            };
+            var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
             if (kind == IngestionAccountKind.Unclassified) continue;
             string externalAccount = account.Id.ToString("D");
             await store.InTransactionAsync(async () =>
@@ -129,21 +122,22 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
                 await references.BindAccountAsync(connection.SourceId, externalAccount, added.Id, kind, cancellationToken);
             }, cancellationToken);
 
-            Dictionary<Guid, DateOnly> bills = [];
+            Dictionary<Guid, CardStatementCycle> bills = [];
             if (kind == IngestionAccountKind.CreditCard)
             {
                 await foreach (var bill in client.ReadBillsAsync(account.Id, cancellationToken))
                 {
-                    if (PluggyMovementMapper.CivilDate(bill.DueDate) is DateOnly due)
+                    if (bill.Id != Guid.Empty && PluggyMovementMapper.CivilDate(bill.DueDate) is DateOnly due &&
+                        due != DateOnly.MinValue)
                     {
-                        bills[bill.Id] = due;
+                        bills[bill.Id] = new(PluggyMovementMapper.CivilDate(bill.BillClosingDate), due);
                     }
                 }
             }
-            await foreach (var page in client.ReadTransactionsAsync(account.Id, from, createdAfter, cancellationToken))
+            await foreach (var page in client.ReadTransactionsAsync(account.Id, createdAfter, cancellationToken))
             {
                 foreach (var chunk in page.Select(movement => PluggyMovementMapper.Map(connection.SourceId, account, kind,
-                    movement, bills)).Chunk(ImportBatchRules.MaxMovements))
+                    movement, bills, connector)).Chunk(ImportBatchRules.MaxMovements))
                 {
                     await ProcessChunkAsync(services, imports, store, connection, chunk, cancellationToken);
                 }

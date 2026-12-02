@@ -55,7 +55,11 @@ cp env/backend/.env.example env/backend/.env
 cp env/backend/postgres/.env.example env/backend/postgres/.env
 ```
 
-Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e os mesmos banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API. Se você já usava um `.env` na raiz, copie os valores existentes para os arquivos correspondentes antes de subir o Compose.
+Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e a porta interna `5432`, com o mesmo banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API.
+
+Se você já tem `env/backend/.env`, inclua `ASPNETCORE_ENVIRONMENT=Development` para rodar a API localmente. Se usava `EORA_FRONTEND_ORIGIN`, transfira a origem para `Security__AllowedOrigins__0` no arquivo da API.
+
+O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT` e `EORA_POSTGRES_PORT` para mudar as portas publicadas no host. Se trocar a porta do frontend, ajuste as origens `Security__AllowedOrigins__0` e `Security__AllowedOrigins__1` em `env/backend/.env`. Se trocar a porta pública da API, atualize `VITE_API_URL` em `env/frontend/.env`.
 
 Suba a aplicação:
 

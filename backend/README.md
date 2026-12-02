@@ -65,7 +65,7 @@ dotnet run
 
 Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o PostgreSQL em rede privada. Injete `ConnectionStrings__DefaultConnection` no servidor pelo gerenciador de segredos do ambiente e configure `AllowedHosts` com os hosts da API. Configure os IPs de proxies confiáveis em `Security__TrustedProxies__0`, `Security__TrustedProxies__1` e assim por diante. O proxy deve substituir `X-Forwarded-For` e `X-Forwarded-Proto` ao encaminhar a requisição. A API considera apenas o proxy imediato configurado. Fora de desenvolvimento a API redireciona HTTP para HTTPS.
 
-Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, `EORA_FRONTEND_ORIGIN` ajusta a origem do frontend. O Swagger está disponível em desenvolvimento.
+Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, configure o ambiente da API e as origens personalizadas em `env/backend/.env`. O Swagger está disponível em desenvolvimento.
 
 ## Publicação e Pluggy Sandbox
 
@@ -79,20 +79,12 @@ Forneça a conexão do banco pelo gerenciador de segredos. Na borda HTTPS, encam
 `/swagger` e `/health` à API e as demais rotas ao frontend na mesma origem. O proxy fornece
 `X-Forwarded-For` e `X-Forwarded-Proto`.
 
-Para testar a leitura do Sandbox localmente, mantenha as portas em loopback. Use um item
-sintético Pluggy Bank de uma aplicação dedicada. Configure `Pluggy__Enabled=true`,
-`Pluggy__SandboxConnectorId` com o ID do conector, `Demo__Enabled=false` e as variáveis
-`Pluggy__ClientId`, `Pluggy__ClientSecret` e `Pluggy__WebhookSecret` no servidor.
-Com o Compose rodando e um usuário fictício provisionado, vincule o item:
+O Pluggy Sandbox pode ser testado localmente com um item fictício, mantendo as portas em
+loopback. O guia cobre a obtenção de cada variável, o vínculo por usuário e a conferência
+do lote. [Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
 
-```powershell
-docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --link-pluggy USUARIO_FICTICIO ITEM_SANDBOX
-```
-
-Entre no Eora e acompanhe o lote em **Importar**. Para validar a entrega de eventos,
-registre o endpoint público HTTPS `/api/pluggy/webhook` no ambiente separado de homologação
-e confira a resposta `202` no Dashboard. A prova com Meu Pluggy pessoal é feita localmente
-pelo titular, com registro apenas das conclusões de cobertura. [Sandbox oficial](https://docs.pluggy.ai/en/docs/guides/sandbox) · [Webhooks do Pluggy](https://docs.pluggy.ai/en/reference/webhooks) · [HEM-11](https://github.com/issaahr/eora/issues/11)
+A prova com Meu Pluggy pessoal é feita localmente pelo titular, com registro apenas das
+conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)
 
 ## Acesso individual
 

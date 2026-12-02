@@ -111,7 +111,7 @@ internal sealed class ImportService(
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
                 movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId,
-                (superseded ? ImportItemReason.SourceChangeSuperseded : item.Reason)?.ToString(),
+                superseded ? ImportItemReason.SourceChangeSuperseded : item.Reason,
                 issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
                 change is { } current
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))

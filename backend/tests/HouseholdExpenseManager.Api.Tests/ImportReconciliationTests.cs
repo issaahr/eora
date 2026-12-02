@@ -112,12 +112,20 @@ public sealed class ImportReconciliationTests
         Assert.Contains("operacao", preview.Rows[2].Errors.Keys);
         using var response = await SendSpreadsheetAsync(client, "confirm", "faturas.csv", file, csrf, mapping, preview.PreviewToken);
         response.EnsureSuccessStatusCode();
-        var detail = (await response.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        var body = await response.Content.ReadAsStringAsync();
+        var detail = JsonSerializer.Deserialize<ImportBatchDetail>(body, JsonSerializerOptions.Web)!;
         Assert.All(detail.Items, item =>
         {
             Assert.Equal(ImportItemStatus.NeedsReview, item.Status);
-            Assert.Equal("BillCoverageIncomplete", item.Reason);
+            Assert.Equal(ImportItemReason.BillCoverageIncomplete, item.Reason);
             Assert.False(item.CanConfirmBillingDate);
+        });
+        using var json = JsonDocument.Parse(body);
+        Assert.All(json.RootElement.GetProperty("items").EnumerateArray(), item =>
+        {
+            Assert.Equal("BillCoverageIncomplete", item.GetProperty("reason").GetString());
+            var issue = Assert.Single(item.GetProperty("issues").EnumerateArray());
+            Assert.Equal("BillPaymentNeedsReconciliation", issue.GetProperty("code").GetString());
         });
         var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
         Assert.Empty(history.Items);
@@ -581,7 +589,7 @@ public sealed class ImportReconciliationTests
         Assert.True(history.Items.Single(entry => entry.Id == id).CategoryManuallySet);
 
         Guid changed = await RecordAsync(factory, workspace, replacement with { Amount = 90.00m });
-        Assert.Equal("SourceMovementChanged", Assert.Single((await RetryAsync(client, changed)).Items).Reason);
+        Assert.Equal(ImportItemReason.SourceMovementChanged, Assert.Single((await RetryAsync(client, changed)).Items).Reason);
         await AssertOctoberTotalsAsync(client, "95.43", "83.42");
 
         Guid spreadsheet = await InWorkspaceAsync(factory, workspace, async services =>
@@ -666,7 +674,7 @@ public sealed class ImportReconciliationTests
             return await database.SaveChangesAsync();
         });
         Guid deleted = await RecordAsync(factory, workspace, first);
-        Assert.Equal("LedgerEntryRemoved", Assert.Single((await RetryAsync(client, deleted)).Items).Reason);
+        Assert.Equal(ImportItemReason.LedgerEntryRemoved, Assert.Single((await RetryAsync(client, deleted)).Items).Reason);
         await AssertOctoberTotalsAsync(client, "178.85", "0.00");
     }
 
@@ -718,7 +726,7 @@ public sealed class ImportReconciliationTests
         var olderDetail = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{olderVersion}"))!;
         var supersededItem = Assert.Single(olderDetail.Items);
         Assert.Null(supersededItem.SourceChange);
-        Assert.Equal("SourceChangeSuperseded", supersededItem.Reason);
+        Assert.Equal(ImportItemReason.SourceChangeSuperseded, supersededItem.Reason);
 
         var history = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
         Assert.Equal("23.45", history.ExpenseDecimal);
@@ -727,7 +735,7 @@ public sealed class ImportReconciliationTests
         using var olderWithCurrentVersion = await PostAsync(client, oldPath, new ResolveImportSourceChangeRequest(true, entry.Version));
         Assert.Equal(HttpStatusCode.Conflict, olderWithCurrentVersion.StatusCode);
         var retriedOlder = Assert.Single((await RetryAsync(client, olderVersion)).Items);
-        Assert.Equal("SourceChangeSuperseded", retriedOlder.Reason);
+        Assert.Equal(ImportItemReason.SourceChangeSuperseded, retriedOlder.Reason);
         Assert.Null(retriedOlder.SourceChange);
         var afterRetry = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
         Assert.Equal("23.45", afterRetry.ExpenseDecimal);
@@ -752,11 +760,11 @@ public sealed class ImportReconciliationTests
 
         var initial = await RunAsync(firstClient, 1);
         Assert.Contains(initial.Items, item => item.Status == ImportItemStatus.Provisional);
-        Assert.Contains(initial.Items, item => item.Reason == "BillCoverageIncomplete");
+        Assert.Contains(initial.Items, item => item.Reason == ImportItemReason.BillCoverageIncomplete);
         Assert.Equal(initial.Batch.Id, (await RunAsync(firstClient, 1)).Batch.Id);
         var update = await RunAsync(firstClient, 2);
         Assert.Contains(update.Items, item => item.Status == ImportItemStatus.PossibleDuplicate);
-        Assert.Contains(update.Items, item => item.Reason == "SourceMovementChanged");
+        Assert.Contains(update.Items, item => item.Reason == ImportItemReason.SourceMovementChanged);
         Assert.Contains(update.Items, item => item.Description == "Pagamento de fatura fictícia" &&
             item.Status == ImportItemStatus.Imported);
         using var forbidden = await secondClient.GetAsync($"/api/imports/{initial.Batch.Id}");
@@ -969,7 +977,7 @@ public sealed class ImportReconciliationTests
         });
         Assert.Equal(100, items.Count(item => item.Issues.Any(
             issue => issue.Code == IngestionIssueCode.CardAdjustmentNeedsReconciliation)));
-        Assert.Equal(2, items.Count(item => item.Reason == nameof(ImportItemReason.BillCoverageIncomplete)));
+        Assert.Equal(2, items.Count(item => item.Reason == ImportItemReason.BillCoverageIncomplete));
         Assert.Equal(19, items.Count(item => item.Issues.Any(issue => issue.Code == IngestionIssueCode.MissingCardDetails)));
         Assert.Equal(2, items.Count(item => item.Status == ImportItemStatus.Provisional && item.ForecastBillingMonth == November));
         Assert.Equal(2, items.Count(item => item.Issues.Any(issue => issue.Code == IngestionIssueCode.UnknownBillingMonth)));
@@ -1391,7 +1399,8 @@ public sealed class ImportReconciliationTests
         Guid provisional = await RecordAsync(factory, workspace, charge);
         Assert.Equal(ImportItemStatus.Provisional, Assert.Single((await RetryAsync(client, provisional)).Items).Status);
         Guid paymentBatch = await RecordAsync(factory, workspace, pay);
-        Assert.Equal("BillCoverageIncomplete", Assert.Single((await RetryAsync(client, paymentBatch)).Items).Reason);
+        Assert.Equal(ImportItemReason.BillCoverageIncomplete,
+            Assert.Single((await RetryAsync(client, paymentBatch)).Items).Reason);
         Guid confirmed = await RecordAsync(factory, workspace, charge with
         {
             Card = charge.Card! with

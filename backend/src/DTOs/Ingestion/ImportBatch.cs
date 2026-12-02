@@ -16,6 +16,7 @@ public enum ImportItemStatus
     Failed
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ImportItemReason>))]
 public enum ImportItemReason
 {
     SourceMovementChanged = 1,
@@ -49,7 +50,7 @@ public sealed record ImportSourceChange(uint Version, ImportFinancialValues Curr
 
 public sealed record ImportItemResult(
     int Number, string Description, string AmountDecimal, string Currency, DateOnly Date, DateOnly? ForecastBillingMonth,
-    ImportItemStatus Status, int Attempts, int? TransactionId, string? Reason,
+    ImportItemStatus Status, int Attempts, int? TransactionId, ImportItemReason? Reason,
     IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches, bool CanConfirmBillingDate = false,
     ImportSourceChange? SourceChange = null);
 

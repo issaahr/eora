@@ -28,6 +28,41 @@ export type ImportStatus =
   | 'Invalid'
   | 'Failed';
 
+export type ImportItemReason =
+  | 'SourceMovementChanged'
+  | 'LedgerEntryRemoved'
+  | 'PossibleDuplicate'
+  | 'BillCoverageIncomplete'
+  | 'ProcessingFailed'
+  | 'BillPaymentConflict'
+  | 'SourceChangeDismissed'
+  | 'SourceChangeSuperseded';
+
+export type IngestionIssueCode =
+  | 'InvalidSourceReference'
+  | 'InvalidExternalReference'
+  | 'InvalidMovementDate'
+  | 'InvalidDescription'
+  | 'InvalidDirection'
+  | 'InvalidAmount'
+  | 'InvalidCurrency'
+  | 'InvalidSettlementStatus'
+  | 'InvalidOperationHint'
+  | 'InvalidCardDetails'
+  | 'InvalidBillingDetails'
+  | 'InvalidInstallments'
+  | 'SourceUnavailable'
+  | 'UnlinkedAccount'
+  | 'LedgerCurrencyUnavailable'
+  | 'UnknownBillingMonth'
+  | 'BillPaymentNeedsReconciliation'
+  | 'UnclassifiedAccount'
+  | 'MissingCardDetails'
+  | 'AccountKindMismatch'
+  | 'InvalidSuggestedCategory'
+  | 'InvalidBillPaymentEvidence'
+  | 'CardAdjustmentNeedsReconciliation';
+
 export type ImportMatch = {
   id: number;
   description: string;
@@ -57,8 +92,8 @@ export type ImportItem = {
   date: string;
   forecastBillingMonth: string | null;
   status: ImportStatus;
-  reason: string | null;
-  issues: { field: string; code: string }[];
+  reason: ImportItemReason | null;
+  issues: { field: string; code: IngestionIssueCode }[];
   matches: ImportMatch[];
   sourceChange?: ImportSourceChange | null;
 };

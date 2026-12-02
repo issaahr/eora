@@ -114,8 +114,13 @@ Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ing
 usam os enums do Eora para direção, tipo de conta e liquidação, e os enums do adaptador para
 operações e estados específicos do Pluggy. Um código de operação desconhecido é distinto de
 um campo ausente, pois a ausência pode permitir a classificação pela direção onde previsto.
+Por exemplo, `DEBIT` é lido como `IngestionDirection.Debit` antes da classificação do movimento.
 
 ### Lotes e reprocessamento
+
+Os motivos do item e os códigos das pendências permanecem tipados até a serialização. A API
+publica os nomes dos enums como texto. Importar usa tipos fechados para os códigos conhecidos
+e oferece uma mensagem genérica quando recebe um código que ainda não conhece.
 
 Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.
 

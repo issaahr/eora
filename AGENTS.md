@@ -18,6 +18,7 @@
 
 - Mantenha em controllers o tratamento HTTP, em validators a validação da entrada, em services as regras financeiras e em EF Core a persistência.
 - Modele conjuntos fechados de negócio com enums e centralize valores fixos das regras em constantes nomeadas. Reaproveite as definições existentes e converta valores específicos de fornecedores nos adaptadores.
+- Converta direções, operações, estados e tipos recebidos como texto na fronteira do adaptador, antes de tomar decisões de negócio. Reutilize o enum do domínio quando o significado for equivalente e use um enum do adaptador para conceitos do fornecedor. Mantenha a grafia do protocolo no parser e nas fixtures que reproduzem o payload. Trate valores desconhecidos separadamente dos ausentes quando produzirem resultados diferentes.
 - Ao alterar um contrato, alinhe DTOs, validação da API, schema do formulário e restrições do banco. Declare no Swagger os códigos de resposta que o endpoint realmente retorna.
 - Documente métodos públicos de controllers e serviços com comentários XML. Use `<summary>`, `<param>` e `<returns>` conforme o contrato. Quando a interface do próprio projeto já documentar o contrato, use `<inheritdoc />` na implementação.
 - Ao adicionar ou alterar um fluxo público da API, documente o contrato no Swagger e mantenha um exemplo reproduzível com dados fictícios no README do backend.
@@ -28,11 +29,13 @@
 - Ao tratar erros de API no Livro-caixa ou em Importar, reutilize `readApiFailure`. Preserve nos hooks a decisão de recarregar e nas páginas a apresentação e o foco.
 - Use Zod para dar feedback imediato no formulário. A API aplica a validação definitiva.
 - Mantenha os tipos de requisição e resposta em `frontend/src/types`. A página coordena o fluxo, os formulários cuidam dos próprios campos e validações, e a tabela recebe dados e ações por props.
+- Use uniões de tipos para estados e códigos fechados da API. Ao exibir um código recebido, trate valores desconhecidos com uma mensagem genérica e exija um código conhecido quando ele determinar uma ação.
 - Use paleta, tipografia, variantes e espaçamento do tema MUI. Mantenha o visual provisório até a V0 ser fechada e use os mockups como referência de fluxo nessa etapa.
 - Preserve centavos de ponta a ponta. No Livro-caixa, envie o valor como texto decimal, use `amountDecimal` na edição e na exibição, e mantenha `decimal` no backend.
 
 ## Verificação
 
+- Antes de concluir alterações em adaptadores, ingestão ou contratos, revise no diff os `switch`, padrões e comparações com literais textuais. Quando um valor de conjunto fechado decidir um comportamento, confira se há um enum ou tipo reutilizável e se a conversão ocorre na fronteira. Cubra valores conhecidos, ausentes e desconhecidos quando eles produzirem resultados diferentes.
 - Rode `dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj` a partir da raiz para verificar o backend.
 - Em `frontend/`, rode `npm run lint`, `npm run test:run` e `npm run build`.
 - Ao alterar um fluxo que atravessa a interface e a API, verifique o cenário de aceite com dados fictícios. O [README](README.md) explica como subir o ambiente com Docker Compose.

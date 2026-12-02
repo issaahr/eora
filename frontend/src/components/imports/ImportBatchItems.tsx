@@ -2,7 +2,14 @@ import { Button, Divider, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { z } from 'zod';
 
-import type { ImportItem, ImportReviewRequest, ImportSourceChange, ImportStatus } from '../../types/imports';
+import type {
+  ImportItem,
+  ImportItemReason,
+  ImportReviewRequest,
+  ImportSourceChange,
+  ImportStatus,
+  IngestionIssueCode,
+} from '../../types/imports';
 import { monthLabel } from '../../utils/calendar';
 import { formatDecimalCurrency } from '../../utils/currency';
 
@@ -17,7 +24,9 @@ const statuses: Record<ImportStatus, string> = {
   Failed: 'Falha no processamento',
 };
 
-const messages: Record<string, string> = {
+type ImportMessageCode = ImportItemReason | IngestionIssueCode;
+
+const messages: Partial<Record<ImportMessageCode, string>> = {
   SourceMovementChanged: 'A origem alterou os dados financeiros. Confira a operação na origem.',
   SourceChangeDismissed: 'O lançamento atual foi mantido na revisão.',
   SourceChangeSuperseded: 'Um lote mais recente substituiu esta revisão.',
@@ -37,6 +46,12 @@ const messages: Record<string, string> = {
   InvalidDescription: 'Corrija a descrição do movimento na origem.',
   InvalidMovementDate: 'Corrija a data do movimento na origem.',
 };
+
+function messageFor(code: ImportMessageCode) {
+  return Object.prototype.hasOwnProperty.call(messages, code)
+    ? messages[code]
+    : 'Confira os dados do movimento na origem.';
+}
 
 function dateLabel(value: string) {
   return value === '0001-01-01' ? 'Data indisponível' : value.split('-').reverse().join('/');
@@ -156,20 +171,22 @@ export function ImportBatchItems({
               Previsão de fatura para {monthLabel(item.forecastBillingMonth.slice(0, 7))}.
             </Typography>
           )}
-          {item.reason && messages[item.reason] && (
-            <Typography color="text.secondary">{messages[item.reason]}</Typography>
+          {item.reason && item.reason !== 'PossibleDuplicate' && (
+            <Typography color="text.secondary">{messageFor(item.reason)}</Typography>
           )}
           {!item.reason &&
             item.issues.map(({ code, field }) => (
               <Typography key={`${field}:${code}`} color="text.secondary">
                 {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
                   ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
-                  : (messages[code] ?? 'Confira os dados do movimento na origem.')}
+                  : messageFor(code)}
               </Typography>
             ))}
-          {item.canConfirmBillingDate && (
-            <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
-          )}
+          {item.canConfirmBillingDate &&
+            !item.reason &&
+            item.issues.some(({ code }) => code === 'UnknownBillingMonth') && (
+              <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
+            )}
           {item.sourceChange && (
             <SourceChangeActions
               change={item.sourceChange}

@@ -90,6 +90,7 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
   const user = userEvent.setup();
   renderImports();
   await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  expect(await screen.findByText('Informe o vencimento confirmado da fatura que contém esta cobrança.')).toBeVisible();
   const date = await screen.findByLabelText('Vencimento da fatura');
   fireEvent.change(date, { target: { value: '2026-10-01' } });
   await user.click(screen.getByRole('button', { name: 'Confirmar vencimento' }));
@@ -104,6 +105,37 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
 });
 
 beforeEach(() => vi.resetAllMocks());
+
+it('mostra mensagem de revisão para códigos conhecidos e desconhecidos sem oferecer confirmação indevida', async () => {
+  const pending = {
+    ...detail.items[0],
+    status: 'NeedsReview',
+    canConfirmBillingDate: true,
+    reason: null,
+    matches: [],
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/imports'
+        ? { page: 1, items: [batch], hasNext: false }
+        : {
+            batch,
+            items: [
+              { ...pending, issues: [{ field: 'Card', code: 'MissingCardDetails' }] },
+              { ...pending, number: 2, issues: [{ field: 'Card', code: 'FutureIssue' }] },
+              { ...pending, number: 3, reason: '__proto__', issues: [] },
+            ],
+          },
+  }));
+
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+
+  expect(await screen.findByText('Confira os dados da cobrança na origem.')).toBeVisible();
+  expect(screen.getAllByText('Confira os dados do movimento na origem.')).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Confirmar vencimento' })).not.toBeInTheDocument();
+});
 
 it('mostra falha de consulta e estado vazio após uma nova tentativa', async () => {
   vi.mocked(api.get)

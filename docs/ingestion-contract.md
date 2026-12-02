@@ -58,7 +58,13 @@ Um débito identificado como cobrança em uma conta de cartão usa `CardCharge` 
 | `Forecast` | `forecastBillingMonth` obrigatório em `AAAA-MM`. O vencimento permanece ausente. | A cobrança pode aparecer como provisória no mês previsto. Fica fora dos totais consolidados e do consumo do limite. |
 | `Unknown` | Vencimento e mês previsto ausentes. | A cobrança fica para revisão, sem entrar no consolidado. |
 
-**Compras à vista e parcelas só entram no consolidado com o vencimento da própria fatura confirmado.** Uma previsão, a data da compra, a data de lançamento na fatura e o vencimento da fatura atual do cartão não confirmam, por si sós, o vencimento daquela cobrança. Quando a mesma referência chega com o vencimento confirmado, a reconciliação atualiza a cobrança existente. Fora do cartão, o mês de referência segue a data da movimentação. [Escopo do MVP](project-scope.md)
+**Compras à vista e parcelas entram no consolidado com a fatura vinculada ou com um mês confirmado pelo usuário.** Uma previsão, a data da compra, a data de lançamento na fatura e o vencimento da fatura atual do cartão não confirmam, por si sós, o mês daquela cobrança. Quando a mesma referência chega com o vencimento confirmado, a reconciliação atualiza a cobrança existente. Fora do cartão, o mês de referência segue a data da movimentação. [Escopo do MVP](project-scope.md)
+
+O mês revisado é guardado separadamente do vencimento da fatura. Ele tem prioridade no Histórico, no Resumo e nos limites. A compra provisória aparece no mês estimado do Histórico sem compor seus totais. Se a origem confirmar um mês diferente do escolhido, a divergência aparece na revisão de alterações da origem e a decisão anterior permanece até a conciliação. Em Importar, compras com a mesma previsão podem ser confirmadas juntas. A revisão de possível duplicata também se aplica ao registrar uma compra sem mês pela primeira vez.
+
+O registro de decisões guarda mês anterior, sugerido e escolhido, tipo de decisão, instante, referência interna do lançamento e lote/item quando a revisão ocorre em Importar. Previsões que carregam evidência e versão da regra preservam esses campos para avaliação futura. As projeções persistidas antes da entrega podem ser exibidas no Histórico depois de reprocessar o lote que contém a compra.
+
+A previsão explícita da origem ou a data de lançamento na fatura dentro de um único ciclo sustentam uma sugestão de alta confiança. Usar a data genérica da movimentação dentro de um ciclo, longe dos cortes, tem confiança menor. Ambas seguem provisórias até a confirmação. Um conflito ou a falta de ciclo identificável deixa o mês para revisão.
 
 Ao confirmar que uma cobrança importada corresponde a um lançamento que ainda não tem vencimento, o Eora aplica o vencimento confirmado ao registro existente. O lançamento conserva o ID, a categoria e a data original da compra. O consolidado passa a usar o mês da fatura.
 

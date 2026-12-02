@@ -122,6 +122,13 @@ Os motivos do item e os códigos das pendências permanecem tipados até a seria
 publica os nomes dos enums como texto. Importar usa tipos fechados para os códigos conhecidos
 e oferece uma mensagem genérica quando recebe um código que ainda não conhece.
 
+O Livro-caixa guarda o mês revisado, a previsão e o vencimento como evidências distintas. O mês
+revisado e as decisões são gravados na mesma transação PostgreSQL. O registro distingue
+associação, confirmação e correção pelo usuário e o desfecho da previsão pela origem. Conserva
+quando disponível a evidência e a versão que
+motivaram a previsão. O vencimento informado pela origem ainda é usado na conciliação dos
+pagamentos. A revisão manual do mês não atribui um dia de vencimento.
+
 Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.
 
 Cada referência aplicada preserva a identidade e as correções do lançamento. Alterações de valor, data, conta, tipo ou vencimento na origem seguem para revisão. Alterações de descrição e sugestão da origem preservam os dados já gravados. Uma referência associada a um lançamento excluído permanece registrada para evitar recriação automática. Referências distintas que podem apontar para a mesma operação aguardam decisão explícita.

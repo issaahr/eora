@@ -231,6 +231,10 @@ internal sealed partial class ImportService(
                     }
                     CopyBillingForecast(current.Entry, current.Proposed.BillingForecastMonth,
                         current.Proposed.BillingForecastEvidence, current.Proposed.BillingForecastRuleVersion);
+                    if (current.Proposed.BillingDueDate.HasValue)
+                    {
+                        await store.MarkProvisionalItemsReviewedAsync(current.Entry.Id, cancellationToken);
+                    }
                 }
                 Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, null), ImportItemStatus.AlreadyImported);
                 item.Reason = request.AcceptUpdate == true ? null : ImportItemReason.SourceChangeDismissed;
@@ -392,6 +396,7 @@ internal sealed partial class ImportService(
             }
             existingCard.BillingDueDate = confirmedDue;
             CopyBillingForecast(existingCard, null, null, null);
+            await store.MarkProvisionalItemsReviewedAsync(existingId, cancellationToken);
             Link(item, reference, existingId, fingerprint, ImportItemStatus.AlreadyImported);
             return;
         }

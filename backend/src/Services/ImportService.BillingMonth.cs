@@ -22,6 +22,7 @@ internal sealed partial class ImportService
                 await EnsureCardExpenseAsync(entry, cancellationToken);
                 EnsureReviewVersion(entry, request);
                 RecordBillingMonth(entry, request.Month, entry.BillingForecastMonth);
+                await store.MarkProvisionalItemsReviewedAsync(entry.Id, cancellationToken);
                 await store.SaveAsync(cancellationToken);
             }, cancellationToken);
         }
@@ -81,6 +82,7 @@ internal sealed partial class ImportService
             await EnsureCardExpenseAsync(entry, cancellationToken);
             EnsureReviewVersion(entry, request);
             RecordBillingMonth(entry, request.Month, movement.Card?.ForecastBillingMonth, item);
+            await store.MarkProvisionalItemsReviewedAsync(id, cancellationToken);
             if (item.Status is ImportItemStatus.Provisional or ImportItemStatus.NeedsReview)
             {
                 item.Status = ImportItemStatus.AlreadyImported;

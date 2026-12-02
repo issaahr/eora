@@ -1070,6 +1070,9 @@ public sealed class ImportReconciliationTests
         Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
         using var applied = await PostAsync(client, historyPath, decision);
         Assert.Equal(HttpStatusCode.NoContent, applied.StatusCode);
+        var reviewedBatch = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{batch}"))!;
+        Assert.Equal(ImportItemStatus.AlreadyImported, reviewedBatch.Items[0].Status);
+        Assert.Equal(selected, reviewedBatch.Items[0].BillingMonthReview?.Month);
         using var repeated = await PostAsync(client, historyPath, decision);
         Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
         using var stale = await PostAsync(client, historyPath, decision with { Month = selected.AddMonths(1) });

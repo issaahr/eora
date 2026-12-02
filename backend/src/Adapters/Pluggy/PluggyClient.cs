@@ -10,7 +10,12 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     private const int MaxPages = 500;
     private string? apiKey;
 
-    internal async Task EnsureSandboxItemAsync(Guid itemId, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>Confirma o vínculo com o conector Sandbox configurado e o estado do item.</summary>
+    /// <param name="itemId">Referência externa do item.</param>
+    /// <param name="now">Instante usado para verificar a validade do consentimento.</param>
+    /// <param name="cancellationToken">Cancelamento da consulta.</param>
+    /// <returns>O conector verificado para a leitura do item.</returns>
+    internal async Task<PluggyConnector> EnsureSandboxItemAsync(Guid itemId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var item = await ReadAsync<PluggyItem>($"/items/{itemId:D}", cancellationToken);
         if (item.Id != itemId || item.Connector is not { IsSandbox: true } connector ||
@@ -26,6 +31,7 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
         {
             throw new PluggyReadException();
         }
+        return connector;
     }
 
     internal IAsyncEnumerable<PluggyAccount> ReadAccountsAsync(Guid itemId, CancellationToken cancellationToken) =>
@@ -106,7 +112,7 @@ internal sealed class PluggyReadException(bool reauthorizationRequired = false, 
 }
 
 internal sealed record PluggyApiKey(string ApiKey);
-internal sealed record PluggyConnector(int Id, bool IsSandbox);
+internal sealed record PluggyConnector(int Id, bool IsSandbox, bool IsOpenFinance = false);
 internal sealed record PluggyItem(Guid Id, PluggyConnector? Connector, string? Status, DateTimeOffset? ConsentExpiresAt);
 internal sealed record PluggyPage<T>(IReadOnlyList<T>? Results, int? TotalPages, string? Next);
 internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode);
@@ -114,4 +120,5 @@ internal sealed record PluggyBill(Guid Id, string? DueDate);
 internal sealed record PluggyCard(Guid? BillId, string? PurchaseDate, int? InstallmentNumber, int? TotalInstallments,
     string? BillForecastDate);
 internal sealed record PluggyTransaction(Guid Id, Guid AccountId, string? Date, string? Description, decimal Amount,
-    string? Type, string? CurrencyCode, string? Status, string? Category, PluggyCard? CreditCardMetadata, string? BillForecastDate);
+    string? Type, string? CurrencyCode, string? Status, string? Category, PluggyCard? CreditCardMetadata,
+    string? BillForecastDate, string? OperationType = null);

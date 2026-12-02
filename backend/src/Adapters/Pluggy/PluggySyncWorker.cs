@@ -105,7 +105,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         var accounts = services.GetRequiredService<IAccountService>();
         var imports = services.GetRequiredService<IImportService>();
         var store = services.GetRequiredService<IImportStore>();
-        await client.EnsureSandboxItemAsync(connection.ItemId, started, cancellationToken);
+        var connector = await client.EnsureSandboxItemAsync(connection.ItemId, started, cancellationToken);
         DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(started, PluggyMovementMapper.Fortaleza).DateTime);
         bool fullRefresh = connection.LastSuccessAt is null || connection.LastSignalAt > connection.LastSuccessAt;
         DateOnly from = today.AddYears(-1);
@@ -143,7 +143,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             await foreach (var page in client.ReadTransactionsAsync(account.Id, from, createdAfter, cancellationToken))
             {
                 foreach (var chunk in page.Select(movement => PluggyMovementMapper.Map(connection.SourceId, account, kind,
-                    movement, bills)).Chunk(ImportBatchRules.MaxMovements))
+                    movement, bills, connector)).Chunk(ImportBatchRules.MaxMovements))
                 {
                     await ProcessChunkAsync(services, imports, store, connection, chunk, cancellationToken);
                 }

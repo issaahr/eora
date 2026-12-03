@@ -1,10 +1,11 @@
 import type {
   BankConnectSession,
-  PersonalBankLink,
   BankSyncStatus,
+  CardOperationDecision,
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
+  PersonalBankLink,
   ReviewCardMonthBatchRequest,
   ReviewCardMonthRequest,
   SpreadsheetInspection,
@@ -73,6 +74,10 @@ export const importService = {
   },
   async resolve(id: string, item: number, request: ImportReviewRequest) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/resolve`, request);
+    return data;
+  },
+  async reviewOperation(id: string, number: number, decision: CardOperationDecision) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${number}/operation`, { decision });
     return data;
   },
   async resolveSourceChange(id: string, item: number, acceptUpdate: boolean, version: number) {

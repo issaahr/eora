@@ -91,24 +91,46 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
         </Suspense>
       )}
       {personal && linkForm ? (
-        <Stack component="form" spacing={2} onSubmit={async (event) => {
-          event.preventDefault();
-          if (!z.uuid().safeParse(itemId).success || !validCode) return;
-          if (await connection.linkPersonal({ ...linkForm, itemId, institutionCode: code || undefined })) {
-            setConnected(true);
-            setLinkForm(undefined);
-            refresh();
-          }
-        }}>
-          <Typography>Autorize ou renove o banco no Meu Pluggy. No Dashboard da aplicação, copie o ID do item compartilhado.</Typography>
-          <TextField label="ID do item no Dashboard" value={itemId} onChange={(event) => setItemId(event.target.value.trim())} />
-          <TextField label="Código COMPE da instituição, se solicitado" value={code} onChange={(event) => setCode(event.target.value.trim())} />
-          <Button type="submit" disabled={disabled || !validCode || !z.uuid().safeParse(itemId).success}>Vincular item autorizado</Button>
-          <Button disabled={disabled} onClick={() => setLinkForm(undefined)}>Cancelar</Button>
+        <Stack
+          component="form"
+          spacing={2}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (!z.uuid().safeParse(itemId).success || !validCode) return;
+            if (await connection.linkPersonal({ ...linkForm, itemId, institutionCode: code || undefined })) {
+              setConnected(true);
+              setLinkForm(undefined);
+              refresh();
+            }
+          }}
+        >
+          <Typography>
+            Autorize ou renove o banco no Meu Pluggy. No Dashboard da aplicação, copie o ID do item compartilhado.
+          </Typography>
+          <TextField
+            label="ID do item no Dashboard"
+            value={itemId}
+            onChange={(event) => setItemId(event.target.value.trim())}
+          />
+          <TextField
+            label="Código COMPE da instituição, se solicitado"
+            value={code}
+            onChange={(event) => setCode(event.target.value.trim())}
+          />
+          <Button type="submit" disabled={disabled || !validCode || !z.uuid().safeParse(itemId).success}>
+            Vincular item autorizado
+          </Button>
+          <Button disabled={disabled} onClick={() => setLinkForm(undefined)}>
+            Cancelar
+          </Button>
         </Stack>
       ) : pending ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <TextField label="Código COMPE, se solicitado" value={code} onChange={(event) => setCode(event.target.value.trim())} />
+          <TextField
+            label="Código COMPE, se solicitado"
+            value={code}
+            onChange={(event) => setCode(event.target.value.trim())}
+          />
           <Button
             variant="outlined"
             disabled={disabled}
@@ -163,7 +185,13 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                 )}
                 <Button
                   size="small"
-                  disabled={disabled || Boolean(pending) || !['IdentificationRequired', 'Failed', 'Ready', 'ReauthorizationRequired', 'Pending'].includes(bank.status)}
+                  disabled={
+                    disabled ||
+                    Boolean(pending) ||
+                    !['IdentificationRequired', 'Failed', 'Ready', 'ReauthorizationRequired', 'Pending'].includes(
+                      bank.status,
+                    )
+                  }
                   sx={{ alignSelf: 'flex-start' }}
                   onClick={() => {
                     start(bank.sourceId);

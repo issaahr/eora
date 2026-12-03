@@ -43,6 +43,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
 
     /// <summary>Confere o item na Pluggy antes de vinculá-lo ou reagendar sua leitura.</summary>
     /// <param name="attemptId">Tentativa emitida para o espaço autenticado.</param>
+    /// <param name="institutionCode">Código COMPE confirmado quando a origem não identifica o banco.</param>
     /// <param name="callbackItemId">Item retornado pelo widget, quando disponível.</param>
     /// <param name="cancellationToken">Cancelamento da requisição.</param>
     /// <returns>Conexão que será sincronizada pelo worker.</returns>

@@ -34,6 +34,7 @@ export type BankConnectSession = {
 export type ImportStatus =
   | 'Pending'
   | 'Imported'
+  | 'ReviewedOutsideLedger'
   | 'AlreadyImported'
   | 'Provisional'
   | 'NeedsReview'
@@ -104,7 +105,13 @@ export type BillingForecastEvidence = 'ProviderForecast' | 'StatementPostingDate
 export type ReviewCardMonthRequest = { month: string; version?: number | null };
 export type ReviewCardMonthBatchRequest = { month: string; items: { number: number; version: number | null }[] };
 
+export type CardOperationDecision =
+  'Purchase' | 'RecordBillPayment' | 'CreditCashback' | 'RecordReversal' | 'RecordAdjustment';
+
 export type ImportItem = {
+  operationChoices?: CardOperationDecision[];
+  reviewedOperation?: CardOperationDecision;
+  sourceStatementMonth?: string;
   canConfirmBillingDate: boolean;
   number: number;
   description: string;

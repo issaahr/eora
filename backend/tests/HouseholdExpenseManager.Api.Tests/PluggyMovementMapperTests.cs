@@ -92,7 +92,20 @@ public sealed class PluggyMovementMapperTests
         var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard, movement,
             new Dictionary<Guid, CardStatementCycle> { [billId] = new(null, new(2025, 5, 9)) }, TestConnector(true, false));
         Assert.Null(mapped.OperationHint);
-        Assert.Equal(new DateOnly(2025, 5, 9), mapped.PossibleCardCharge?.BillingDueDate);
+        Assert.Equal(new DateOnly(2025, 5, 9), mapped.StatementEvidence?.BillingDueDate);
+    }
+
+    [Theory]
+    [InlineData("2025-04-23", "2025-05-01")]
+    [InlineData("2025-04-24", null)]
+    [InlineData("2025-04-25", "2025-06-01")]
+    public void UsesTheTwoHistoricalClosingsAroundPosting(string posting, string? expected)
+    {
+        var history = Enumerable.Range(0, 18).Select(index =>
+            new CardStatementCycle(new DateOnly(2025, 3, 24).AddMonths(index),
+                new DateOnly(2025, 4, index < 2 ? 2 : 7).AddMonths(index)));
+        Assert.Equal(PluggyMovementMapper.CivilDate(expected),
+            CardStatementCycle.EstimateMonth(history, PluggyMovementMapper.CivilDate(posting), null));
     }
 
     private static PluggyAccount CardAccount() => new(Guid.NewGuid(), Guid.NewGuid(), "CREDIT", "CREDIT_CARD", "BRL");

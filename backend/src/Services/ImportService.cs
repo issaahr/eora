@@ -109,6 +109,8 @@ internal sealed partial class ImportService(
             var change = reviewReference is not null && !superseded
                 ? await ReadSourceChangeAsync(item, movement, cancellationToken)
                 : null;
+            var choices = OperationChoices(item, movement, issues);
+            var reviewedOperation = movement.ReviewedOperation;
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
                 movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId,
@@ -117,7 +119,8 @@ internal sealed partial class ImportService(
                 change is { } current
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))
                     : null, await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
-                movement.Card?.ForecastEvidence));
+                movement.Card?.ForecastEvidence, choices, reviewedOperation,
+                MonthOf((movement.Card ?? movement.StatementEvidence)?.BillingDueDate)));
         }
         var summary = new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, results.Count,
             results.Count(item => item.Status is ImportItemStatus.Imported or ImportItemStatus.AlreadyImported),
@@ -290,7 +293,8 @@ internal sealed partial class ImportService(
 
     private async Task ApplyAsync(ImportBatchItem item, ResolveImportItemRequest? decision, CancellationToken cancellationToken)
     {
-        var result = await normalizer.NormalizeAsync(ReadMovement(item), cancellationToken);
+        var input = ReadMovement(item);
+        var result = await normalizer.NormalizeAsync(input, cancellationToken);
         item.Attempts++;
         item.Issues = result.Issues.Count == 0 ? null : JsonSerializer.Serialize(result.Issues);
         item.Reason = null;
@@ -303,6 +307,20 @@ internal sealed partial class ImportService(
 
         var movement = candidate.Movement;
         var reference = candidate.AccountId.HasValue ? await store.GetReferenceAsync(movement, cancellationToken) : null;
+        if (reference?.ReviewedOperation is { } treatment)
+        {
+            movement = ApplyDecision(input, treatment);
+            item.Payload = JsonSerializer.Serialize(movement);
+            if (treatment is CardOperationDecision.RecordBillPayment or CardOperationDecision.RecordReversal or CardOperationDecision.RecordAdjustment)
+            {
+                item.Status = ImportItemStatus.ReviewedOutsideLedger;
+                item.Issues = null;
+                return;
+            }
+            result = await normalizer.NormalizeAsync(movement, cancellationToken);
+            item.Issues = result.Issues.Count == 0 ? null : JsonSerializer.Serialize(result.Issues);
+            candidate = result.Candidate ?? throw new ConflictException("Confira os dados da cobrança antes de gravar.");
+        }
         if (reference is not null)
         {
             if (IsSuperseded(item, reference))
@@ -541,7 +559,7 @@ internal sealed partial class ImportService(
 
     private static bool CanRetry(ImportBatchItem item) => item.Status is not
         (ImportItemStatus.Imported or ImportItemStatus.AlreadyImported or
-         ImportItemStatus.Invalid or ImportItemStatus.PossibleDuplicate);
+         ImportItemStatus.Invalid or ImportItemStatus.PossibleDuplicate or ImportItemStatus.ReviewedOutsideLedger);
 
     private static IngestionMovementInput ReadMovement(ImportBatchItem item) =>
         JsonSerializer.Deserialize<IngestionMovementInput>(item.Payload)!;

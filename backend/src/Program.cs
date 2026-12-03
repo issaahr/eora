@@ -188,6 +188,7 @@ builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<IImportStore, EfImportStore>();
 builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddScoped<IBankBatchRefresh, PluggyBatchRefresh>();
 builder.Services.AddScoped<BillPaymentReconciler>();
 builder.Services.AddScoped<DemoBankSync>();
 builder.Services.AddSingleton<SpreadsheetReader>();

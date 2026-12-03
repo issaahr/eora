@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 
 import type {
+  CardOperationDecision,
   ImportItem,
   ImportItemReason,
   ImportReviewRequest,
@@ -19,6 +20,7 @@ import { BillingMonthForm } from '../common/BillingMonthForm';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
 const statuses: Record<ImportStatus, string> = {
+  ReviewedOutsideLedger: 'Revisado fora do Livro-caixa',
   Pending: 'Aguardando processamento',
   Imported: 'Importado',
   AlreadyImported: 'Vinculado a um lançamento',
@@ -42,8 +44,10 @@ const messages: Partial<Record<ImportMessageCode, string>> = {
   UnlinkedAccount: 'Vincule a conta da origem a uma conta interna e reprocesse.',
   UnclassifiedAccount: 'Confirme se o vínculo é de conta bancária ou de cartão e reprocesse.',
   LedgerCurrencyUnavailable: 'Confira o valor equivalente em reais na origem.',
-  UnknownBillingMonth: 'Aguarde a origem informar o mês da fatura.',
-  MissingCardDetails: 'Confira os dados da cobrança na origem.',
+  UnknownBillingMonth:
+    'A compra foi identificada. As datas disponíveis não determinam um único ciclo. Escolha o mês da fatura.',
+  MissingCardDetails:
+    'A origem não identificou a natureza do movimento de cartão. Confira a fatura e escolha o tratamento.',
   CardAdjustmentNeedsReconciliation:
     'Confira o cashback ou estorno na origem. O ajuste ainda não entrou no Livro-caixa.',
   AccountKindMismatch: 'Confira o tipo de conta vinculado à origem.',
@@ -234,11 +238,20 @@ function BillingMonthGroupActions({
   );
 }
 
+const operationLabels: Record<CardOperationDecision, string> = {
+  Purchase: 'Compra no cartão',
+  CreditCashback: 'Cashback como receita',
+  RecordBillPayment: 'Pagamento de fatura fora do consolidado',
+  RecordReversal: 'Estorno fora do consolidado',
+  RecordAdjustment: 'Ajuste fora do consolidado',
+};
+
 export function ImportBatchItems({
   items,
   disabled,
   onReview,
   onConfirmBillingDate,
+  onReviewOperation,
   onReviewBillingMonth,
   onReviewBillingMonths,
   onResolveSourceChange,
@@ -247,6 +260,7 @@ export function ImportBatchItems({
   disabled: boolean;
   onResolveSourceChange: (number: number, acceptUpdate: boolean, version: number) => void;
   onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
+  onReviewOperation: (number: number, decision: CardOperationDecision) => Promise<boolean>;
   onConfirmBillingDate: (number: number, billingDueDate: string) => void;
   onReviewBillingMonth: (number: number, request: ReviewCardMonthRequest) => Promise<boolean>;
   onReviewBillingMonths: (request: ReviewCardMonthBatchRequest) => Promise<boolean>;
@@ -295,6 +309,31 @@ export function ImportBatchItems({
                     : messageFor(code)}
                 </Typography>
               ))}
+            {item.sourceStatementMonth && (
+              <Typography>
+                Fatura identificada pela origem · {monthLabel(item.sourceStatementMonth.slice(0, 7))}
+              </Typography>
+            )}
+            {item.reviewedOperation && (
+              <Typography>
+                Decisão registrada · {operationLabels[item.reviewedOperation] ?? 'Natureza revisada'}
+              </Typography>
+            )}
+            {item.operationChoices?.length ? (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {item.operationChoices
+                  .filter((decision) => Object.prototype.hasOwnProperty.call(operationLabels, decision))
+                  .map((decision) => (
+                    <Button
+                      key={decision}
+                      disabled={disabled}
+                      onClick={() => void onReviewOperation(item.number, decision)}
+                    >
+                      {operationLabels[decision]}
+                    </Button>
+                  ))}
+              </Stack>
+            ) : null}
             {item.canConfirmBillingDate &&
               !item.reason &&
               item.issues.some(({ code }) => code === 'UnknownBillingMonth') && (

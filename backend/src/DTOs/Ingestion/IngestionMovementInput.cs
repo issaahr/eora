@@ -38,4 +38,5 @@ public sealed record IngestionMovementInput(
     IngestionOperationHint? OperationHint = null,
     IngestionCardInput? Card = null,
     IngestionBillPaymentInput? BillPayment = null,
-    IngestionCardInput? PossibleCardCharge = null);
+    IngestionCardInput? StatementEvidence = null,
+    CardOperationDecision? ReviewedOperation = null);

@@ -52,7 +52,7 @@ internal static class PluggyMovementMapper
         return new(sourceId, account.Id.ToString("D"), movement.Id.ToString("D"), date ?? DateOnly.MinValue,
             movement.Description ?? "", direction.GetValueOrDefault(), Math.Abs(movement.Amount),
             movement.CurrencyCode ?? account.CurrencyCode ?? "", PluggyWireValues.ParseSettlementStatus(movement.Status),
-            movement.Category, operation, card, PossibleCardCharge: cardAccount && operation is null
+            movement.Category, operation, card, StatementEvidence: cardAccount && card is null
                 ? MapCard(movement, date, statements) : null);
     }
 

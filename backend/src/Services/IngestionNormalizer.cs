@@ -98,7 +98,8 @@ public sealed class IngestionNormalizer(
         {
             issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.BillPaymentNeedsReconciliation));
         }
-        if (movement.OperationHint is IngestionOperationHint.CardAdjustment or IngestionOperationHint.CardCashback or IngestionOperationHint.CardReversal)
+        if (movement.ReviewedOperation != CardOperationDecision.CreditCashback &&
+            movement.OperationHint is IngestionOperationHint.CardAdjustment or IngestionOperationHint.CardCashback or IngestionOperationHint.CardReversal)
         {
             issues.Add(new(nameof(movement.OperationHint), IngestionIssueCode.CardAdjustmentNeedsReconciliation));
         }

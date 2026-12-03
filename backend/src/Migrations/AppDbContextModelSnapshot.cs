@@ -484,7 +484,7 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.ToTable("ImportBatchItems", t =>
                         {
-                            t.HasCheckConstraint("CK_ImportBatchItems_Status", "\"Status\" IN ('Pending', 'Imported', 'AlreadyImported', 'Provisional', 'NeedsReview', 'PossibleDuplicate', 'Invalid', 'Failed')");
+                            t.HasCheckConstraint("CK_ImportBatchItems_Status", "\"Status\" IN ('Pending', 'Imported', 'AlreadyImported', 'Provisional', 'NeedsReview', 'PossibleDuplicate', 'Invalid', 'Failed', 'ReviewedOutsideLedger')");
                         });
                 });
 
@@ -513,6 +513,13 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.Property<int>("LastObservedItemNumber")
                         .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("OperationReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedOperation")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<int?>("TransactionId")
                         .HasColumnType("integer");

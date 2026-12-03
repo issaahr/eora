@@ -14,7 +14,8 @@ public enum ImportItemStatus
     NeedsReview,
     PossibleDuplicate,
     Invalid,
-    Failed
+    Failed,
+    ReviewedOutsideLedger
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ImportItemReason>))]
@@ -37,6 +38,11 @@ public enum ImportReviewDecision
     KeepSeparate
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<CardOperationDecision>))]
+public enum CardOperationDecision { Purchase = 1, CreditCashback, RecordBillPayment, RecordReversal, RecordAdjustment }
+
+public sealed record ReviewCardOperationRequest(CardOperationDecision Decision);
+
 public sealed record ImportBatchSummary(
     Guid Id, DateTimeOffset CreatedAt, DateTimeOffset? LastAttemptAt, int ItemCount,
     int AppliedCount, int PendingCount, int ReviewCount, int FailureCount);
@@ -55,7 +61,9 @@ public sealed record ImportItemResult(
     ImportItemStatus Status, int Attempts, int? TransactionId, ImportItemReason? Reason,
     IReadOnlyList<IngestionIssue> Issues, IReadOnlyList<ImportMatch> Matches, bool CanConfirmBillingDate = false,
     ImportSourceChange? SourceChange = null, CardMonthReviewOption? BillingMonthReview = null,
-    BillingForecastEvidence? BillingForecastEvidence = null);
+    BillingForecastEvidence? BillingForecastEvidence = null,
+    IReadOnlyList<CardOperationDecision>? OperationChoices = null, CardOperationDecision? ReviewedOperation = null,
+    DateOnly? SourceStatementMonth = null);
 
 public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
 

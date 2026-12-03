@@ -80,7 +80,9 @@ export function ImportsPage({
             Importar planilha
           </Button>
         )}
-        {(pluggyEnabled || personalLinkEnabled) && <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />}
+        {(pluggyEnabled || personalLinkEnabled) && (
+          <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />
+        )}
         {demoEnabled && (
           <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
             <Typography id="demo-sync-title" component="h2" variant="h3">
@@ -204,6 +206,7 @@ export function ImportsPage({
                   onResolveSourceChange={(number, accept, version) =>
                     void imports.resolveSourceChange(number, accept, version)
                   }
+                  onReviewOperation={imports.reviewOperation}
                   onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
                   onReviewBillingMonth={imports.reviewBillingMonth}
                   onReviewBillingMonths={imports.reviewBillingMonths}

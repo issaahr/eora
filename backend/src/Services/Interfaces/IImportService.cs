@@ -5,6 +5,15 @@ namespace HouseholdExpenseManager.Api.Services.Interfaces;
 /// <summary>Recebe lotes de adaptadores autorizados e coordena a reconciliação no espaço atual.</summary>
 public interface IImportService
 {
+    /// <summary>Registra a natureza escolhida para um movimento de cartão em revisão.</summary>
+    /// <param name="batchId">Lote do espaço autenticado.</param>
+    /// <param name="number">Número do item no lote.</param>
+    /// <param name="request">Tratamento financeiro confirmado pela pessoa.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Lote com as ações disponíveis após a decisão.</returns>
+    Task<ImportBatchDetail> ReviewOperationAsync(Guid batchId, int number, ReviewCardOperationRequest request,
+        CancellationToken cancellationToken);
+
     /// <summary>Confirma ou corrige o mês de uma despesa de cartão já no Histórico.</summary>
     /// <param name="id">Identificador do lançamento no espaço atual.</param>
     /// <param name="request">Mês selecionado e versão do lançamento apresentado.</param>

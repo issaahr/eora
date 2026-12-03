@@ -33,7 +33,11 @@ export function useBankConnection() {
     setError(undefined);
     setPending(attempt);
     try {
-      await importService.completeBankConnection(attempt.attemptId, attempt.itemId, ...(institutionCode ? [institutionCode] : []));
+      await importService.completeBankConnection(
+        attempt.attemptId,
+        attempt.itemId,
+        ...(institutionCode ? [institutionCode] : []),
+      );
       setPending(undefined);
       return true;
     } catch (error) {

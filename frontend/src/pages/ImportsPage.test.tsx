@@ -185,7 +185,7 @@ it('mostra mensagem de revisão para códigos conhecidos e desconhecidos sem ofe
         : {
             batch,
             items: [
-              { ...pending, issues: [{ field: 'Card', code: 'MissingCardDetails' }] },
+              { ...pending, operationChoices: ['Purchase'], issues: [{ field: 'Card', code: 'MissingCardDetails' }] },
               { ...pending, number: 2, issues: [{ field: 'Card', code: 'FutureIssue' }] },
               { ...pending, number: 3, reason: '__proto__', issues: [] },
             ],
@@ -196,7 +196,8 @@ it('mostra mensagem de revisão para códigos conhecidos e desconhecidos sem ofe
   renderImports();
   await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
 
-  expect(await screen.findByText('Confira os dados da cobrança na origem.')).toBeVisible();
+  expect(await screen.findByText(/A origem não identificou a natureza/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Compra no cartão' })).toBeVisible();
   expect(screen.getAllByText('Confira os dados do movimento na origem.')).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Confirmar vencimento' })).not.toBeInTheDocument();
 });

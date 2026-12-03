@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
 import type {
+  CardOperationDecision,
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
@@ -99,6 +100,8 @@ export function useImports(page: number, batchId: string | undefined) {
     actionError: actionError?.id === batchId ? actionError?.message : undefined,
     refreshList,
     refreshDetail,
+    reviewOperation: (number: number, decision: CardOperationDecision) =>
+      run((id) => importService.reviewOperation(id, number, decision)),
     retry: () => run(importService.retry),
     resolve: (number: number, request: ImportReviewRequest) => run((id) => importService.resolve(id, number, request)),
     resolveSourceChange: (number: number, acceptUpdate: boolean, version: number) =>

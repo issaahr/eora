@@ -1020,6 +1020,26 @@ public sealed partial class ImportReconciliationTests
             .SingleAsync(record => record.WorkspaceId == user.Workspace.Id));
         Assert.Equal(CardMonthDecisionKind.SourceConfirmed, sourceDecision.Kind);
         Assert.Equal(BillingForecastEvidence.ProviderForecast, sourceDecision.SuggestionEvidence);
+
+        var allBatches = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        var basic = Assert.Single(allBatches.Items, b => b.ItemCount == 20);
+        sandbox.ReportPurchase = true;
+        var refreshed = await RetryAsync(client, basic.Id);
+        var purchase = Assert.Single(refreshed.Items, i => i.Issues.Any(issue => issue.Code == IngestionIssueCode.UnknownBillingMonth));
+        Assert.NotNull(purchase.BillingMonthReview);
+        var manual = refreshed.Items.First(i => i.OperationChoices?.Contains(CardOperationDecision.Purchase) == true);
+        using var nature = await PostAsync(client, $"/api/imports/{basic.Id}/items/{manual.Number}/operation",
+            new ReviewCardOperationRequest(CardOperationDecision.Purchase));
+        nature.EnsureSuccessStatusCode();
+        using var assign = await PostAsync(client, $"/api/imports/{basic.Id}/items/{manual.Number}/billing-month",
+            new ReviewCardMonthRequest(November));
+        assign.EnsureSuccessStatusCode();
+        var before = await ReadHistoryAsync(November);
+        await RetryAsync(client, basic.Id);
+        var again = await RetryAsync(client, basic.Id);
+        Assert.Equal(CardOperationDecision.Purchase, again.Items.Single(i => i.Number == manual.Number).ReviewedOperation);
+        Assert.Equal(before.TotalCount, (await ReadHistoryAsync(November)).TotalCount);
+        Assert.Equal(before.ExpenseDecimal, (await ReadHistoryAsync(November)).ExpenseDecimal);
     }
 
     [PostgresFact]
@@ -1248,6 +1268,7 @@ public sealed partial class ImportReconciliationTests
         internal Guid BasicItem { get; } = Guid.NewGuid();
         internal Guid OpenFinanceItem { get; } = Guid.NewGuid();
         internal int ConnectorId { get; } = Random.Shared.Next(100_000, 200_000);
+        internal bool ReportPurchase { get; set; }
         internal bool ConfirmForecast { get; set; }
         internal HttpClient Client { get; }
 
@@ -1294,7 +1315,8 @@ public sealed partial class ImportReconciliationTests
         }
 
         private IEnumerable<object> BasicMovements() =>
-            ambiguousCredits.Select(id => Movement(id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m))
+            ambiguousCredits.Select((id, index) => Movement(id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m,
+                operation: ReportPurchase && index == 0 ? "PAGAMENTO" : null))
                 .Append(Movement(basicPurchase, basicCard, "Parcela sintética", "CREDIT", -51.25m,
                     metadata: new { billId = basicBill, installmentNumber = 2, totalInstallments = 3 }));
 

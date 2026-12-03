@@ -14,7 +14,10 @@ internal static class PluggyCardAudit
         var client = services.GetRequiredService<PluggyClient>();
         var options = services.GetRequiredService<PluggyOptions>();
         // Project only pre-migration columns so an operator can diagnose before upgrading.
-        var sources = await database.PluggyConnections.AsNoTracking()
+        var query = database.PluggyConnections.AsNoTracking();
+        var migrated = (await database.Database.GetAppliedMigrationsAsync()).Contains("20261203023850_IdentifyBankConnections");
+        if (migrated) query = query.Where(c => c.Profile == options.Profile);
+        var sources = await query
             .Where(c => c.ConnectorId.HasValue && options.ConnectorIds.Contains(c.ConnectorId.Value))
             .Select(c => new { c.ItemId, c.SourceId, c.WorkspaceId }).ToListAsync();
         foreach (var source in sources)

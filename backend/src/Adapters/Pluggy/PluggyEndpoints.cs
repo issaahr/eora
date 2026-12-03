@@ -30,7 +30,8 @@ internal static class PluggyEndpoints
                 .OrderBy(item => item.SourceId)
                 .Select(item => new PluggySyncOverview(item.SourceId, item.Profile == null || item.Profile == options.Profile && item.InstitutionKey == null ? "IdentificationRequired" :
                     item.Profile != options.Profile ? "InactiveProfile" : item.Status.ToString(), item.LastSuccessAt,
-                    item.NextAttemptAt, item.BankName, item.Profile == BankConnectionProfile.PluggySandbox))
+                    item.NextAttemptAt, item.BankName, item.Profile == BankConnectionProfile.PluggySandbox,
+                    item.InstitutionKey == null ? null : item.InstitutionDeclared))
                 .ToListAsync(cancellationToken))
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
@@ -63,6 +64,7 @@ internal static class PluggyEndpoints
             return Results.Ok(await service.StartAsync(input.SourceId, cancellationToken));
         }).WithSummary("Emite um token temporário para adicionar ou reconectar um banco.")
             .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces<PluggyConnectSession>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
@@ -75,7 +77,7 @@ internal static class PluggyEndpoints
             {
                 return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma tentativa e um item válidos."));
             }
-            return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken, input.InstitutionCode));
+            return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken, input.InstitutionCode, input.Mappings));
         }).WithSummary("Valida e vincula o item confirmado pela Pluggy.")
             .WithDescription("Exige sessão e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
             .Produces<PluggyLinkResult>().ProducesProblem(StatusCodes.Status400BadRequest)
@@ -99,6 +101,11 @@ internal static class PluggyEndpoints
         try
         {
             return await next(context);
+        }
+        catch (HouseholdExpenseManager.Api.Services.Interfaces.ImportWriteException)
+        {
+            return Results.Problem(ApiProblems.Create(http, StatusCodes.Status409Conflict,
+                detail: "O vínculo mudou em outra operação. Atualize e tente novamente."));
         }
         catch (Exception error) when (error is PluggyReadException or HttpRequestException or JsonException ||
             error is OperationCanceledException && !http.RequestAborted.IsCancellationRequested)
@@ -197,6 +204,6 @@ internal static class PluggyEndpoints
 }
 
 internal sealed record PluggySyncOverview(Guid SourceId, string Status, DateTimeOffset? LastSuccessAt, DateTimeOffset NextAttemptAt,
-    string? BankName = null, bool Sandbox = true);
+    string? BankName = null, bool Sandbox = true, bool? InstitutionDeclared = null);
 internal sealed record StartPluggyConnection(Guid? SourceId);
-internal sealed record CompletePluggyConnection(Guid? ItemId, string? InstitutionCode = null);
+internal sealed record CompletePluggyConnection(Guid? ItemId, string? InstitutionCode = null, PluggyAccountAlias[]? Mappings = null);

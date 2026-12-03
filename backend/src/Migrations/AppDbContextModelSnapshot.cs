@@ -100,6 +100,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<string>("ReferenceMap")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 

@@ -11,6 +11,7 @@ const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-c
 const resumeKey = 'pluggyAttempt';
 
 const labels: Record<BankSyncStatus['status'], string> = {
+  AwaitingReconciliation: 'Reconexão em andamento. Conclua a conferência para retomar as leituras.',
   InactiveProfile: 'Esta origem pertence a outro perfil. Leituras suspensas.',
   IdentificationRequired: 'Leituras suspensas. Reconecte a origem que deseja manter para identificar o canal.',
   Pending: 'Aguardando a primeira leitura.',
@@ -33,10 +34,48 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
   const [linkForm, setLinkForm] = useState<{ sourceId?: string }>();
   const [itemId, setItemId] = useState('');
   const [code, setCode] = useState('');
+  const [mappingText, setMappingText] = useState('');
+  const [renewing, setRenewing] = useState(false);
+  const mappingSchema = z.array(
+    z.object({
+      currentAccount: z.uuid(),
+      originalAccount: z.uuid(),
+      movements: z.record(z.uuid(), z.uuid()).optional(),
+    }),
+  );
+  function readMappings() {
+    try {
+      return mappingSchema.safeParse(JSON.parse(mappingText || '[]'));
+    } catch {
+      return mappingSchema.safeParse(null);
+    }
+  }
+  const mapping = readMappings();
+  const mappings = mappingText.trim() && mapping.success ? mapping.data : undefined;
+  const mappingField = (
+    <details>
+      <summary>Conferir IDs que mudaram na origem</summary>
+      <TextField
+        fullWidth
+        multiline
+        label="Correspondências confirmadas em JSON"
+        value={mappingText}
+        helperText={
+          mapping.success
+            ? 'Informe currentAccount, originalAccount e os IDs de movimentos, do atual para o original.'
+            : 'Confira o JSON e os UUIDs informados.'
+        }
+        error={!mapping.success}
+        onChange={(event) => setMappingText(event.target.value)}
+      />
+    </details>
+  );
   const validCode = !code || /^\d{3}$/.test(code);
   function start(sourceId?: string) {
     setConnected(false);
     setCode('');
+    setMappingText('');
+    setRenewing(Boolean(sourceId));
     if (personal) {
       setItemId('');
       setLinkForm({ sourceId });
@@ -59,7 +98,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
   }
 
   async function complete(attemptId: string, itemId?: string) {
-    if (await connection.complete({ attemptId, itemId }, code || undefined)) {
+    if (mapping.success && (await connection.complete({ attemptId, itemId }, code || undefined, mappings))) {
       clearReturn();
       setConnected(true);
       refresh();
@@ -97,7 +136,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
           onSubmit={async (event) => {
             event.preventDefault();
             if (!z.uuid().safeParse(itemId).success || !validCode) return;
-            if (await connection.linkPersonal({ ...linkForm, itemId, institutionCode: code || undefined })) {
+            if (await connection.linkPersonal({ ...linkForm, itemId, institutionCode: code || undefined, mappings })) {
               setConnected(true);
               setLinkForm(undefined);
               refresh();
@@ -117,7 +156,11 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             value={code}
             onChange={(event) => setCode(event.target.value.trim())}
           />
-          <Button type="submit" disabled={disabled || !validCode || !z.uuid().safeParse(itemId).success}>
+          {linkForm.sourceId && mappingField}
+          <Button
+            type="submit"
+            disabled={disabled || !mapping.success || !validCode || !z.uuid().safeParse(itemId).success}
+          >
             Vincular item autorizado
           </Button>
           <Button disabled={disabled} onClick={() => setLinkForm(undefined)}>
@@ -126,6 +169,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
         </Stack>
       ) : pending ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {(renewing || resumed.success) && mappingField}
           <TextField
             label="Código COMPE, se solicitado"
             value={code}
@@ -178,6 +222,13 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                     ? 'Aguardando uma nova leitura.'
                     : (labels[bank.status] ?? 'Estado da conexão indisponível.')}
                 </Typography>
+                {bank.institutionDeclared != null && (
+                  <Typography color="text.secondary">
+                    {bank.institutionDeclared
+                      ? 'Instituição informada pelo titular.'
+                      : 'Instituição identificada pelo provedor.'}
+                  </Typography>
+                )}
                 {bank.lastSuccessAt && (
                   <Typography color="text.secondary">
                     Última leitura em {dateTime.format(new Date(bank.lastSuccessAt))}
@@ -188,9 +239,14 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                   disabled={
                     disabled ||
                     Boolean(pending) ||
-                    !['IdentificationRequired', 'Failed', 'Ready', 'ReauthorizationRequired', 'Pending'].includes(
-                      bank.status,
-                    )
+                    ![
+                      'AwaitingReconciliation',
+                      'IdentificationRequired',
+                      'Failed',
+                      'Ready',
+                      'ReauthorizationRequired',
+                      'Pending',
+                    ].includes(bank.status)
                   }
                   sx={{ alignSelf: 'flex-start' }}
                   onClick={() => {

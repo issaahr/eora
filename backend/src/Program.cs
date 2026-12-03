@@ -33,6 +33,7 @@ if (bankSettings.UsesPluggy)
     }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     builder.Services.AddHostedService<PluggySyncWorker>();
     builder.Services.AddScoped<PluggyConnectionService>();
+    builder.Services.AddScoped<PluggyReferenceReconciliation>();
 }
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);

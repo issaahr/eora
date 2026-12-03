@@ -244,13 +244,28 @@ public sealed partial class ImportReconciliationTests
         var source = (await first.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId;
         using var second = await PostAsync(browser, route, new PersonalBankLink(itau, "341"));
         second.EnsureSuccessStatusCode();
+        var worker = new PluggySyncWorker(factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<PluggySyncWorker>.Instance);
+        Assert.True(await worker.ProcessNextAsync(default));
+        Assert.True(await worker.ProcessNextAsync(default));
         var replacement = Proxy();
         using var duplicate = await PostAsync(browser, route, new PersonalBankLink(replacement, "260"));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        using var renewed = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
+        using var unmatched = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
+        Assert.Equal(HttpStatusCode.Conflict, unmatched.StatusCode);
+        var mapping = new PluggyAccountAlias(provider.Account(replacement), provider.Account(nubank),
+            new() { [provider.Movement(replacement)] = provider.Movement(nubank) });
+        using var renewed = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source, [mapping]));
         renewed.EnsureSuccessStatusCode();
         Assert.Equal(source, (await renewed.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId);
-        Assert.Equal(2, (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!.Length);
+        Assert.True(await worker.ProcessNextAsync(default));
+        var statuses = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
+        Assert.Equal(2, statuses.Length);
+        Assert.All(statuses, status => Assert.Equal("Ready", status.Status));
+        using var scopeAfter = factory.Services.CreateScope();
+        var after = scopeAfter.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Single(await after.IngestionAccountLinks.Where(link => link.SourceId == source).ToListAsync());
+        Assert.Single(await after.IngestionMovementReferences.Where(link => link.SourceId == source).ToListAsync());
     }
 
     private sealed class ConnectProviderFixture(bool sandbox = true) : HttpMessageHandler
@@ -262,6 +277,9 @@ public sealed partial class ImportReconciliationTests
         internal Dictionary<Guid, string> State { get; } = [];
         internal Dictionary<Guid, DateTimeOffset?> LastUpdatedAt { get; } = [];
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
+
+        internal Guid Account(Guid item) => items[item].Account;
+        internal Guid Movement(Guid item) => items[item].Attempt;
 
         internal Guid Authorize(Guid attemptId, int connector, string name)
         {
@@ -299,7 +317,10 @@ public sealed partial class ImportReconciliationTests
                         bankData = items[owner].Connector == PluggyOptions.PersonalConnectorId ? null : new { transferNumber = items[owner].Connector == FirstConnectorId ? "111/1/1" : "222/1/1" } } } };
                     break;
                 case "/v2/transactions":
-                    response = new { results = Array.Empty<object>() };
+                    Guid accountId = Guid.Parse(query["accountId"].ToString());
+                    var personal = items.Values.Where(i => i.Connector == PluggyOptions.PersonalConnectorId && i.Account == accountId);
+                    response = new { results = personal.Select(i => new { id = i.Attempt, accountId, date = "2025-04-02",
+                        amount = -11m, description = "Compra fictícia pessoal", type = "DEBIT", currencyCode = "BRL" }) };
                     break;
                 default:
                     if (!Guid.TryParse(uri.Segments.Last(), out Guid id) || !items.TryGetValue(id, out var item))

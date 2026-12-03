@@ -6,6 +6,28 @@ namespace HouseholdExpenseManager.Api.Tests;
 
 public sealed class BankProfileTests
 {
+    [Fact]
+    public void LegacyRegulatedAllowlistRequiresHttpsAndRejectsOtherRealAndSandboxConnectors()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        config["Pluggy:Enabled"] = "true";
+        config["Pluggy:Mode"] = "OpenFinance";
+        foreach (var key in new[] { "ClientId", "ClientSecret", "WebhookSecret" })
+            config["Pluggy:" + key] = Guid.NewGuid().ToString("N");
+        config["Pluggy:OpenFinanceConnectorIds:0"] = "901";
+        config["Pluggy:RegularConnectorIds:0"] = "902";
+        var settings = BankConnectionSettings.Read(config);
+        Assert.Throws<InvalidOperationException>(() => PluggyOptions.Read(config, settings));
+        config["Pluggy:OAuthRedirectUri"] = "https://fixture.example.test/imports";
+        var legacy = PluggyOptions.Read(config, settings);
+        Assert.True(legacy.Allows(new(901, false, true)));
+        Assert.False(legacy.Allows(new(901, true, true)));
+        Assert.False(legacy.Allows(new(901, false, false)));
+        Assert.False(legacy.Allows(new(902, false, false)));
+        config["BankConnections:Profile"] = "Pluggy";
+        Assert.True(PluggyOptions.Read(config, BankConnectionSettings.Read(config)).Allows(new(902, false)));
+    }
+
     [Theory]
     [InlineData(null, null, null, null, BankConnectionProfile.Disabled)]
     [InlineData(null, "false", "false", "Sandbox", BankConnectionProfile.Disabled)]

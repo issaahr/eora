@@ -1,4 +1,5 @@
 import type {
+  BankAccountAlias,
   BankConnectSession,
   BankSyncStatus,
   CardOperationDecision,
@@ -38,8 +39,13 @@ export const importService = {
   async linkPersonal(request: PersonalBankLink) {
     await api.post('/api/pluggy/personal', request);
   },
-  async completeBankConnection(attemptId: string, itemId?: string, institutionCode?: string) {
-    await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, { itemId, institutionCode });
+  async completeBankConnection(
+    attemptId: string,
+    itemId?: string,
+    institutionCode?: string,
+    mappings?: BankAccountAlias[],
+  ) {
+    await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, { itemId, institutionCode, mappings });
   },
   async runDemo(cycle: 1 | 2) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);

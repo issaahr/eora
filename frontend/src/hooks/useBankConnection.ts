@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
-import type { BankConnectSession, PersonalBankLink } from '../types/imports';
+import type { BankAccountAlias, BankConnectSession, PersonalBankLink } from '../types/imports';
 
 type PendingConnection = { attemptId: string; itemId?: string };
 
@@ -26,18 +26,14 @@ export function useBankConnection() {
     }
   }
 
-  async function complete(attempt: PendingConnection, institutionCode?: string) {
+  async function complete(attempt: PendingConnection, institutionCode?: string, mappings?: BankAccountAlias[]) {
     if (busy) return false;
     setSession(undefined);
     setBusy(true);
     setError(undefined);
     setPending(attempt);
     try {
-      await importService.completeBankConnection(
-        attempt.attemptId,
-        attempt.itemId,
-        ...(institutionCode ? [institutionCode] : []),
-      );
+      await importService.completeBankConnection(attempt.attemptId, attempt.itemId, institutionCode, mappings);
       setPending(undefined);
       return true;
     } catch (error) {

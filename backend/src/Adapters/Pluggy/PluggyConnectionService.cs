@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
 internal sealed class PluggyConnectionService(AppDbContext database, PluggyClient client, PluggyOptions options,
-    IImportStore store, IIngestionReferenceStore references, TimeProvider clock)
+    IImportStore store, IIngestionReferenceStore references, TimeProvider clock, PluggyReferenceReconciliation reconciliation)
 {
     private static readonly TimeSpan ConnectTokenLifetime = TimeSpan.FromMinutes(30);
 
@@ -34,6 +34,10 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             Profile = options.Profile, Id = Guid.NewGuid(), WorkspaceId = database.WorkspaceId, TargetItemId = target, ExpiresAt = now.Add(ConnectTokenLifetime)
         };
         string token = await client.CreateConnectTokenAsync(target, attempt.Id, cancellationToken);
+        if (target.HasValue && await database.PluggyConnections.Where(c => c.ItemId == target &&
+            c.WorkspaceId == database.WorkspaceId && (c.LeaseUntil == null || c.LeaseUntil <= now))
+            .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), cancellationToken) == 0)
+            throw new ConflictException("Aguarde a leitura atual antes de reconectar.");
         await database.PluggyConnectAttempts.Where(entry => entry.WorkspaceId == database.WorkspaceId && entry.ExpiresAt <= now)
             .ExecuteDeleteAsync(cancellationToken);
         database.PluggyConnectAttempts.Add(attempt);
@@ -43,11 +47,12 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
 
     /// <summary>Confere o item na Pluggy antes de vinculá-lo ou reagendar sua leitura.</summary>
     /// <param name="attemptId">Tentativa emitida para o espaço autenticado.</param>
+    /// <param name="mappings">Correspondências confirmadas para referências substituídas.</param>
     /// <param name="institutionCode">Código COMPE confirmado quando a origem não identifica o banco.</param>
     /// <param name="callbackItemId">Item retornado pelo widget, quando disponível.</param>
     /// <param name="cancellationToken">Cancelamento da requisição.</param>
     /// <returns>Conexão que será sincronizada pelo worker.</returns>
-    internal async Task<PluggyLinkResult> CompleteAsync(Guid attemptId, Guid? callbackItemId, CancellationToken cancellationToken, string? institutionCode = null)
+    internal async Task<PluggyLinkResult> CompleteAsync(Guid attemptId, Guid? callbackItemId, CancellationToken cancellationToken, string? institutionCode = null, PluggyAccountAlias[]? mappings = null)
     {
         var snapshot = await ReadAttemptAsync(attemptId, tracked: false, cancellationToken);
         Guid itemId = ResolveItem(snapshot, callbackItemId);
@@ -71,6 +76,9 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         }
 
         var institution = await IdentifyAsync(item, institutionCode, cancellationToken);
+        var target = snapshot.TargetItemId.HasValue ? await database.PluggyConnections.AsNoTracking()
+            .SingleAsync(c => c.ItemId == itemId && c.WorkspaceId == database.WorkspaceId, cancellationToken) : null;
+        var continuity = target != null ? await reconciliation.ObserveAsync(itemId, target.ReferenceMap, mappings, cancellationToken) : null;
         Guid source = Guid.Empty;
         try
         {
@@ -84,6 +92,8 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
                     return;
                 }
                 source = await LinkVerifiedItemAsync(item, institution, current.TargetItemId.HasValue, cancellationToken);
+                if (continuity != null)
+                    await reconciliation.ApplyAsync(source, target!.CurrentItemId, target.ReferenceMap, continuity, cancellationToken);
                 current.CompletedItemId = itemId;
                 await database.SaveChangesAsync(cancellationToken);
             }, cancellationToken);
@@ -102,9 +112,16 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
     {
         if (options.Profile != BankConnectionProfile.PluggySandbox) throw new PluggyReadException();
         var item = await client.ReadAuthorizedItemAsync(itemId, clock.GetUtcNow(), cancellationToken);
+        var previous = await database.PluggyConnections.AsNoTracking().SingleOrDefaultAsync(c =>
+            c.WorkspaceId == database.WorkspaceId && c.ItemId == itemId, cancellationToken);
+        if (previous?.Profile == options.Profile && previous.InstitutionKey != null) return;
+        var continuity = previous == null ? null :
+            await reconciliation.ObserveAsync(itemId, previous.ReferenceMap, null, cancellationToken);
         await store.InTransactionAsync(async () =>
         {
-            await LinkVerifiedItemAsync(item, new($"connector:{item.Connector!.Id}", DisplayName(item.Connector), false), allowIdentification: true, cancellationToken);
+            var source = await LinkVerifiedItemAsync(item, new($"connector:{item.Connector!.Id}", DisplayName(item.Connector), false), allowIdentification: true, cancellationToken);
+            if (continuity != null)
+                await reconciliation.ApplyAsync(source, previous!.CurrentItemId, previous.ReferenceMap, continuity, cancellationToken);
             await database.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
     }
@@ -145,23 +162,9 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         if (replacement && target!.InstitutionKey != institution.Key)
             throw new ConflictException("A instituição difere do vínculo selecionado.");
 
-        // A replacement proxy may regenerate every external ID. Only exact references prove continuity.
-        var observed = new Dictionary<string, HashSet<string>>();
-        if (replacement)
-        {
-            await foreach (var account in client.ReadAccountsAsync(item.Id, token))
-            {
-                if (account.ItemId != item.Id || account.Id == Guid.Empty) throw new PluggyReadException();
-                var movements = new HashSet<string>();
-                await foreach (var page in client.ReadTransactionsAsync(account.Id, null, token))
-                    foreach (var movement in page)
-                    {
-                        if (movement.AccountId != account.Id || movement.Id == Guid.Empty) throw new PluggyReadException();
-                        movements.Add(movement.Id.ToString("D"));
-                    }
-                observed.Add(account.Id.ToString("D"), movements);
-            }
-        }
+        var continuity = target != null
+            ? await reconciliation.ObserveAsync(item.Id, replacement ? null : target.ReferenceMap, request.Mappings, token)
+            : null;
         Guid source = Guid.Empty;
         await store.InTransactionAsync(async () =>
         {
@@ -171,13 +174,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
                     entry.WorkspaceId == database.WorkspaceId, token);
                 if (current.CurrentItemId != target!.CurrentItemId || current.LeaseUntil > clock.GetUtcNow())
                     throw new ConflictException("O vínculo está em uso. Atualize e tente novamente.");
-                var accounts = await database.IngestionAccountLinks.Where(link => link.SourceId == current.SourceId)
-                    .Select(link => link.ExternalAccountRef).ToArrayAsync(token);
-                var references = await database.IngestionMovementReferences.Where(reference => reference.SourceId == current.SourceId)
-                    .Select(reference => new { reference.ExternalAccountRef, reference.ExternalMovementRef }).ToListAsync(token);
-                if (accounts.Any(account => !observed.ContainsKey(account)) || references.Any(reference =>
-                    !observed.TryGetValue(reference.ExternalAccountRef, out var ids) || !ids.Contains(reference.ExternalMovementRef)))
-                    throw new ConflictException("As referências mudaram. Confira as contas e movimentos com o titular antes de substituir o item.");
+                await reconciliation.ApplyAsync(current.SourceId, target.CurrentItemId, target.ReferenceMap, continuity!, token);
                 if (await database.Set<PluggyItemAlias>().AnyAsync(alias => alias.ItemId == item.Id, token))
                     throw new ConflictException("Este item já pertence a um vínculo anterior.");
                 database.Set<PluggyItemAlias>().Add(new() { ItemId = item.Id, SourceId = current.SourceId });
@@ -187,7 +184,11 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
                 current.Status = PluggySyncStatus.Pending;
                 source = current.SourceId;
             }
-            else source = await LinkVerifiedItemAsync(item, institution, request.SourceId.HasValue, token);
+            else
+            {
+                source = await LinkVerifiedItemAsync(item, institution, request.SourceId.HasValue, token);
+                if (continuity != null) await reconciliation.ApplyAsync(source, target!.CurrentItemId, target.ReferenceMap, continuity, token);
+            }
             await database.SaveChangesAsync(token);
         }, token);
         return new(source);
@@ -221,6 +222,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             }
             if (existing.InstitutionKey != null && existing.InstitutionKey != institutionKey)
                 throw new ConflictException("A instituição da origem mudou. Confira o vínculo.");
+            if (!allowIdentification && existing.InstitutionKey != null) return existing.SourceId;
             existing.InstitutionDeclared = institution.Declared;
             existing.Profile = options.Profile;
             existing.InstitutionKey = institutionKey;
@@ -277,5 +279,6 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
 
 internal sealed record PluggyConnectSession(Guid AttemptId, string Token, Guid? ItemId, int[] ConnectorIds, bool Sandbox,
     DateTimeOffset ExpiresAt);
-internal sealed record PersonalBankLink(Guid ItemId, string? InstitutionCode = null, Guid? SourceId = null);
+internal sealed record PersonalBankLink(Guid ItemId, string? InstitutionCode = null, Guid? SourceId = null,
+    PluggyAccountAlias[]? Mappings = null);
 internal sealed record PluggyLinkResult(Guid SourceId);

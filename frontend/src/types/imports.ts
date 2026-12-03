@@ -13,14 +13,28 @@ export type ImportBatchPage = { page: number; items: ImportBatch[]; hasNext: boo
 
 export type BankSyncStatus = {
   sourceId: string;
-  status: 'Pending' | 'Ready' | 'Failed' | 'ReauthorizationRequired' | 'IdentificationRequired' | 'InactiveProfile';
+  status:
+    | 'Pending'
+    | 'Ready'
+    | 'Failed'
+    | 'ReauthorizationRequired'
+    | 'IdentificationRequired'
+    | 'InactiveProfile'
+    | 'AwaitingReconciliation';
   lastSuccessAt: string | null;
   nextAttemptAt: string;
   bankName?: string | null;
+  institutionDeclared?: boolean | null;
   sandbox?: boolean;
 };
 
-export type PersonalBankLink = { itemId: string; institutionCode?: string; sourceId?: string };
+export type BankAccountAlias = { currentAccount: string; originalAccount: string; movements?: Record<string, string> };
+export type PersonalBankLink = {
+  mappings?: BankAccountAlias[];
+  itemId: string;
+  institutionCode?: string;
+  sourceId?: string;
+};
 
 export type BankConnectSession = {
   attemptId: string;
@@ -111,6 +125,8 @@ export type CardOperationDecision =
 export type ImportItem = {
   operationChoices?: CardOperationDecision[];
   reviewedOperation?: CardOperationDecision;
+  monthIssue?: 'ConflictingDates' | 'UnresolvedBill' | 'HistoricalCycleUnavailable' | null;
+  currentReviewBatch?: string | null;
   sourceStatementMonth?: string;
   canConfirmBillingDate: boolean;
   number: number;

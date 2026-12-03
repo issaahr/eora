@@ -14,8 +14,11 @@ public sealed record BankConnectionSettings(BankConnectionProfile Profile, strin
 
     internal static BankConnectionSettings Read(IConfiguration configuration)
     {
-        bool demo = configuration.GetValue<bool>("Demo:Enabled");
-        bool pluggy = configuration.GetValue<bool>("Pluggy:Enabled");
+        bool Enabled(string key) => configuration[key] is not { } value ? false :
+            bool.TryParse(value, out var enabled) ? enabled :
+                throw new InvalidOperationException($"Informe true ou false em {key.Replace(":", "__")}.");
+        bool demo = Enabled("Demo:Enabled");
+        bool pluggy = Enabled("Pluggy:Enabled");
         var configured = configuration["BankConnections:Profile"];
         if (demo && pluggy)
             throw new InvalidOperationException("Corrija Demo__Enabled e Pluggy__Enabled.");
@@ -57,7 +60,7 @@ internal sealed class PluggyOptions
         BankConnectionProfile.PluggySandbox => connector.IsSandbox,
         BankConnectionProfile.MeuPluggy => !connector.IsSandbox && connector.Id == PersonalConnectorId,
         BankConnectionProfile.Pluggy => !connector.IsSandbox && connector.Id != PersonalConnectorId &&
-            (connector.IsOpenFinance || DirectConnectorIds.Contains(connector.Id)),
+            (connector.IsOpenFinance ? ConfiguredRedirectUri != null : DirectConnectorIds.Contains(connector.Id)),
         _ => false
     };
 
@@ -68,11 +71,14 @@ internal sealed class PluggyOptions
         if (profile == BankConnectionProfile.MeuPluggy && string.IsNullOrWhiteSpace(settings.OwnerUsername))
             throw new InvalidOperationException("Configure Pluggy__OwnerUsername com o usuário titular desta instalação.");
         var section = configuration.GetSection("Pluggy");
-        int[] List(string key) => section.GetSection(key).Get<int[]>() ?? [];
+        int ParseId(string? value, string key) => int.TryParse(value, out int id) ? id :
+            throw new InvalidOperationException($"Configure um ID numérico em Pluggy__{key}.");
+        int[] List(string key) => section.GetSection(key).GetChildren().Select(entry => ParseId(entry.Value, key)).ToArray();
         int[] direct = profile == BankConnectionProfile.Pluggy && configuration["BankConnections:Profile"] is not null
             ? List("RegularConnectorIds") : [];
         int[] openFinance = profile == BankConnectionProfile.Pluggy ? List("OpenFinanceConnectorIds") : [];
-        int singular = profile == BankConnectionProfile.PluggySandbox ? section.GetValue<int>("SandboxConnectorId") : 0;
+        int singular = profile == BankConnectionProfile.PluggySandbox && section["SandboxConnectorId"] is { } configuredId
+            ? ParseId(configuredId, "SandboxConnectorId") : 0;
         int[] ids = profile switch
         {
             BankConnectionProfile.PluggySandbox => [.. List("SandboxConnectorIds"), .. singular == 0 ? Array.Empty<int>() : [singular]],

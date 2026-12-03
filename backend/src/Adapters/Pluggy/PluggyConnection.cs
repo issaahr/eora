@@ -11,6 +11,7 @@ internal sealed class PluggyConnection
     public Guid ItemId { get; init; }
     public Guid SourceId { get; init; }
     public Guid WorkspaceId { get; init; }
+    public string? ReferenceMap { get; set; }
     public Guid? CurrentItemId { get; set; }
     public BankConnectionProfile? Profile { get; set; }
     public string? InstitutionKey { get; set; }
@@ -26,7 +27,7 @@ internal sealed class PluggyConnection
     public int ConsecutiveFailures { get; set; }
 }
 
-internal enum PluggySyncStatus { Pending, Ready, Failed, ReauthorizationRequired }
+internal enum PluggySyncStatus { Pending, Ready, Failed, ReauthorizationRequired, AwaitingReconciliation }
 
 internal sealed class PluggyConnectAttempt
 {

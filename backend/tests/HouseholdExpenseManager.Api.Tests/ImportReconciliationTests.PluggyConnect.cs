@@ -253,13 +253,32 @@ public sealed partial class ImportReconciliationTests
             TimeProvider.System, NullLogger<PluggySyncWorker>.Instance);
         Assert.True(await worker.ProcessNextAsync(default));
         Assert.True(await worker.ProcessNextAsync(default));
+        var originalAccount = provider.Account(nubank);
+        var originalMovement = provider.Movement(nubank);
+        provider.Rotate(nubank);
+        using var rotated = await PostAsync(browser, route, new PersonalBankLink(nubank, "260", source));
+        Assert.Equal(HttpStatusCode.Conflict, rotated.StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.PluggyConnections.Where(c => c.SourceId == source).ExecuteUpdateAsync(u =>
+                u.SetProperty(c => c.NextAttemptAt, DateTimeOffset.UtcNow));
+            Assert.False(await worker.ProcessNextAsync(default));
+            Assert.Single(await db.IngestionAccountLinks.Where(a => a.SourceId == source).ToListAsync());
+            Assert.Single(await db.IngestionMovementReferences.Where(a => a.SourceId == source).ToListAsync());
+        }
+        var rotation = new PluggyAccountAlias(provider.Account(nubank), originalAccount,
+            new() { [provider.Movement(nubank)] = originalMovement });
+        using var resumed = await PostAsync(browser, route, new PersonalBankLink(nubank, "260", source, [rotation]));
+        resumed.EnsureSuccessStatusCode();
+        Assert.True(await worker.ProcessNextAsync(default));
         var replacement = Proxy();
         using var duplicate = await PostAsync(browser, route, new PersonalBankLink(replacement, "260"));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         using var unmatched = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
         Assert.Equal(HttpStatusCode.Conflict, unmatched.StatusCode);
-        var mapping = new PluggyAccountAlias(provider.Account(replacement), provider.Account(nubank),
-            new() { [provider.Movement(replacement)] = provider.Movement(nubank) });
+        var mapping = new PluggyAccountAlias(provider.Account(replacement), originalAccount,
+            new() { [provider.Movement(replacement)] = originalMovement });
         using var renewed = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source, [mapping]));
         renewed.EnsureSuccessStatusCode();
         Assert.Equal(source, (await renewed.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId);
@@ -284,6 +303,11 @@ public sealed partial class ImportReconciliationTests
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
 
         internal bool ConflictingBanks { get; set; }
+        internal void Rotate(Guid item)
+        {
+            var old = items[item];
+            items[item] = (Guid.NewGuid(), old.Connector, old.Name, Guid.NewGuid());
+        }
         internal Guid Account(Guid item) => items[item].Account;
         internal Guid Movement(Guid item) => items[item].Attempt;
 

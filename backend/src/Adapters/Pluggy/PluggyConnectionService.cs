@@ -164,6 +164,8 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         if (replacement && target!.InstitutionKey != institution.Key)
             throw new ConflictException("A instituição difere do vínculo selecionado.");
 
+        if (target != null && !replacement)
+            await PauseForReconciliationAsync(target, token);
         var continuity = target != null
             ? await reconciliation.ObserveAsync(item.Id, replacement ? null : target.ReferenceMap, request.Mappings, token)
             : null;
@@ -194,6 +196,16 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             await database.SaveChangesAsync(token);
         }, token);
         return new(source);
+    }
+
+    private async Task PauseForReconciliationAsync(PluggyConnection target, CancellationToken token)
+    {
+        var now = clock.GetUtcNow();
+        var paused = await database.PluggyConnections.Where(c => c.SourceId == target.SourceId &&
+            c.WorkspaceId == database.WorkspaceId && c.Profile == target.Profile && c.CurrentItemId == target.CurrentItemId &&
+            c.ReferenceMap == target.ReferenceMap && (c.LeaseUntil == null || c.LeaseUntil <= now))
+            .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), token);
+        if (paused == 0) throw new ConflictException("Aguarde a leitura atual e confira o vínculo antes de reconectar.");
     }
 
     private async Task<Guid> LinkVerifiedItemAsync(PluggyItem item, Institution institution, bool allowIdentification,

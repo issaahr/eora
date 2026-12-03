@@ -1,4 +1,4 @@
-import { Alert, Button, Stack, Typography } from '@mui/material';
+import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import { lazy, Suspense, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
@@ -25,11 +25,23 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Fortaleza',
 });
 
-export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
+export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => void; personal?: boolean }) {
   const { result, refresh } = useBankSyncStatus(onRead);
   const connection = useBankConnection();
   const [params, setParams] = useSearchParams();
   const [connected, setConnected] = useState(false);
+  const [linkForm, setLinkForm] = useState<{ sourceId?: string }>();
+  const [itemId, setItemId] = useState('');
+  const [code, setCode] = useState('');
+  const validCode = !code || /^\d{3}$/.test(code);
+  function start(sourceId?: string) {
+    setConnected(false);
+    setCode('');
+    if (personal) {
+      setItemId('');
+      setLinkForm({ sourceId });
+    } else void connection.start(sourceId);
+  }
   const resumed = z.uuid().safeParse(params.get(resumeKey));
   const pending = connection.pending ?? (resumed.success ? { attemptId: resumed.data, itemId: undefined } : undefined);
   const disabled = connection.busy || Boolean(connection.session);
@@ -47,7 +59,7 @@ export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
   }
 
   async function complete(attemptId: string, itemId?: string) {
-    if (await connection.complete({ attemptId, itemId })) {
+    if (await connection.complete({ attemptId, itemId }, code || undefined)) {
       clearReturn();
       setConnected(true);
       refresh();
@@ -78,8 +90,25 @@ export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
           />
         </Suspense>
       )}
-      {pending ? (
+      {personal && linkForm ? (
+        <Stack component="form" spacing={2} onSubmit={async (event) => {
+          event.preventDefault();
+          if (!z.uuid().safeParse(itemId).success || !validCode) return;
+          if (await connection.linkPersonal({ ...linkForm, itemId, institutionCode: code || undefined })) {
+            setConnected(true);
+            setLinkForm(undefined);
+            refresh();
+          }
+        }}>
+          <Typography>Autorize ou renove o banco no Meu Pluggy. No Dashboard da aplicação, copie o ID do item compartilhado.</Typography>
+          <TextField label="ID do item no Dashboard" value={itemId} onChange={(event) => setItemId(event.target.value.trim())} />
+          <TextField label="Código COMPE da instituição, se solicitado" value={code} onChange={(event) => setCode(event.target.value.trim())} />
+          <Button type="submit" disabled={disabled || !validCode || !z.uuid().safeParse(itemId).success}>Vincular item autorizado</Button>
+          <Button disabled={disabled} onClick={() => setLinkForm(undefined)}>Cancelar</Button>
+        </Stack>
+      ) : pending ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          <TextField label="Código COMPE, se solicitado" value={code} onChange={(event) => setCode(event.target.value.trim())} />
           <Button
             variant="outlined"
             disabled={disabled}
@@ -103,8 +132,7 @@ export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
           disabled={disabled}
           sx={{ alignSelf: 'flex-start' }}
           onClick={() => {
-            setConnected(false);
-            void connection.start();
+            start();
           }}
         >
           {result.status === 'ready' && result.data.length > 0 ? 'Conectar outro banco' : 'Conectar banco'}
@@ -138,8 +166,7 @@ export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
                   disabled={disabled || Boolean(pending) || !['IdentificationRequired', 'Failed', 'Ready', 'ReauthorizationRequired', 'Pending'].includes(bank.status)}
                   sx={{ alignSelf: 'flex-start' }}
                   onClick={() => {
-                    setConnected(false);
-                    void connection.start(bank.sourceId);
+                    start(bank.sourceId);
                   }}
                 >
                   Reconectar {bank.bankName ?? 'banco'}

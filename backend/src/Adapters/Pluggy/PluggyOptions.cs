@@ -4,10 +4,13 @@ namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
 public enum BankConnectionProfile { Disabled, Demo, PluggySandbox, MeuPluggy, Pluggy }
 
-public sealed record BankConnectionSettings(BankConnectionProfile Profile)
+public sealed record BankConnectionSettings(BankConnectionProfile Profile, string? OwnerUsername = null)
 {
     public bool UsesWidget => Profile is BankConnectionProfile.PluggySandbox or BankConnectionProfile.Pluggy;
     public bool UsesPluggy => UsesWidget || Profile == BankConnectionProfile.MeuPluggy;
+
+    public bool CanLinkPersonal(string? username) => Profile == BankConnectionProfile.MeuPluggy &&
+        !string.IsNullOrEmpty(OwnerUsername) && string.Equals(OwnerUsername, username, StringComparison.OrdinalIgnoreCase);
 
     internal static BankConnectionSettings Read(IConfiguration configuration)
     {
@@ -32,7 +35,8 @@ public sealed record BankConnectionSettings(BankConnectionProfile Profile)
         var profile = Enum.Parse<BankConnectionProfile>(configured, true);
         if ((demo || pluggy) && profile != legacy)
             throw new InvalidOperationException("Confira BankConnections__Profile e remova Demo__Enabled, Pluggy__Enabled e Pluggy__Mode.");
-        return new(profile);
+        var owner = profile == BankConnectionProfile.MeuPluggy ? configuration["Pluggy:OwnerUsername"]?.Trim() : null;
+        return new(profile, owner);
     }
 }
 
@@ -61,6 +65,8 @@ internal sealed class PluggyOptions
     {
         var profile = settings.Profile;
         if (!settings.UsesPluggy) return new() { Profile = profile };
+        if (profile == BankConnectionProfile.MeuPluggy && string.IsNullOrWhiteSpace(settings.OwnerUsername))
+            throw new InvalidOperationException("Configure Pluggy__OwnerUsername com o usuário titular desta instalação.");
         var section = configuration.GetSection("Pluggy");
         int[] List(string key) => section.GetSection(key).Get<int[]>() ?? [];
         int[] direct = profile == BankConnectionProfile.Pluggy && configuration["BankConnections:Profile"] is not null

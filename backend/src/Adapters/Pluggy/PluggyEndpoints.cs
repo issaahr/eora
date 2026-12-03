@@ -35,6 +35,20 @@ internal static class PluggyEndpoints
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
 
+        if (settings.Profile == BankConnectionProfile.MeuPluggy)
+        {
+            app.MapPost("/api/pluggy/personal", async (PersonalBankLink input, HttpContext http,
+                PluggyConnectionService service, CancellationToken token) =>
+            {
+                if (!settings.CanLinkPersonal(http.User.Identity?.Name)) return Results.Forbid();
+                if (input.ItemId == Guid.Empty) return Results.BadRequest();
+                return Results.Ok(await service.LinkPersonalAsync(input, token));
+            }).RequireAuthorization().RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync)
+              .WithSummary("Vincula ou renova um item autorizado pelo titular no Meu Pluggy.")
+              .Produces<PluggyLinkResult>().ProducesProblem(400).ProducesProblem(401).ProducesProblem(403)
+              .ProducesProblem(404).ProducesProblem(409).ProducesProblem(413).ProducesProblem(415)
+              .ProducesProblem(429).ProducesProblem(502);
+        }
         if (!settings.UsesWidget) return;
         var connect = app.MapGroup("/api/pluggy/connect/attempts").RequireAuthorization()
             .RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync);
@@ -61,7 +75,7 @@ internal static class PluggyEndpoints
             {
                 return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma tentativa e um item válidos."));
             }
-            return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken));
+            return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken, input.InstitutionCode));
         }).WithSummary("Valida e vincula o item confirmado pela Pluggy.")
             .WithDescription("Exige sessão e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
             .Produces<PluggyLinkResult>().ProducesProblem(StatusCodes.Status400BadRequest)
@@ -134,7 +148,7 @@ internal static class PluggyEndpoints
                     INSERT INTO "PluggyEventReceipts" ("ItemId", "EventId", "ReceivedAt")
                     SELECT "ItemId", {notification.EventId}, {now}
                     FROM "PluggyConnections"
-                    WHERE "ItemId" = {notification.ItemId} AND "Profile" = {options.Profile.ToString()}
+                    WHERE coalesce("CurrentItemId", "ItemId") = {notification.ItemId} AND "Profile" = {options.Profile.ToString()}
                     ON CONFLICT ("ItemId", "EventId") DO NOTHING
                     RETURNING "ItemId"
                 )
@@ -185,4 +199,4 @@ internal static class PluggyEndpoints
 internal sealed record PluggySyncOverview(Guid SourceId, string Status, DateTimeOffset? LastSuccessAt, DateTimeOffset NextAttemptAt,
     string? BankName = null, bool Sandbox = true);
 internal sealed record StartPluggyConnection(Guid? SourceId);
-internal sealed record CompletePluggyConnection(Guid? ItemId);
+internal sealed record CompletePluggyConnection(Guid? ItemId, string? InstitutionCode = null);

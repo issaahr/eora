@@ -71,6 +71,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("CurrentItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("InstitutionDeclared")
                         .HasColumnType("boolean");
 
@@ -141,6 +144,21 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasIndex("ReceivedAt");
 
                     b.ToTable("PluggyEventReceipts", (string)null);
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyItemAlias", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("SourceId");
+
+                    b.ToTable("PluggyItemAlias");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", b =>
@@ -812,6 +830,16 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasOne("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", null)
                         .WithMany()
                         .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyItemAlias", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .HasPrincipalKey("SourceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

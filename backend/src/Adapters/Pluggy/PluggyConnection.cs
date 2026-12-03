@@ -11,6 +11,7 @@ internal sealed class PluggyConnection
     public Guid ItemId { get; init; }
     public Guid SourceId { get; init; }
     public Guid WorkspaceId { get; init; }
+    public Guid? CurrentItemId { get; set; }
     public BankConnectionProfile? Profile { get; set; }
     public string? InstitutionKey { get; set; }
     public bool InstitutionDeclared { get; set; }
@@ -64,6 +65,23 @@ internal sealed class PluggyEventReceiptConfiguration : IEntityTypeConfiguration
         builder.HasKey(receipt => new { receipt.ItemId, receipt.EventId });
         builder.HasIndex(receipt => receipt.ReceivedAt);
         builder.HasOne<PluggyConnection>().WithMany().HasForeignKey(receipt => receipt.ItemId);
+    }
+}
+
+internal sealed class PluggyItemAlias
+{
+    public Guid ItemId { get; init; }
+    public Guid SourceId { get; init; }
+}
+
+internal sealed class PluggyItemAliasConfiguration : IEntityTypeConfiguration<PluggyItemAlias>
+{
+    public void Configure(EntityTypeBuilder<PluggyItemAlias> builder)
+    {
+        builder.HasKey(alias => alias.ItemId);
+        builder.Property(alias => alias.ItemId).ValueGeneratedNever();
+        builder.HasOne<PluggyConnection>().WithMany().HasForeignKey(alias => alias.SourceId)
+            .HasPrincipalKey(connection => connection.SourceId);
     }
 }
 

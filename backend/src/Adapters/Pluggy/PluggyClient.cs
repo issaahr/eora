@@ -150,7 +150,9 @@ internal sealed record PluggyConnectTokenOptions(string ClientUserId,
     [property: JsonPropertyName("oauthRedirectUri"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OAuthRedirectUri,
     bool AvoidDuplicates = true);
 internal sealed record PluggyPage<T>(IReadOnlyList<T>? Results, int? TotalPages, string? Next);
-internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode);
+internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode,
+    PluggyBankData? BankData = null);
+internal sealed record PluggyBankData(string? TransferNumber);
 internal sealed record PluggyBill(Guid Id, string? DueDate, string? BillClosingDate);
 internal sealed record PluggyCard(Guid? BillId, string? PurchaseDate, int? InstallmentNumber, int? TotalInstallments,
     string? BillForecastDate, string? BillPostDate = null, string? PaymentType = null);

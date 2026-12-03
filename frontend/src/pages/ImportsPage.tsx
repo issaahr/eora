@@ -27,8 +27,10 @@ function Loading({ label }: { label: string }) {
 export function ImportsPage({
   demoEnabled = false,
   pluggyEnabled = false,
+  personalLinkEnabled = false,
 }: {
   demoEnabled?: boolean;
+  personalLinkEnabled?: boolean;
   pluggyEnabled?: boolean;
 }) {
   const [page, setPage] = useState(1);
@@ -78,7 +80,7 @@ export function ImportsPage({
             Importar planilha
           </Button>
         )}
-        {pluggyEnabled && <BankSyncPanel onRead={imports.refreshList} />}
+        {(pluggyEnabled || personalLinkEnabled) && <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />}
         {demoEnabled && (
           <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
             <Typography id="demo-sync-title" component="h2" variant="h3">

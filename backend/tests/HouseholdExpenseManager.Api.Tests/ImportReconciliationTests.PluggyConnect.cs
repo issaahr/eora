@@ -202,6 +202,57 @@ public sealed partial class ImportReconciliationTests
         }
     }
 
+    [PostgresFact]
+    public async Task PersonalOwnerLinksTwoBanksBehindOneProxyAndRenewsBySource()
+    {
+        using var provider = new ConnectProviderFixture(sandbox: false);
+        using var transport = new HttpClient(provider, false) { BaseAddress = new("https://api.pluggy.ai") };
+        var username = $"titular-{Guid.NewGuid():N}";
+        await using var factory = CreateFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("BankConnections:Profile", "MeuPluggy");
+            builder.UseSetting("Pluggy:OwnerUsername", username);
+            builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString());
+            builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString());
+            builder.ConfigureServices(services =>
+            {
+                services.Remove(services.Single(service => service.ImplementationType == typeof(PluggySyncWorker)));
+                services.AddScoped(registry => new PluggyClient(transport, registry.GetRequiredService<PluggyOptions>()));
+            });
+        });
+        var (_, stranger) = await CreateUsersAsync(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Add(TestSession.CreateUser(username));
+            await db.SaveChangesAsync();
+        }
+        using var browser = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var other = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(browser, username: username);
+        using var otherLogin = await TestSession.LoginAsync(other, username: stranger.Username);
+        Guid Proxy() => provider.Authorize(Guid.NewGuid(), PluggyOptions.PersonalConnectorId, "MeuPluggy");
+        var nubank = Proxy();
+        var itau = Proxy();
+        const string route = "/api/pluggy/personal";
+        using var forbidden = await PostAsync(other, route, new PersonalBankLink(nubank, "260"));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        using var unidentified = await PostAsync(browser, route, new PersonalBankLink(nubank));
+        Assert.Equal(HttpStatusCode.Conflict, unidentified.StatusCode);
+        using var first = await PostAsync(browser, route, new PersonalBankLink(nubank, "260"));
+        first.EnsureSuccessStatusCode();
+        var source = (await first.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId;
+        using var second = await PostAsync(browser, route, new PersonalBankLink(itau, "341"));
+        second.EnsureSuccessStatusCode();
+        var replacement = Proxy();
+        using var duplicate = await PostAsync(browser, route, new PersonalBankLink(replacement, "260"));
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        using var renewed = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
+        renewed.EnsureSuccessStatusCode();
+        Assert.Equal(source, (await renewed.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId);
+        Assert.Equal(2, (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!.Length);
+    }
+
     private sealed class ConnectProviderFixture(bool sandbox = true) : HttpMessageHandler
     {
         internal int FirstConnectorId { get; } = RandomNumberGenerator.GetInt32(100_000, 150_000);
@@ -244,7 +295,8 @@ public sealed partial class ImportReconciliationTests
                     break;
                 case "/accounts":
                     Guid owner = Guid.Parse(query["itemId"].ToString());
-                    response = new { results = new[] { new { id = items[owner].Account, itemId = owner, type = "BANK" } } };
+                    response = new { results = new[] { new { id = items[owner].Account, itemId = owner, type = "BANK",
+                        bankData = items[owner].Connector == PluggyOptions.PersonalConnectorId ? null : new { transferNumber = items[owner].Connector == FirstConnectorId ? "111/1/1" : "222/1/1" } } } };
                     break;
                 case "/v2/transactions":
                     response = new { results = Array.Empty<object>() };

@@ -1,5 +1,6 @@
 import type {
   BankConnectSession,
+  PersonalBankLink,
   BankSyncStatus,
   ImportBatchDetail,
   ImportBatchPage,
@@ -33,8 +34,11 @@ export const importService = {
     const { data } = await api.post<BankConnectSession>('/api/pluggy/connect/attempts', sourceId ? { sourceId } : {});
     return data;
   },
-  async completeBankConnection(attemptId: string, itemId?: string) {
-    await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, itemId ? { itemId } : {});
+  async linkPersonal(request: PersonalBankLink) {
+    await api.post('/api/pluggy/personal', request);
+  },
+  async completeBankConnection(attemptId: string, itemId?: string, institutionCode?: string) {
+    await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, { itemId, institutionCode });
   },
   async runDemo(cycle: 1 | 2) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);

@@ -106,14 +106,14 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         var accounts = services.GetRequiredService<IAccountService>();
         var imports = services.GetRequiredService<IImportService>();
         var store = services.GetRequiredService<IImportStore>();
-        var connector = (await client.ReadAuthorizedItemAsync(connection.ItemId, started, cancellationToken)).Connector!;
+        var connector = (await client.ReadAuthorizedItemAsync(connection.CurrentItemId ?? connection.ItemId, started, cancellationToken)).Connector!;
         var database = services.GetRequiredService<AppDbContext>();
         if (connection.ConnectorId != connector.Id) throw new PluggyReadException(reauthorizationRequired: true);
         bool fullRefresh = connection.LastSuccessAt is null || connection.LastSignalAt > connection.LastSuccessAt;
         DateTimeOffset? createdAfter = fullRefresh ? null : connection.LastSuccessAt - WatermarkOverlap;
-        await foreach (var account in client.ReadAccountsAsync(connection.ItemId, cancellationToken))
+        await foreach (var account in client.ReadAccountsAsync(connection.CurrentItemId ?? connection.ItemId, cancellationToken))
         {
-            if (account.ItemId != connection.ItemId || account.Id == Guid.Empty) throw new PluggyReadException();
+            if (account.ItemId != (connection.CurrentItemId ?? connection.ItemId) || account.Id == Guid.Empty) throw new PluggyReadException();
             var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
             if (kind == IngestionAccountKind.Unclassified) continue;
             string externalAccount = account.Id.ToString("D");

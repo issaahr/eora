@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
-import type { BankConnectSession } from '../types/imports';
+import type { BankConnectSession, PersonalBankLink } from '../types/imports';
 
 type PendingConnection = { attemptId: string; itemId?: string };
 
@@ -26,14 +26,14 @@ export function useBankConnection() {
     }
   }
 
-  async function complete(attempt: PendingConnection) {
+  async function complete(attempt: PendingConnection, institutionCode?: string) {
     if (busy) return false;
     setSession(undefined);
     setBusy(true);
     setError(undefined);
     setPending(attempt);
     try {
-      await importService.completeBankConnection(attempt.attemptId, attempt.itemId);
+      await importService.completeBankConnection(attempt.attemptId, attempt.itemId, ...(institutionCode ? [institutionCode] : []));
       setPending(undefined);
       return true;
     } catch (error) {
@@ -47,6 +47,20 @@ export function useBankConnection() {
   }
 
   return {
+    async linkPersonal(request: PersonalBankLink) {
+      if (busy) return false;
+      setBusy(true);
+      setError(undefined);
+      try {
+        await importService.linkPersonal(request);
+        return true;
+      } catch (error) {
+        setError(readApiFailure(error).detail || 'Confira a autorização no Meu Pluggy e o ID do item.');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
     session,
     pending,
     busy,

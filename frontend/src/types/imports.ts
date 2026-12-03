@@ -20,6 +20,8 @@ export type BankSyncStatus = {
   sandbox?: boolean;
 };
 
+export type PersonalBankLink = { itemId: string; institutionCode?: string; sourceId?: string };
+
 export type BankConnectSession = {
   attemptId: string;
   token: string;

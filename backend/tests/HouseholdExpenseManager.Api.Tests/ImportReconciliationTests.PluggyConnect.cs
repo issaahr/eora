@@ -263,6 +263,13 @@ public sealed partial class ImportReconciliationTests
         Assert.True(await worker.ProcessNextAsync(default));
         var originalAccount = provider.Account(nubank);
         var originalMovement = provider.Movement(nubank);
+        using var rotationScope = factory.Services.CreateScope();
+        var rotationDb = rotationScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var accountIdBeforeRotation = await rotationDb.IngestionAccountLinks.Where(a => a.SourceId == source)
+            .Select(a => a.AccountId).SingleAsync();
+        var transactionBeforeRotation = await rotationDb.IngestionMovementReferences.Where(r => r.SourceId == source)
+            .Select(r => r.TransactionId).SingleAsync();
+        Assert.NotNull(transactionBeforeRotation);
         provider.Rotate(nubank);
         using (var scope = factory.Services.CreateScope())
         {
@@ -283,6 +290,12 @@ public sealed partial class ImportReconciliationTests
         using var resumed = await PostAsync(browser, route, new PersonalBankLink(nubank, "260", source, [rotation]));
         resumed.EnsureSuccessStatusCode();
         Assert.True(await worker.ProcessNextAsync(default));
+        var preservedAccount = await rotationDb.IngestionAccountLinks.AsNoTracking().SingleAsync(a => a.SourceId == source);
+        var preservedMovement = await rotationDb.IngestionMovementReferences.AsNoTracking().SingleAsync(r => r.SourceId == source);
+        Assert.Equal(accountIdBeforeRotation, preservedAccount.AccountId);
+        Assert.Equal(originalAccount.ToString("D"), preservedAccount.ExternalAccountRef);
+        Assert.Equal(transactionBeforeRotation, preservedMovement.TransactionId);
+        Assert.Equal(originalMovement.ToString("D"), preservedMovement.ExternalMovementRef);
         var replacement = Proxy();
         using var duplicate = await PostAsync(browser, route, new PersonalBankLink(replacement, "260"));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);

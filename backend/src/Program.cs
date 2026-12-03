@@ -16,9 +16,10 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 
+bool auditSandbox = args is ["--audit-sandbox-cards"];
 bool provisionUser = args is ["--create-user", _];
 bool linkPluggy = args is ["--link-pluggy", _, _];
-WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy ? [] : args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy || auditSandbox ? [] : args);
 var bankSettings = BankConnectionSettings.Read(builder.Configuration);
 builder.Services.AddSingleton(bankSettings);
 PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration, bankSettings);
@@ -224,6 +225,18 @@ builder.Services.AddHealthChecks()
 WebApplication app = builder.Build();
 if (builder.Configuration["BankConnections:Profile"] is null)
     app.Logger.LogWarning("Migre Demo__Enabled, Pluggy__Enabled e Pluggy__Mode para BankConnections__Profile.");
+if (auditSandbox)
+{
+    if (bankSettings.Profile != BankConnectionProfile.PluggySandbox)
+    {
+        Console.Error.WriteLine("O diagnóstico requer PluggySandbox.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    await using var scope = app.Services.CreateAsyncScope();
+    await PluggyCardAudit.RunAsync(scope.ServiceProvider);
+    return;
+}
 if (linkPluggy)
 {
     await using var scope = app.Services.CreateAsyncScope();

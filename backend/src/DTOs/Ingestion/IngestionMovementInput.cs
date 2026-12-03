@@ -4,7 +4,7 @@ namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
 
 public enum IngestionDirection { Debit = 1, Credit = 2 }
 public enum IngestionSettlementStatus { Pending = 1, Settled = 2 }
-public enum IngestionOperationHint { CardCharge = 1, CardBillPayment = 2, CardAdjustment = 3 }
+public enum IngestionOperationHint { CardCharge = 1, CardBillPayment = 2, CardAdjustment = 3, CardCashback = 4, CardReversal = 5 }
 public enum IngestionBillingStatus { Unknown = 1, Forecast = 2, Confirmed = 3 }
 
 public sealed record IngestionCardInput(
@@ -37,4 +37,5 @@ public sealed record IngestionMovementInput(
     string? SuggestedCategory = null,
     IngestionOperationHint? OperationHint = null,
     IngestionCardInput? Card = null,
-    IngestionBillPaymentInput? BillPayment = null);
+    IngestionBillPaymentInput? BillPayment = null,
+    IngestionCardInput? PossibleCardCharge = null);

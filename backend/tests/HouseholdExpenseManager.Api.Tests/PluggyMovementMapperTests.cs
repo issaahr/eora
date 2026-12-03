@@ -9,14 +9,14 @@ namespace HouseholdExpenseManager.Api.Tests;
 public sealed class PluggyMovementMapperTests
 {
     [Theory]
-    [InlineData("CASHBACK", "DEBIT", 40, IngestionOperationHint.CardAdjustment, IngestionDirection.Debit)]
-    [InlineData("ESTORNO", "CREDIT", -40, IngestionOperationHint.CardAdjustment, IngestionDirection.Credit)]
+    [InlineData("CASHBACK", "DEBIT", 40, IngestionOperationHint.CardCashback, IngestionDirection.Debit)]
+    [InlineData("ESTORNO", "CREDIT", -40, IngestionOperationHint.CardReversal, IngestionDirection.Credit)]
     [InlineData("PAGAMENTO_FATURA", "DEBIT", 40, IngestionOperationHint.CardBillPayment, IngestionDirection.Credit)]
     [InlineData("PAGAMENTO_FATURA", "CREDIT", -40, IngestionOperationHint.CardBillPayment, IngestionDirection.Credit)]
     [InlineData("TARIFA", "DEBIT", 40, IngestionOperationHint.CardCharge, IngestionDirection.Debit)]
-    [InlineData("OUTROS", "DEBIT", -40, IngestionOperationHint.CardCharge, IngestionDirection.Debit)]
+    [InlineData("OUTROS", "DEBIT", -40, null, IngestionDirection.Debit)]
     [InlineData(null, "CREDIT", 40, null, IngestionDirection.Credit)]
-    [InlineData("PAGAMENTO", "DEBIT", 40, null, IngestionDirection.Debit)]
+    [InlineData("PAGAMENTO", "DEBIT", 40, IngestionOperationHint.CardCharge, IngestionDirection.Debit)]
     [InlineData("OPERACAO_NOVA", "DEBIT", 40, null, IngestionDirection.Debit)]
     public void ClassifiesCardOperationBeforeNormalizingAmount(string? operation, string type, int amount,
         IngestionOperationHint? expectedOperation, IngestionDirection expectedDirection)
@@ -81,6 +81,18 @@ public sealed class PluggyMovementMapperTests
         Assert.Equal(PluggyMovementMapper.CivilDate(month),
             CardStatementCycle.EstimateMonth(calendar, PluggyMovementMapper.CivilDate(posted),
                 PluggyMovementMapper.CivilDate(movementDate)));
+    }
+
+    [Fact]
+    public void KeepsStatementEvidenceForAnUnclassifiedCredit()
+    {
+        var account = CardAccount();
+        var billId = Guid.NewGuid();
+        var movement = Movement(account, "CREDIT", -10) with { CreditCardMetadata = new(billId, null, null, null, null) };
+        var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard, movement,
+            new Dictionary<Guid, CardStatementCycle> { [billId] = new(null, new(2025, 5, 9)) }, TestConnector(true, false));
+        Assert.Null(mapped.OperationHint);
+        Assert.Equal(new DateOnly(2025, 5, 9), mapped.PossibleCardCharge?.BillingDueDate);
     }
 
     private static PluggyAccount CardAccount() => new(Guid.NewGuid(), Guid.NewGuid(), "CREDIT", "CREDIT_CARD", "BRL");

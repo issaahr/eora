@@ -53,6 +53,16 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     internal IAsyncEnumerable<PluggyAccount> ReadAccountsAsync(Guid itemId, CancellationToken cancellationToken) =>
         ReadPagesAsync<PluggyAccount>($"/accounts?itemId={itemId:D}", cancellationToken);
 
+    internal async Task<Dictionary<Guid, HouseholdExpenseManager.Api.Rules.CardStatementCycle>> ReadCyclesAsync(
+        Guid accountId, CancellationToken token)
+    {
+        Dictionary<Guid, HouseholdExpenseManager.Api.Rules.CardStatementCycle> cycles = [];
+        await foreach (var bill in ReadBillsAsync(accountId, token))
+            if (bill.Id != Guid.Empty && PluggyMovementMapper.CivilDate(bill.DueDate) is DateOnly due && due != DateOnly.MinValue)
+                cycles[bill.Id] = new(PluggyMovementMapper.CivilDate(bill.BillClosingDate), due);
+        return cycles;
+    }
+
     internal IAsyncEnumerable<PluggyBill> ReadBillsAsync(Guid accountId, CancellationToken cancellationToken) =>
         ReadPagesAsync<PluggyBill>($"/bills?accountId={accountId:D}", cancellationToken);
 

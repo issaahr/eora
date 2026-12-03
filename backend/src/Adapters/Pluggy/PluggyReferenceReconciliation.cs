@@ -84,7 +84,7 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
 
     internal async Task ApplyAsync(Guid sourceId, Guid? expectedItem, string? expectedMap, Snapshot snapshot, CancellationToken token)
     {
-        // Serialize the handoff with lease acquisition before changing the provider references.
+        // Coordene a troca com a aquisição da trava do worker antes de alterar as referências externas.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             SELECT "ItemId" FROM "PluggyConnections" WHERE "SourceId" = {sourceId} AND "WorkspaceId" = {db.WorkspaceId} FOR UPDATE
             """, token);
@@ -111,7 +111,7 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
             if (!Guid.TryParse(group.Key, out var account) || !snapshot.Movements.TryGetValue(account, out var observed))
                 throw Ambiguous();
             var known = group.Select(r => Guid.Parse(r.ExternalMovementRef)).ToHashSet();
-            // Missing history stays linked. A simultaneous disappearance and appearance could be an ID change.
+            // Mantenha os vínculos ausentes na janela. Uma saída junto de uma entrada pode indicar troca de ID.
             var absent = known.Except(observed).ToHashSet();
             var added = observed.Except(known).ToHashSet();
             var decision = windows.GetValueOrDefault(account);
@@ -127,8 +127,8 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
             if (absent.Count == 0 || added.Count == 0) continue;
             if (decision == null || !absent.IsSubsetOf(decision.OutsideWindow)) throw Ambiguous();
 
-            // Until all approved additions have been recorded, only import those specific IDs.
-            // Afterwards an already reviewed absence does not restrict subsequent purchases.
+            // Até gravar todas as entradas aprovadas, importe apenas os IDs conferidos.
+            // Depois da gravação, uma ausência já conferida permite a leitura de compras posteriores.
             if (!known.IsSupersetOf(decision.NewMovements) && !added.IsSubsetOf(decision.NewMovements))
                 throw Ambiguous();
         }

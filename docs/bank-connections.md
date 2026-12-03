@@ -46,7 +46,7 @@ A API aceita a mesma lista em `mappings` na conclusão do widget ou na renovaç�
 
 ## Diagnóstico de duplicatas e conferência de cartão
 
-Execute o [SQL de diagnóstico](diagnose-bank-overlap.sql) com acesso somente de leitura. Ele separa referências externas exatas e candidatos por campos financeiros, compara a última observação e conserva a multiplicidade. Os totais por estado e o total entre estados permitem identificar os exclusivos. Coincidências servem para conferência humana.
+Execute o [SQL de diagnóstico](diagnose-bank-overlap.sql) com acesso somente de leitura. Ele separa referências externas exatas e candidatos por campos financeiros, compara a última observação e conserva a multiplicidade. Os totais por estado e o total entre estados permitem identificar os exclusivos. Coincidências servem para conferência humana. A consulta pareia origens pelo espaço e pelo conector. No Meu Pluggy, o mesmo intermediário pode atender bancos distintos. Confira a identidade antes de interpretar o par como duplicata. Os exclusivos de cada lado precisam ser conferidos antes de qualquer reconciliação.
 
 Para interromper leituras imediatamente antes da migração, o operador pode usar `docker compose stop backend`. Após migrar, reconecte somente a origem escolhida. A duplicata antiga fica suspensa. Separe os exclusivos e confira os candidatos e as decisões manuais antes de autorizar qualquer reconciliação do histórico. Trocar o vínculo ativo não elimina os lançamentos que já entraram no consolidado.
 

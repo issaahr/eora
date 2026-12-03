@@ -13,7 +13,7 @@ internal static class PluggyCardAudit
         var database = services.GetRequiredService<AppDbContext>();
         var client = services.GetRequiredService<PluggyClient>();
         var options = services.GetRequiredService<PluggyOptions>();
-        // Project only pre-migration columns so an operator can diagnose before upgrading.
+        // Consulte apenas colunas anteriores à migration para permitir o diagnóstico antes da atualização.
         var query = database.PluggyConnections.AsNoTracking();
         var migrated = (await database.Database.GetAppliedMigrationsAsync()).Contains("20261203023850_IdentifyBankConnections");
         if (migrated) query = query.Where(c => c.Profile == options.Profile);

@@ -122,7 +122,7 @@ public sealed partial class ImportReconciliationTests
 
         using var foreignRenewal = await PostAsync(stranger, attempts, new StartPluggyConnection(firstSource));
         Assert.Equal(HttpStatusCode.NotFound, foreignRenewal.StatusCode);
-        // Closing the widget sends no completion callback. A scheduled read must still run.
+        // Fechar o widget omite o callback de conclusão. A leitura agendada precisa continuar.
         await StartAsync(firstSource);
         await InWorkspaceAsync(factory, owner.Workspace.Id, services => services.GetRequiredService<AppDbContext>()
             .PluggyConnections.Where(c => c.SourceId == firstSource).ExecuteUpdateAsync(u =>
@@ -353,7 +353,7 @@ public sealed partial class ImportReconciliationTests
             return await after.PluggyConnections.Where(c => c.SourceId == source).Select(c => c.Status).SingleAsync();
         }
 
-        // A remains outside the reviewed window. D arrives alongside B and C.
+        // A segue fora da janela conferida. D chega junto de B e C.
         var following = Guid.NewGuid();
         provider.FollowingMovement = following;
         Assert.Equal(PluggySyncStatus.Ready, await RunScheduledReadAsync());
@@ -365,7 +365,7 @@ public sealed partial class ImportReconciliationTests
         Assert.NotNull(withFollowing[following.ToString("D")]);
         Assert.DoesNotContain(withFollowing[following.ToString("D")], final.Values);
 
-        // C now disappears and E appears. That disappearance has never been reviewed.
+        // C sai da janela e E aparece. A ausência de C ainda precisa de conferência.
         provider.NewMovement = Guid.NewGuid();
         Assert.Equal(PluggySyncStatus.AwaitingReconciliation, await RunScheduledReadAsync());
         Assert.Equal(4, await after.IngestionMovementReferences.CountAsync(r => r.SourceId == source));

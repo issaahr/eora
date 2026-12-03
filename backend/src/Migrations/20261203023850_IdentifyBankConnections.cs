@@ -38,8 +38,8 @@ namespace HouseholdExpenseManager.Api.Migrations
                 maxLength: 24,
                 nullable: true);
 
-            // Before the widget, only the Sandbox CLI could create rows without connector metadata.
-            // The institution still needs verification before any read. Named legacy rows have no channel evidence.
+            // Antes do widget, somente a CLI Sandbox criava origens sem os metadados do conector.
+            // Verifique a instituição antes de ler. Nas outras origens antigas, o nome não comprova o canal.
             migrationBuilder.Sql("""
                 UPDATE "PluggyConnections" SET "Profile" = 'PluggySandbox'
                 WHERE "ConnectorId" IS NULL AND "BankName" IS NULL

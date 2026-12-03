@@ -8,6 +8,7 @@ namespace HouseholdExpenseManager.Api.Services.Interfaces;
 internal interface IImportStore
 {
     Guid WorkspaceId { get; }
+    /// <summary>Serializa gravações do espaço em uma transação e libera o rastreamento do EF ao concluir.</summary>
     Task InTransactionAsync(Func<Task> action, CancellationToken cancellationToken);
     Task SaveAsync(CancellationToken cancellationToken);
     void Add(ImportBatch batch);

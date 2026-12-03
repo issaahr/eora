@@ -96,10 +96,11 @@ Use sua sessão, o cabeçalho `X-CSRF-Token` e `Content-Type: application/json` 
 3. Consulte `GET /api/pluggy/status` e use o `sourceId` retornado para reconectar. Envie
    `{"sourceId":"5725c054-1f9f-4cbb-95e2-f7b500c7e165"}` no primeiro POST usando o ID
    da sua conexão fictícia. O widget recebe o item existente em `updateItem`. Depois da
-   autorização, repita o segundo passo e confira que o `sourceId` permaneceu igual.
+   autorização, repita o segundo passo e confira que o `sourceId` permaneceu igual. A API
+   responde `409` até a Pluggy registrar uma leitura posterior ao início da tentativa de reconexão.
 
 O Swagger descreve os retornos dessas rotas. A homologação do redirecionamento OAuth
-usa a instalação HTTPS configurada no [guia do Sandbox](../docs/pluggy-sandbox.md#homologação-privada-do-retorno-oauth-e-open-finance-regulado).
+usa a instalação HTTPS configurada no [guia do Sandbox](../docs/pluggy-sandbox.md#homologação-privada-do-retorno-oauth-com-sandbox).
 
 A prova com Meu Pluggy pessoal é feita localmente pelo titular, com registro apenas das
 conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)

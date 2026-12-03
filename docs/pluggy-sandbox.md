@@ -96,9 +96,13 @@ O comando confere o conector do item, registra o vínculo no espaço do usuário
 - **Fluxo Open Finance fictício.** Use o cenário de sucesso da Pluggy com o CPF, o login e a senha fictícios do guia. Caso o `connector.id` seja diferente, acrescente-o à lista de Sandbox. Para testar o retorno OAuth ao Eora pelo navegador, configure o endereço HTTPS de teste e o webhook assinado conforme a seção abaixo. [Fluxo Open Finance fictício](https://docs.pluggy.ai/en/docs/guides/sandbox#7--open-finance-flow)
 - Compare os resultados de **Importar** com as operações da origem. Pagamentos sem evidência de cobertura e ajustes como cashback ficam em revisão e fora das despesas. Cobranças com mês previsto aparecem como **Fatura provisória** até chegar a confirmação. Os dados do Sandbox variam. As regressões no PostgreSQL usam respostas sintéticas para reproduzir os dois perfis e exercitar também a associação e a confirmação posterior da fatura.
 
-## Homologação privada do retorno OAuth e Open Finance Regulado
+## Homologação privada do retorno OAuth com Sandbox
 
 - Configure `Pluggy__OAuthRedirectUri` com a URL HTTPS de **Importar** da instalação de homologação, como `https://homologacao.example.test/imports`. O Eora acrescenta o identificador da tentativa. Cadastre o domínio na aplicação da Pluggy e mantenha o acesso do Eora restrito. A Pluggy exige um domínio HTTPS para esse retorno. [Suporte OAuth](https://docs.pluggy.ai/en/docs/connect-widget/oauth-support)
 - No Dashboard, configure a URL HTTPS de `/api/pluggy/webhook` e o segredo de assinatura correspondente. O endpoint precisa estar acessível à Pluggy. Confira a entrega pelo HTTP `202` e use **Concluir conexão** após o redirecionamento. [Requisitos do webhook](https://docs.pluggy.ai/en/reference/webhooks#url-requirements)
-- Para Itaú ou Nubank, o titular autoriza as próprias contas na instalação privada. Nessa instalação, use `Pluggy__Mode=OpenFinance`, informe os IDs numéricos dos conectores regulados em `Pluggy__OpenFinanceConnectorIds__0`, `__1`, … e configure as credenciais da aplicação dedicada no gerenciador de segredos. Teste um banco por vez, depois reconecte um deles e confira que a outra origem permanece independente.
+- Mantenha `Pluggy__Mode=Sandbox` nessa homologação e use apenas os itens fictícios do guia.
 - Na demonstração pública, mantenha `Pluggy__Enabled=false` e use o simulador com `Demo__Enabled=true`.
+
+## Prova local com contas reais
+
+A prova de leitura de Itaú e Nubank com Meu Pluggy é local e depende do titular. Registre apenas a cobertura encontrada na [HEM-11](https://github.com/issaahr/eora/issues/11). A configuração `Pluggy__Mode=OpenFinance` destina-se aos conectores regulados diretos com lista de IDs explícita e segue pendente de validação com bancos reais.

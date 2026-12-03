@@ -62,6 +62,11 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         {
             throw new ConflictException("Aguarde a autorização do banco e tente concluir novamente.");
         }
+        if (snapshot.TargetItemId.HasValue &&
+            (item.LastUpdatedAt is not { } lastUpdate || lastUpdate <= snapshot.ExpiresAt - ConnectTokenLifetime))
+        {
+            throw new ConflictException("Aguarde a atualização do banco após a reconexão e tente concluir novamente.");
+        }
 
         Dictionary<string, IngestionAccountKind> accountRefs = [];
         if (snapshot.TargetItemId is null && options.Mode == PluggyConnectionMode.OpenFinance &&

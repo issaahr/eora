@@ -142,7 +142,7 @@ internal sealed class PluggyReadException(bool reauthorizationRequired = false, 
 internal sealed record PluggyApiKey(string ApiKey);
 internal sealed record PluggyConnector(int Id, bool IsSandbox, bool IsOpenFinance = false, string? Name = null);
 internal sealed record PluggyItem(Guid Id, PluggyConnector? Connector, string? Status, DateTimeOffset? ConsentExpiresAt,
-    string? ClientUserId = null);
+    string? ClientUserId = null, DateTimeOffset? LastUpdatedAt = null);
 internal sealed record PluggyConnectToken(string AccessToken);
 internal sealed record PluggyConnectTokenRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ItemId, PluggyConnectTokenOptions Options);

@@ -124,6 +124,12 @@ public sealed partial class ImportReconciliationTests
         using var wrongTarget = await CompleteAsync(browser, renewal, secondItem);
         Assert.Equal(HttpStatusCode.Conflict, wrongTarget.StatusCode);
         provider.State[firstItem] = "UPDATED";
+        using var staleRead = await CompleteAsync(browser, renewal);
+        Assert.Equal(HttpStatusCode.Conflict, staleRead.StatusCode);
+        provider.LastUpdatedAt[firstItem] = null;
+        using var missingRead = await CompleteAsync(browser, renewal, firstItem);
+        Assert.Equal(HttpStatusCode.Conflict, missingRead.StatusCode);
+        provider.LastUpdatedAt[firstItem] = DateTimeOffset.UtcNow;
         using var renewed = await CompleteAsync(browser, renewal);
         renewed.EnsureSuccessStatusCode();
         Assert.Equal(firstSource, (await renewed.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId);
@@ -198,6 +204,7 @@ public sealed partial class ImportReconciliationTests
         internal Guid LastTokenAttempt { get; private set; }
         internal Guid? LastTokenTarget { get; private set; }
         internal Dictionary<Guid, string> State { get; } = [];
+        internal Dictionary<Guid, DateTimeOffset?> LastUpdatedAt { get; } = [];
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
 
         internal Guid Authorize(Guid attemptId, int connector, string name)
@@ -205,6 +212,7 @@ public sealed partial class ImportReconciliationTests
             Guid itemId = Guid.NewGuid();
             items[itemId] = (attemptId, connector, name, Guid.NewGuid());
             State[itemId] = "UPDATED";
+            LastUpdatedAt[itemId] = DateTimeOffset.UtcNow.AddMinutes(-1);
             return itemId;
         }
 
@@ -240,7 +248,7 @@ public sealed partial class ImportReconciliationTests
                         return new(HttpStatusCode.NotFound);
                     response = new
                     {
-                        id, status = State[id], clientUserId = item.Attempt.ToString("D"),
+                        id, status = State[id], clientUserId = item.Attempt.ToString("D"), lastUpdatedAt = LastUpdatedAt[id],
                         connector = new { id = item.Connector, name = item.Name, isSandbox = sandbox, isOpenFinance = !sandbox }
                     };
                     break;

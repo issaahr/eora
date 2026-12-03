@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
@@ -48,7 +48,7 @@ export function useImports(page: number, batchId: string | undefined) {
     return () => controller.abort();
   }, [batchId, detailRevision]);
 
-  const refreshList = () => setListRevision((revision) => revision + 1);
+  const refreshList = useCallback(() => setListRevision((revision) => revision + 1), []);
   const refreshDetail = () => setDetailRevision((revision) => revision + 1);
 
   async function run(action: (id: string) => Promise<ImportBatchDetail>) {

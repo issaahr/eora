@@ -114,3 +114,36 @@ it('retoma a conexão no retorno OAuth sem depender de um item na URL', async ()
   await screen.findByRole('button', { name: 'Conectar banco' });
   expect(screen.queryByRole('button', { name: 'Concluir conexão' })).not.toBeInTheDocument();
 });
+
+it('pede a atualização dos lotes quando há uma leitura nova', async () => {
+  const user = userEvent.setup();
+  const onRead = vi.fn();
+  const pending = bank('Banco fictício', 'Pending');
+  vi.mocked(api.get)
+    .mockResolvedValueOnce({ data: [pending] })
+    .mockResolvedValue({ data: [{ ...pending, status: 'Ready', lastSuccessAt: new Date().toISOString() }] });
+  render(
+    <MemoryRouter>
+      <BankSyncPanel onRead={onRead} />
+    </MemoryRouter>,
+  );
+
+  await screen.findByText('Aguardando a primeira leitura.');
+  expect(onRead).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Atualizar estado' }));
+  await screen.findByText('Última leitura concluída.');
+  expect(onRead).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'Atualizar estado' }));
+  await screen.findByText('Última leitura concluída.');
+  expect(onRead).toHaveBeenCalledTimes(1);
+});
+
+it('exibe uma mensagem genérica quando a API envia um estado desconhecido', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [{ ...bank('Banco fictício'), status: 'FuturoEstado' }] });
+  render(
+    <MemoryRouter>
+      <BankSyncPanel />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText('Estado da conexão indisponível.')).toBeInTheDocument();
+});

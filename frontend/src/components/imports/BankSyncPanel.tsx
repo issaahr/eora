@@ -23,8 +23,8 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Fortaleza',
 });
 
-export function BankSyncPanel() {
-  const { result, refresh } = useBankSyncStatus();
+export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
+  const { result, refresh } = useBankSyncStatus(onRead);
   const connection = useBankConnection();
   const [params, setParams] = useSearchParams();
   const [connected, setConnected] = useState(false);
@@ -124,7 +124,7 @@ export function BankSyncPanel() {
                 <Typography>
                   {bank.status === 'Pending' && bank.lastSuccessAt
                     ? 'Aguardando uma nova leitura.'
-                    : labels[bank.status]}
+                    : (labels[bank.status] ?? 'Estado da conexão indisponível.')}
                 </Typography>
                 {bank.lastSuccessAt && (
                   <Typography color="text.secondary">

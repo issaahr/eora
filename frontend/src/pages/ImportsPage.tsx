@@ -78,7 +78,7 @@ export function ImportsPage({
             Importar planilha
           </Button>
         )}
-        {pluggyEnabled && <BankSyncPanel />}
+        {pluggyEnabled && <BankSyncPanel onRead={imports.refreshList} />}
         {demoEnabled && (
           <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
             <Typography id="demo-sync-title" component="h2" variant="h3">

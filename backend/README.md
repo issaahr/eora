@@ -72,16 +72,34 @@ Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__
 Na demonstração pública, use um banco separado e um espaço fictício por visitante.
 Gere as imagens com `docker build -t eora-api ./backend` e
 `docker build --target production -t eora-web ./frontend`. Aplique as migrations antes de
-liberar tráfego. Configure a API em `Production` com `Demo__Enabled=true`,
+liberar tráfego. Configure a API em `Production` com `Demo__Enabled=true` e `Pluggy__Enabled=false`,
 `Swagger__Enabled=true`, `AllowedHosts` para o domínio publicado, o proxy imediato em
 `Security__TrustedProxies__0` e um volume persistente em `Security__DataProtectionKeyPath`.
 Forneça a conexão do banco pelo gerenciador de segredos. Na borda HTTPS, encaminhe `/api`,
 `/swagger` e `/health` à API e as demais rotas ao frontend na mesma origem. O proxy fornece
 `X-Forwarded-For` e `X-Forwarded-Proto`.
 
-O Pluggy Sandbox pode ser testado localmente com um item fictício, mantendo as portas em
-loopback. O guia cobre a obtenção de cada variável, o vínculo por usuário e a conferência
-do lote. [Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
+O fluxo básico do Sandbox pode ser testado localmente pela interface, mantendo as portas em
+loopback. O guia cobre a configuração do widget, a reconexão e a conferência dos lotes.
+[Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
+
+### API de conexões bancárias
+
+Com o Sandbox habilitado, autentique um usuário fictício conforme [Acesso individual](#acesso-individual).
+Use sua sessão, o cabeçalho `X-CSRF-Token` e `Content-Type: application/json` nos dois POSTs.
+
+1. Envie `{}` em `POST /api/pluggy/connect/attempts` e abra o widget com o `token` devolvido.
+2. Ao autorizar o banco no widget, envie `{"itemId":"9ba4634a-2374-4968-bb27-97cecda0d5d1"}` a
+   `POST /api/pluggy/connect/attempts/{attemptId}/complete`. Substitua o UUID de exemplo pelo item
+   retornado pelo widget e use o `attemptId` do primeiro passo. Após um retorno OAuth,
+   a conclusão pode receber `{}` e aguarda o evento assinado quando ainda não souber o item.
+3. Consulte `GET /api/pluggy/status` e use o `sourceId` retornado para reconectar. Envie
+   `{"sourceId":"5725c054-1f9f-4cbb-95e2-f7b500c7e165"}` no primeiro POST usando o ID
+   da sua conexão fictícia. O widget recebe o item existente em `updateItem`. Depois da
+   autorização, repita o segundo passo e confira que o `sourceId` permaneceu igual.
+
+O Swagger descreve os retornos dessas rotas. A homologação do redirecionamento OAuth
+usa a instalação HTTPS configurada no [guia do Sandbox](../docs/pluggy-sandbox.md#homologação-privada-do-retorno-oauth-e-open-finance-regulado).
 
 A prova com Meu Pluggy pessoal é feita localmente pelo titular, com registro apenas das
 conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)

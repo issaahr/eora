@@ -79,7 +79,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             scope.ServiceProvider.GetRequiredService<WorkspaceScope>().SetBackgroundWorkspace(connection.WorkspaceId);
             await ReadConnectionAsync(scope.ServiceProvider, connection, started, attempt.Token);
         }
-        catch (ContinuityConflict)
+        catch (Exception error) when (error is ContinuityConflict or PluggyMovementAliasConflict)
         {
             status = PluggySyncStatus.AwaitingReconciliation;
         }
@@ -100,9 +100,11 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         await leased.ExecuteUpdateAsync(update => update
             .SetProperty(entry => entry.LeaseId, (Guid?)null)
             .SetProperty(entry => entry.LeaseUntil, (DateTimeOffset?)null)
-            .SetProperty(entry => entry.Status, status)
+            .SetProperty(entry => entry.Status, entry => entry.Status == PluggySyncStatus.AwaitingReconciliation
+                ? PluggySyncStatus.AwaitingReconciliation : status)
             .SetProperty(entry => entry.ConsecutiveFailures, failures)
-            .SetProperty(entry => entry.LastSuccessAt, entry => status == PluggySyncStatus.Ready ? started : entry.LastSuccessAt)
+            .SetProperty(entry => entry.LastSuccessAt, entry => status == PluggySyncStatus.Ready && entry.Status != PluggySyncStatus.AwaitingReconciliation
+                ? started : entry.LastSuccessAt)
             .SetProperty(entry => entry.NextAttemptAt, entry => entry.LastSignalAt > started ? completed : next), cancellationToken);
         return true;
     }
@@ -159,7 +161,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
 
             Dictionary<Guid, CardStatementCycle> bills = kind == IngestionAccountKind.CreditCard
                 ? await client.ReadCyclesAsync(account.Id, cancellationToken) : [];
-            await foreach (var page in client.ReadTransactionsAsync(account.Id, createdAfter, cancellationToken))
+            await foreach (var page in client.ReadUnambiguousTransactionsAsync(account.Id, createdAfter, map, cancellationToken))
             {
                 if (verified == null && existing.Count != 0)
                 {

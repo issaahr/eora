@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
+internal sealed class PluggyMovementAliasConflict : Exception;
+
 internal sealed record PluggyWindowDecision(Guid[] OutsideWindow, Guid[] NewMovements);
 internal sealed record PluggyAccountAlias(Guid CurrentAccount, Guid OriginalAccount, Dictionary<Guid, Guid>? Movements,
     PluggyWindowDecision? Window = null);

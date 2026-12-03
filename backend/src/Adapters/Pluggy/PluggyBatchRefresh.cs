@@ -40,20 +40,30 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         if (item.Connector!.Id != source.ConnectorId) throw new ConflictException("A instituição da origem mudou.");
         Dictionary<(string, string), IngestionMovementInput> refreshed = [];
         var map = PluggyReferenceMap.Read(source.ReferenceMap);
-        await foreach (var account in client.ReadAccountsAsync(itemId, token))
+        try
         {
-            if (account.ItemId != itemId || account.Id == Guid.Empty) throw new PluggyReadException();
-            string accountRef = map.Account(account.Id).ToString("D");
-            var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
-            if (kind != IngestionAccountKind.CreditCard || !pending.Any(key => key.ExternalAccountRef == accountRef)) continue;
-            var cycles = await client.ReadCyclesAsync(account.Id, token);
-            await foreach (var page in client.ReadTransactionsAsync(account.Id, null, token))
-            foreach (var raw in page)
+            await foreach (var account in client.ReadAccountsAsync(itemId, token))
             {
-                var key = (accountRef, map.Movement(account.Id, raw.Id).ToString("D"));
-                if (pending.Contains(key))
-                    refreshed[key] = map.Translate(account.Id, raw.Id, PluggyMovementMapper.Map(source.SourceId, account, kind, raw, cycles, item.Connector));
+                if (account.ItemId != itemId || account.Id == Guid.Empty) throw new PluggyReadException();
+                string accountRef = map.Account(account.Id).ToString("D");
+                var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
+                if (kind != IngestionAccountKind.CreditCard || !pending.Any(key => key.ExternalAccountRef == accountRef)) continue;
+                var cycles = await client.ReadCyclesAsync(account.Id, token);
+                await foreach (var page in client.ReadUnambiguousTransactionsAsync(account.Id, null, map, token))
+                foreach (var raw in page)
+                {
+                    var key = (accountRef, map.Movement(account.Id, raw.Id).ToString("D"));
+                    if (pending.Contains(key))
+                        refreshed[key] = map.Translate(account.Id, raw.Id, PluggyMovementMapper.Map(source.SourceId, account, kind, raw, cycles, item.Connector));
+                }
             }
+        }
+        catch (PluggyMovementAliasConflict)
+        {
+            await db.PluggyConnections.Where(c => c.WorkspaceId == db.WorkspaceId && c.SourceId == source.SourceId &&
+                c.CurrentItemId == source.CurrentItemId && c.ReferenceMap == source.ReferenceMap && c.Profile == source.Profile)
+                .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), token);
+            throw new ConflictException("A origem devolveu referências conflitantes. Confira os IDs em Reconectar antes de reler.");
         }
         List<int> missing = [];
         int reobserved = 0;

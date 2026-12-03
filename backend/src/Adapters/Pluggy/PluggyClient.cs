@@ -98,6 +98,50 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
         throw new PluggyReadException();
     }
 
+    internal async IAsyncEnumerable<IReadOnlyList<PluggyTransaction>> ReadUnambiguousTransactionsAsync(
+        Guid accountId, DateTimeOffset? createdAfter, PluggyReferenceMap map,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var aliases = map.Accounts.GetValueOrDefault(accountId)?.Movements;
+        var pages = ReadTransactionsAsync(accountId, createdAfter, cancellationToken);
+        if (aliases is not { Count: > 0 })
+        {
+            await foreach (var page in pages) yield return page;
+            yield break;
+        }
+
+        // A leitura incremental pode omitir o ID antigo que ainda está no histórico do provedor.
+        var targets = aliases.Values.ToHashSet();
+        var seen = new Dictionary<Guid, Guid>();
+        if (createdAfter.HasValue)
+        {
+            await foreach (var page in ReadTransactionsAsync(accountId, null, cancellationToken))
+                CheckMovementAliases(page, aliases, targets, seen);
+        }
+
+        // Só libere páginas após conferir a última. A colisão pode estar em outra página.
+        var verified = new List<IReadOnlyList<PluggyTransaction>>();
+        await foreach (var page in pages)
+        {
+            CheckMovementAliases(page, aliases, targets, seen);
+            verified.Add(page);
+        }
+        foreach (var page in verified) yield return page;
+    }
+
+    private static void CheckMovementAliases(IReadOnlyList<PluggyTransaction> page,
+        Dictionary<Guid, Guid> aliases, HashSet<Guid> targets, Dictionary<Guid, Guid> seen)
+    {
+        foreach (var movement in page)
+        {
+            var canonical = aliases.GetValueOrDefault(movement.Id, movement.Id);
+            if (!targets.Contains(canonical)) continue;
+            if (seen.TryGetValue(canonical, out Guid previous) && previous != movement.Id)
+                throw new PluggyMovementAliasConflict();
+            seen[canonical] = movement.Id;
+        }
+    }
+
     private async IAsyncEnumerable<T> ReadPagesAsync<T>(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         for (int page = 1; page <= MaxPages; page++)

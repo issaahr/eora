@@ -1268,6 +1268,120 @@ public sealed partial class ImportReconciliationTests
         }
     }
 
+    [PostgresFact]
+    public Task PluggyRejectsCollidingMovementAliasesOnTheSamePage() =>
+        AssertPluggyRejectsCollidingMovementAliasesAsync(separatePages: false);
+
+    [PostgresFact]
+    public Task PluggyRejectsCollidingMovementAliasesAcrossPages() =>
+        AssertPluggyRejectsCollidingMovementAliasesAsync(separatePages: true);
+
+    private async Task AssertPluggyRejectsCollidingMovementAliasesAsync(bool separatePages)
+    {
+        using var sandbox = new CardSandboxFixture();
+        await using var factory = CreateFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("BankConnections:Profile", "PluggySandbox");
+            builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:WebhookSecret", Guid.NewGuid().ToString("N"));
+            builder.UseSetting("Pluggy:SandboxConnectorId", sandbox.ConnectorId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            builder.ConfigureServices(services =>
+            {
+                services.Remove(services.Single(service => service.ServiceType == typeof(IHostedService) &&
+                    service.ImplementationType == typeof(PluggySyncWorker)));
+                services.AddScoped(provider => new PluggyClient(sandbox.Client, provider.GetRequiredService<PluggyOptions>()));
+            });
+        });
+        var (user, _) = await CreateUsersAsync(factory);
+        var workspace = user.Workspace.Id;
+        var source = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var database = services.GetRequiredService<AppDbContext>();
+            var references = services.GetRequiredService<IIngestionReferenceStore>();
+            Guid id = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            database.PluggyConnections.Add(new()
+            {
+                ItemId = sandbox.BasicItem, SourceId = id, WorkspaceId = workspace,
+                Profile = BankConnectionProfile.PluggySandbox, ConnectorId = sandbox.ConnectorId,
+                InstitutionKey = FormattableString.Invariant($"connector:{sandbox.ConnectorId}"),
+                NextAttemptAt = DateTimeOffset.UtcNow
+            });
+            await database.SaveChangesAsync();
+            return id;
+        });
+
+        var worker = new PluggySyncWorker(factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<PluggySyncWorker>.Instance);
+        Assert.True(await worker.ProcessNextAsync(default));
+        using var browser = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(browser, username: user.Username);
+        var batches = (await browser.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        Guid batch = Assert.Single(batches.Items).Id;
+
+        Task<string> ReadHistoryStateAsync() => InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var database = services.GetRequiredService<AppDbContext>();
+            var entries = await database.ImportBatchItems.AsNoTracking().Where(i => i.BatchId == batch)
+                .OrderBy(i => i.Number).Select(i => new { i.Payload, i.Attempts, i.Status, i.TransactionId }).ToListAsync();
+            Assert.Contains(entries, i => i.Status == ImportItemStatus.NeedsReview);
+            var references = await database.IngestionMovementReferences.AsNoTracking().Where(r => r.SourceId == source)
+                .OrderBy(r => r.ExternalMovementRef).Select(r => new { r.ExternalMovementRef, r.TransactionId }).ToListAsync();
+            var batchCount = await database.ImportBatches.CountAsync(b => b.SourceId == source);
+            var ledger = await database.Transactions.AsNoTracking().Where(t => t.WorkspaceId == workspace)
+                .OrderBy(t => t.Id).Select(t => new { t.Id, t.Amount, t.ReviewedBillingMonth }).ToListAsync();
+            Assert.NotEmpty(ledger);
+            return JsonSerializer.Serialize(new { entries, references, batchCount, ledger });
+        });
+
+        async Task ReconnectAsync()
+        {
+            sandbox.ReturnOldAndNew = false;
+            sandbox.RotateCreditId = true;
+            const string path = "/api/pluggy/connect/attempts";
+            using var start = await PostAsync(browser, path, new StartPluggyConnection(source));
+            start.EnsureSuccessStatusCode();
+            var attempt = (await start.Content.ReadFromJsonAsync<PluggyConnectSession>())!;
+            var alias = new PluggyAccountAlias(sandbox.BasicCard, sandbox.BasicCard,
+                new() { [sandbox.ReplacementCreditId] = sandbox.OriginalCreditId });
+            using var complete = await PostAsync(browser, $"{path}/{attempt.AttemptId:D}/complete",
+                new CompletePluggyConnection(sandbox.BasicItem, Mappings: [alias]));
+            complete.EnsureSuccessStatusCode();
+            Assert.Equal(source, (await complete.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId);
+            sandbox.ReturnOldAndNew = true;
+            sandbox.SplitCollisionPages = separatePages;
+        }
+
+        async Task AssertSuspendedAsync()
+        {
+            var connections = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
+            Assert.Equal(BankConnectionStatus.AwaitingReconciliation, Assert.Single(connections).Status);
+            Assert.False(await worker.ProcessNextAsync(default));
+        }
+
+        var originalHistory = await ReadHistoryStateAsync();
+        await ReconnectAsync();
+        if (separatePages)
+        {
+            // Exercite a leitura incremental, cujo filtro de data pode omitir o ID original.
+            await InWorkspaceAsync(factory, workspace, services => services.GetRequiredService<AppDbContext>()
+                .PluggyConnections.Where(connection => connection.SourceId == source)
+                .ExecuteUpdateAsync(update => update.SetProperty(connection => connection.LastSuccessAt, connection => connection.LastSignalAt)));
+        }
+        Assert.True(await worker.ProcessNextAsync(default));
+        await AssertSuspendedAsync();
+        Assert.Equal(separatePages ? 1 : 0, sandbox.CollisionContinuationReads);
+        Assert.Equal(originalHistory, await ReadHistoryStateAsync());
+
+        await ReconnectAsync();
+        using var retry = await PostAsync(browser, $"/api/imports/{batch:D}/retry", new { });
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
+        Assert.Contains("referências conflitantes", await retry.Content.ReadAsStringAsync());
+        await AssertSuspendedAsync();
+        Assert.Equal(separatePages ? 2 : 0, sandbox.CollisionContinuationReads);
+        Assert.Equal(originalHistory, await ReadHistoryStateAsync());
+    }
+
     private sealed class CardSandboxFixture : HttpMessageHandler
     {
         private readonly Guid basicCard = Guid.NewGuid();
@@ -1287,6 +1401,13 @@ public sealed partial class ImportReconciliationTests
         internal Guid BasicItem { get; } = Guid.NewGuid();
         internal Guid OpenFinanceItem { get; } = Guid.NewGuid();
         internal int ConnectorId { get; } = Random.Shared.Next(100_000, 200_000);
+        internal Guid BasicCard => basicCard;
+        internal Guid OriginalCreditId => ambiguousCredits[0];
+        internal Guid ReplacementCreditId { get; } = Guid.NewGuid();
+        internal bool RotateCreditId { get; set; }
+        internal bool ReturnOldAndNew { get; set; }
+        internal bool SplitCollisionPages { get; set; }
+        internal int CollisionContinuationReads { get; private set; }
         internal bool HideLastCredit { get; set; }
         internal bool ReportPurchase { get; set; }
         internal bool ConfirmForecast { get; set; }
@@ -1304,6 +1425,7 @@ public sealed partial class ImportReconciliationTests
             object payload = uri.AbsolutePath switch
             {
                 "/auth" => new { apiKey = Guid.NewGuid().ToString("N") },
+                "/connect_token" => new { accessToken = Guid.NewGuid().ToString("N") },
                 "/accounts" => new
                 {
                     results = new[]
@@ -1318,11 +1440,15 @@ public sealed partial class ImportReconciliationTests
                         ? new[] { Bill(basicBill, "2026-11-09", "2026-11-02") }
                         : new[] { Bill(previousBill, "2026-10-09", "2026-10-02"), Bill(openFinanceBill, "2026-11-09", "2026-11-02") }
                 },
+                "/v2/transactions" when basic && ReturnOldAndNew && query.ContainsKey("createdAtFrom") =>
+                    new { results = BasicMovements() },
+                "/v2/transactions" when basic && ReturnOldAndNew =>
+                    CollidingMovements(query.ContainsKey("after")),
                 "/v2/transactions" when !query.ContainsKey("dateFrom") =>
                     new { results = basic ? BasicMovements() : OpenFinanceMovements() },
                 _ when uri.AbsolutePath.StartsWith("/items/", StringComparison.Ordinal) => new
                 {
-                    id = Guid.Parse(uri.Segments.Last()), status = "UPDATED",
+                    id = Guid.Parse(uri.Segments.Last()), status = "UPDATED", lastUpdatedAt = DateTimeOffset.UtcNow.AddSeconds(1),
                     connector = new
                     {
                         id = ConnectorId, isSandbox = true,
@@ -1334,8 +1460,22 @@ public sealed partial class ImportReconciliationTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(payload) });
         }
 
+        private object CollidingMovements(bool continuation)
+        {
+            var original = Movement(OriginalCreditId, basicCard, "Outro movimento fictício", "CREDIT", -99m,
+                operation: "PAGAMENTO");
+            if (continuation)
+            {
+                CollisionContinuationReads++;
+                return new { results = new[] { original } };
+            }
+            return SplitCollisionPages
+                ? new { results = BasicMovements(), next = "?after=collision" }
+                : new { results = BasicMovements().Append(original) };
+        }
+
         private IEnumerable<object> BasicMovements() =>
-            ambiguousCredits.Take(ambiguousCredits.Length - (HideLastCredit ? 1 : 0)).Select((id, index) => Movement(id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m,
+            ambiguousCredits.Take(ambiguousCredits.Length - (HideLastCredit ? 1 : 0)).Select((id, index) => Movement(index == 0 && RotateCreditId ? ReplacementCreditId : id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m,
                 operation: ReportPurchase && index == 0 ? "PAGAMENTO" : null))
                 .Append(Movement(basicPurchase, basicCard, "Parcela sintética", "CREDIT", -51.25m,
                     metadata: new { billId = basicBill, installmentNumber = 2, totalInstallments = 3 }));

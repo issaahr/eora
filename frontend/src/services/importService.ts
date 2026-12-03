@@ -1,4 +1,5 @@
 import type {
+  BankConnectSession,
   BankSyncStatus,
   ImportBatchDetail,
   ImportBatchPage,
@@ -27,6 +28,13 @@ export const importService = {
   async getBankSyncStatus(signal: AbortSignal) {
     const { data } = await api.get<BankSyncStatus[]>('/api/pluggy/status', { signal });
     return data;
+  },
+  async startBankConnection(sourceId?: string) {
+    const { data } = await api.post<BankConnectSession>('/api/pluggy/connect/attempts', sourceId ? { sourceId } : {});
+    return data;
+  },
+  async completeBankConnection(attemptId: string, itemId?: string) {
+    await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, itemId ? { itemId } : {});
   },
   async runDemo(cycle: 1 | 2) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);

@@ -16,6 +16,17 @@ export type BankSyncStatus = {
   status: 'Pending' | 'Ready' | 'Failed' | 'ReauthorizationRequired';
   lastSuccessAt: string | null;
   nextAttemptAt: string;
+  bankName?: string | null;
+  sandbox?: boolean;
+};
+
+export type BankConnectSession = {
+  attemptId: string;
+  token: string;
+  itemId: string | null;
+  connectorIds: number[];
+  sandbox: boolean;
+  expiresAt: string;
 };
 
 export type ImportStatus =

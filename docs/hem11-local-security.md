@@ -1,0 +1,67 @@
+# Validação de segurança local com dois espaços
+
+Este é o ensaio fictício da [HEM-08](https://github.com/issaahr/eora/issues/8) e da [HEM-09](https://github.com/issaahr/eora/issues/9) que precede a prova pessoal da [HEM-11](https://github.com/issaahr/eora/issues/11). O Caddy serve o frontend compilado e encaminha a API na mesma origem HTTPS. Apenas o proxy publica uma porta, em loopback. A API roda em Production, com o conector desabilitado, e compartilha uma rede interna com PostgreSQL 16.
+
+## Preparar o ensaio
+
+Na raiz do repositório, abra uma sessão dedicada do PowerShell 7.4 ou superior, com Docker Compose e Node 22 ou superior. Execute os blocos na mesma sessão. Cada execução cria um projeto Compose e arquivos por serviço em um diretório temporário exclusivo. A seleção explícita de `--env-file` dispensa a configuração de desenvolvimento do checkout.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$env:EORA_H11_PROJECT = 'eora-hem11-' + [guid]::NewGuid().ToString('N')
+$runDir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) $env:EORA_H11_PROJECT)
+$env:EORA_H11_ENV_DIR = Join-Path $runDir.FullName 'env'
+foreach ($service in 'postgres', 'api', 'migrate', 'frontend') {
+    New-Item -ItemType Directory -Path (Join-Path $env:EORA_H11_ENV_DIR $service) | Out-Null
+}
+$postgresEnv = Join-Path $env:EORA_H11_ENV_DIR 'postgres/.env'
+$apiEnv = Join-Path $env:EORA_H11_ENV_DIR 'api/.env'
+$publicEnv = Join-Path $env:EORA_H11_ENV_DIR 'frontend/.env'
+$password = [guid]::NewGuid().ToString('N')
+@('POSTGRES_USER=eora_test', 'POSTGRES_DB=eora_test', "POSTGRES_PASSWORD=$password") |
+    Set-Content -LiteralPath $postgresEnv
+"ConnectionStrings__DefaultConnection=Host=postgres;Database=eora_test;Username=eora_test;Password=$password" |
+    Set-Content -LiteralPath $apiEnv
+Copy-Item -LiteralPath $apiEnv -Destination (Join-Path $env:EORA_H11_ENV_DIR 'migrate/.env')
+'# Frontend e API usam a mesma origem.' | Set-Content -LiteralPath $publicEnv
+$compose = @('compose', '--env-file', $publicEnv, '-p', $env:EORA_H11_PROJECT, '-f', 'scripts/hem11-local/compose.yml')
+docker @compose --profile tools config --quiet
+docker @compose up -d --build --wait postgres proxy
+```
+
+## Aplicar migrations e verificar
+
+O endereço do proxy na rede interna determina qual encaminhador a API aceita. O contêiner temporário de migrations executa `dotnet ef database update` no banco fictício pela rede interna, como na suíte relacional da CI. A CA pública do proxy vale apenas para o processo de teste.
+
+```powershell
+$proxyId = docker @compose ps -q proxy
+$privateNetwork = $env:EORA_H11_PROJECT + '_private'
+$addressFormat = '{{ (index .NetworkSettings.Networks "' + $privateNetwork + '").IPAddress }}'
+$proxyAddress = docker inspect --format $addressFormat $proxyId
+"Security__TrustedProxies__0=$proxyAddress" | Add-Content -LiteralPath $apiEnv
+
+docker @compose run --rm --build migrate
+docker @compose up -d --build api
+$env:NODE_EXTRA_CA_CERTS = Join-Path $runDir.FullName 'root.crt'
+docker @compose cp proxy:/data/caddy/pki/authorities/local/root.crt $env:NODE_EXTRA_CA_CERTS
+node scripts/hem11-local/verify.mjs
+```
+
+O verificador cria dois usuários e uma despesa diferente em cada espaço. Confere contas, Histórico e Resumo, edição entre espaços, cookie de sessão, rejeição de gravação sem CSRF e revogação no logout. Procura marcadores fictícios nos logs dos três serviços.
+
+Para repetir o aceite visual, consulte a porta com `docker @compose port proxy 8443`. Em um perfil de navegador de teste que confie na CA desse ensaio, abra `https://localhost:<porta>/history` e confira o redirecionamento ao login. Provisione cada usuário adicional com `docker @compose exec api dotnet HouseholdExpenseManager.Api.dll --create-user <usuario-ficticio>` e informe a senha no prompt. Compare as despesas e os totais entre os espaços. Saia em uma aba e volte à outra para conferir a remoção da tela privada.
+
+Registre a revisão, o ambiente e os resultados na HEM-08. A validação das entradas do conector e do isolamento de sincronização e reprocessamento tem critérios próprios nas issues #8 e #9. Para o ambiente de uso, consulte a [configuração de segurança da API](../backend/README.md).
+
+## Encerrar
+
+Execute também em caso de falha. O identificador exclusivo limita a remoção aos contêineres, redes e volumes criados para este ensaio. Depois, remova a pasta temporária desta execução e feche a sessão dedicada.
+
+```powershell
+docker @compose --profile tools down --volumes --rmi local
+if ($env:EORA_H11_PROJECT -match '^eora-hem11-[a-f0-9]{32}$' -and
+    $runDir.FullName -eq (Join-Path ([IO.Path]::GetTempPath()) $env:EORA_H11_PROJECT)) {
+    Remove-Item -LiteralPath $runDir.FullName -Recurse -Force
+}
+```

@@ -91,6 +91,7 @@ Consulte os guias específicos:
 
 - [Decisões técnicas](./docs/technical-decisions.md)
 - [Escopo do MVP](./docs/project-scope.md)
+- [Validação local de HTTPS e isolamento com dados fictícios](./docs/hem11-local-security.md)
 - [Contrato interno de ingestão](./docs/ingestion-contract.md)
 - [Formato e roteiro da importação de planilha](./docs/spreadsheet-import.md)
 - [Instruções de desenvolvimento](./AGENTS.md)

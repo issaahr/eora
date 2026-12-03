@@ -19,9 +19,11 @@ using Microsoft.OpenApi;
 bool provisionUser = args is ["--create-user", _];
 bool linkPluggy = args is ["--link-pluggy", _, _];
 WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy ? [] : args);
-PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration);
+var bankSettings = BankConnectionSettings.Read(builder.Configuration);
+builder.Services.AddSingleton(bankSettings);
+PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration, bankSettings);
 builder.Services.AddSingleton(pluggy);
-if (pluggy.Enabled)
+if (bankSettings.UsesPluggy)
 {
     builder.Services.AddHttpClient<PluggyClient>(client =>
     {
@@ -220,6 +222,8 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (builder.Configuration["BankConnections:Profile"] is null)
+    app.Logger.LogWarning("Migre Demo__Enabled, Pluggy__Enabled e Pluggy__Mode para BankConnections__Profile.");
 if (linkPluggy)
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -293,7 +297,7 @@ app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health").AllowAnonymous();
-if (pluggy.Enabled) app.MapPluggy();
+if (bankSettings.UsesPluggy) app.MapPluggy();
 
 await app.RunAsync();
 

@@ -10,7 +10,7 @@ internal static class PluggyConnectionProvisioning
 {
     internal static async Task<int> RunAsync(IServiceProvider services, string username, string externalItem)
     {
-        if (!services.GetRequiredService<PluggyOptions>().Enabled || !Guid.TryParse(externalItem, out Guid itemId) ||
+        if (services.GetRequiredService<PluggyOptions>().Profile != BankConnectionProfile.PluggySandbox || !Guid.TryParse(externalItem, out Guid itemId) ||
             itemId == Guid.Empty)
         {
             Console.Error.WriteLine("Habilite a homologação Pluggy e informe um item Sandbox válido.");

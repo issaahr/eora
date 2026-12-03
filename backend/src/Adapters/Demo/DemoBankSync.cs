@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,7 +15,7 @@ namespace HouseholdExpenseManager.Api.Adapters.Demo;
 
 /// <summary>Produz dois ciclos fictícios pelo fluxo normal de ingestão.</summary>
 public sealed class DemoBankSync(
-    IConfiguration configuration, AppDbContext database, IAccountService accounts,
+    BankConnectionSettings settings, AppDbContext database, IAccountService accounts,
     IIngestionReferenceStore references, IImportService imports, TimeProvider clock)
 {
     private static readonly TimeZoneInfo Fortaleza = TimeZoneInfo.FindSystemTimeZoneById("America/Fortaleza");
@@ -22,7 +23,7 @@ public sealed class DemoBankSync(
     private const string Card = "demo-cartao";
 
     /// <summary>Informa se a demonstração está habilitada nesta instalação.</summary>
-    public bool IsEnabled => configuration.GetValue<bool>("Demo:Enabled");
+    public bool IsEnabled => settings.Profile == BankConnectionProfile.Demo;
 
     /// <summary>Executa um dos dois ciclos fictícios no espaço autenticado.</summary>
     /// <param name="cycle">Ciclo inicial ou atualização.</param>

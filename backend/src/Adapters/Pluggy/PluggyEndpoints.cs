@@ -16,7 +16,9 @@ internal static class PluggyEndpoints
 
     internal static void MapPluggy(this WebApplication app)
     {
-        app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
+        var settings = app.Services.GetRequiredService<BankConnectionSettings>();
+        if (!string.IsNullOrWhiteSpace(app.Services.GetRequiredService<PluggyOptions>().WebhookSecret))
+            app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Recebe um evento assinado do Pluggy.")
             .WithDescription("Requer assinatura X-Pluggy-Signature válida. A entrega solicita uma nova leitura no servidor.")
@@ -27,11 +29,12 @@ internal static class PluggyEndpoints
             await database.PluggyConnections.Where(item => item.WorkspaceId == database.WorkspaceId)
                 .OrderBy(item => item.SourceId)
                 .Select(item => new PluggySyncOverview(item.SourceId, item.Status.ToString(), item.LastSuccessAt,
-                    item.NextAttemptAt, item.BankName, options.Mode == PluggyConnectionMode.Sandbox))
+                    item.NextAttemptAt, item.BankName, options.Profile == BankConnectionProfile.PluggySandbox))
                 .ToListAsync(cancellationToken))
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
 
+        if (!settings.UsesWidget) return;
         var connect = app.MapGroup("/api/pluggy/connect/attempts").RequireAuthorization()
             .RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync);
         connect.MapPost("", async (StartPluggyConnection input, PluggyConnectionService service, HttpContext http,

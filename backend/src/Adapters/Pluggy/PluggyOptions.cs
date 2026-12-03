@@ -2,42 +2,89 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
-internal enum PluggyConnectionMode { Sandbox, OpenFinance }
+public enum BankConnectionProfile { Disabled, Demo, PluggySandbox, MeuPluggy, Pluggy }
+
+public sealed record BankConnectionSettings(BankConnectionProfile Profile)
+{
+    public bool UsesWidget => Profile is BankConnectionProfile.PluggySandbox or BankConnectionProfile.Pluggy;
+    public bool UsesPluggy => UsesWidget || Profile == BankConnectionProfile.MeuPluggy;
+
+    internal static BankConnectionSettings Read(IConfiguration configuration)
+    {
+        bool demo = configuration.GetValue<bool>("Demo:Enabled");
+        bool pluggy = configuration.GetValue<bool>("Pluggy:Enabled");
+        var configured = configuration["BankConnections:Profile"];
+        if (demo && pluggy)
+            throw new InvalidOperationException("Corrija Demo__Enabled e Pluggy__Enabled.");
+        BankConnectionProfile legacy = demo ? BankConnectionProfile.Demo : BankConnectionProfile.Disabled;
+        if (pluggy)
+        {
+            legacy = configuration["Pluggy:Mode"]?.Trim().ToUpperInvariant() switch
+            {
+                null or "SANDBOX" => BankConnectionProfile.PluggySandbox,
+                "OPENFINANCE" => BankConnectionProfile.Pluggy,
+                _ => throw new InvalidOperationException("Corrija Pluggy__Mode para a integração ativa.")
+            };
+        }
+        if (configured is null) return new(legacy);
+        if (!Enum.GetNames<BankConnectionProfile>().Contains(configured, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("BankConnections__Profile desconhecido.");
+        var profile = Enum.Parse<BankConnectionProfile>(configured, true);
+        if ((demo || pluggy) && profile != legacy)
+            throw new InvalidOperationException("Confira BankConnections__Profile e remova Demo__Enabled, Pluggy__Enabled e Pluggy__Mode.");
+        return new(profile);
+    }
+}
 
 internal sealed class PluggyOptions
 {
-    public bool Enabled { get; init; }
-    public string ClientId { get; init; } = "";
-    public string ClientSecret { get; init; } = "";
-    public string WebhookSecret { get; init; } = "";
-    public int SandboxConnectorId { get; init; }
-    public int[] SandboxConnectorIds { get; init; } = [];
-    public int[] OpenFinanceConnectorIds { get; init; } = [];
-    public PluggyConnectionMode Mode { get; init; }
-    public string? OAuthRedirectUri { get; init; }
+    internal const int PersonalConnectorId = 200;
     internal const string OAuthAttemptParameter = "pluggyAttempt";
-    internal string? ConfiguredRedirectUri => string.IsNullOrWhiteSpace(OAuthRedirectUri) ? null : OAuthRedirectUri.Trim();
+    internal required BankConnectionProfile Profile { get; init; }
+    internal string ClientId { get; init; } = "";
+    internal string ClientSecret { get; init; } = "";
+    internal string WebhookSecret { get; init; } = "";
+    internal string? ConfiguredRedirectUri { get; init; }
+    internal int[] ConnectorIds { get; init; } = [];
+    private int[] DirectConnectorIds { get; init; } = [];
 
-    internal int[] ConnectorIds => Mode == PluggyConnectionMode.Sandbox
-        ? SandboxConnectorIds.Append(SandboxConnectorId).Where(id => id > 0).Distinct().ToArray()
-        : OpenFinanceConnectorIds;
-
-    internal bool Allows(PluggyConnector connector) => ConnectorIds.Contains(connector.Id) &&
-        (Mode == PluggyConnectionMode.Sandbox ? connector.IsSandbox : !connector.IsSandbox && connector.IsOpenFinance);
-
-    internal static PluggyOptions Read(IConfiguration configuration)
+    internal bool Allows(PluggyConnector connector) => ConnectorIds.Contains(connector.Id) && Profile switch
     {
-        var options = configuration.GetSection("Pluggy").Get<PluggyOptions>() ?? new();
-        if (options.Enabled && (configuration.GetValue<bool>("Demo:Enabled") ||
-            string.IsNullOrWhiteSpace(options.ClientId) || string.IsNullOrWhiteSpace(options.ClientSecret) ||
-            string.IsNullOrWhiteSpace(options.WebhookSecret) || options.ConnectorIds.Length == 0 ||
-            options.ConnectorIds.Any(id => id <= 0) || !Enum.IsDefined(options.Mode) ||
-            options.ConfiguredRedirectUri is null && options.Mode == PluggyConnectionMode.OpenFinance ||
-            options.ConfiguredRedirectUri is { } redirect && !IsValidRedirect(redirect)))
+        BankConnectionProfile.PluggySandbox => connector.IsSandbox,
+        BankConnectionProfile.MeuPluggy => !connector.IsSandbox && connector.Id == PersonalConnectorId,
+        BankConnectionProfile.Pluggy => !connector.IsSandbox && connector.Id != PersonalConnectorId &&
+            (connector.IsOpenFinance || DirectConnectorIds.Contains(connector.Id)),
+        _ => false
+    };
+
+    internal static PluggyOptions Read(IConfiguration configuration, BankConnectionSettings settings)
+    {
+        var profile = settings.Profile;
+        if (!settings.UsesPluggy) return new() { Profile = profile };
+        var section = configuration.GetSection("Pluggy");
+        int[] List(string key) => section.GetSection(key).Get<int[]>() ?? [];
+        int[] direct = profile == BankConnectionProfile.Pluggy && configuration["BankConnections:Profile"] is not null
+            ? List("RegularConnectorIds") : [];
+        int[] openFinance = profile == BankConnectionProfile.Pluggy ? List("OpenFinanceConnectorIds") : [];
+        int singular = profile == BankConnectionProfile.PluggySandbox ? section.GetValue<int>("SandboxConnectorId") : 0;
+        int[] ids = profile switch
         {
-            throw new InvalidOperationException("Configure uma aplicação Pluggy dedicada e desabilite o simulador.");
-        }
-        return options;
+            BankConnectionProfile.PluggySandbox => [.. List("SandboxConnectorIds"), .. singular == 0 ? Array.Empty<int>() : [singular]],
+            BankConnectionProfile.Pluggy => [.. openFinance, .. direct],
+            _ => [PersonalConnectorId]
+        };
+        if (ids.Length == 0 || ids.Any(id => id <= 0) || direct.Intersect(openFinance).Any() ||
+            profile == BankConnectionProfile.Pluggy && ids.Contains(PersonalConnectorId))
+            throw new InvalidOperationException("Confira os IDs de conectores permitidos em Pluggy.");
+        string? redirect = settings.UsesWidget ? section["OAuthRedirectUri"]?.Trim() : null;
+        if (string.IsNullOrEmpty(redirect)) redirect = null;
+        if (openFinance.Length > 0 && redirect is null || redirect is not null && !IsValidRedirect(redirect))
+            throw new InvalidOperationException("Configure Pluggy__OAuthRedirectUri com o retorno HTTPS da instalação.");
+        string Required(string key) => !string.IsNullOrWhiteSpace(section[key]) ? section[key]! :
+            throw new InvalidOperationException($"Configure Pluggy__{key}.");
+        return new() { Profile = profile, ClientId = Required("ClientId"), ClientSecret = Required("ClientSecret"),
+            WebhookSecret = settings.UsesWidget ? Required("WebhookSecret") : section["WebhookSecret"] ?? "",
+            ConfiguredRedirectUri = redirect, ConnectorIds = ids.Distinct().ToArray(), DirectConnectorIds = direct };
     }
 
     private static bool IsValidRedirect(string value) =>

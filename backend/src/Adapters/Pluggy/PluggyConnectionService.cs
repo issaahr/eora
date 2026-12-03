@@ -37,7 +37,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             .ExecuteDeleteAsync(cancellationToken);
         database.PluggyConnectAttempts.Add(attempt);
         await database.SaveChangesAsync(cancellationToken);
-        return new(attempt.Id, token, target, options.ConnectorIds, options.Mode == PluggyConnectionMode.Sandbox, attempt.ExpiresAt);
+        return new(attempt.Id, token, target, options.ConnectorIds, options.Profile == BankConnectionProfile.PluggySandbox, attempt.ExpiresAt);
     }
 
     /// <summary>Confere o item na Pluggy antes de vinculá-lo ou reagendar sua leitura.</summary>
@@ -69,7 +69,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         }
 
         Dictionary<string, IngestionAccountKind> accountRefs = [];
-        if (snapshot.TargetItemId is null && options.Mode == PluggyConnectionMode.OpenFinance &&
+        if (snapshot.TargetItemId is null && options.Profile == BankConnectionProfile.Pluggy &&
             await HasAnotherConnectionForBankAsync(item, cancellationToken))
         {
             await foreach (var account in client.ReadAccountsAsync(itemId, cancellationToken))
@@ -114,7 +114,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
     /// <param name="cancellationToken">Cancelamento da operação.</param>
     internal async Task LinkSandboxAsync(Guid itemId, CancellationToken cancellationToken)
     {
-        if (options.Mode != PluggyConnectionMode.Sandbox) throw new PluggyReadException();
+        if (options.Profile != BankConnectionProfile.PluggySandbox) throw new PluggyReadException();
         var item = await client.ReadAuthorizedItemAsync(itemId, clock.GetUtcNow(), cancellationToken);
         await store.InTransactionAsync(async () =>
         {
@@ -144,7 +144,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             return existing.SourceId;
         }
 
-        if (fromNewAttempt && options.Mode == PluggyConnectionMode.OpenFinance &&
+        if (fromNewAttempt && options.Profile == BankConnectionProfile.Pluggy &&
             await HasAnotherConnectionForBankAsync(item, cancellationToken))
         {
             var externalRefs = accountRefs.Keys.ToArray();

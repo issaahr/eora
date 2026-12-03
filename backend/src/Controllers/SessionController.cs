@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HouseholdExpenseManager.Api.Entities;
@@ -18,7 +19,7 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
-public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery, IConfiguration configuration) : ControllerBase
+public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery, BankConnectionSettings settings) : ControllerBase
 {
     /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
     /// <returns>Token para enviar no cabeçalho X-CSRF-Token.</returns>
@@ -84,7 +85,7 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     }
 
     private SessionResponse CreateResponse(string username, DateTimeOffset expiration) =>
-        new(username, expiration, configuration.GetValue<bool>("Demo:Enabled"), configuration.GetValue<bool>("Pluggy:Enabled"));
+        new(username, expiration, settings.Profile == BankConnectionProfile.Demo, settings.UsesPluggy);
 
     /// <summary>Encerra a sessão atual e revoga seu identificador.</summary>
     /// <returns>Resposta sem conteúdo após remover o cookie.</returns>

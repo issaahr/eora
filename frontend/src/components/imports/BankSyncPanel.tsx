@@ -1,11 +1,13 @@
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { useBankConnection } from '../../hooks/useBankConnection';
 import { useBankSyncStatus } from '../../hooks/useBankSyncStatus';
 import type { BankSyncStatus } from '../../types/imports';
+
+import { BankReferenceMappingField } from './BankReferenceMappingField';
 
 const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-connect')).PluggyConnect }));
 const resumeKey = 'pluggyAttempt';
@@ -26,6 +28,23 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Fortaleza',
 });
 
+const mappingSchema = z.array(
+  z.object({
+    currentAccount: z.uuid(),
+    originalAccount: z.uuid(),
+    movements: z.record(z.uuid(), z.uuid()).optional(),
+    window: z.object({ outsideWindow: z.array(z.uuid()).min(1), newMovements: z.array(z.uuid()).min(1) }).optional(),
+  }),
+);
+
+function readMappings(mappingText: string) {
+  try {
+    return mappingSchema.safeParse(JSON.parse(mappingText || '[]'));
+  } catch {
+    return mappingSchema.safeParse(null);
+  }
+}
+
 export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => void; personal?: boolean }) {
   const { result, refresh } = useBankSyncStatus(onRead);
   const connection = useBankConnection();
@@ -36,40 +55,10 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
   const [code, setCode] = useState('');
   const [mappingText, setMappingText] = useState('');
   const [renewing, setRenewing] = useState(false);
-  const mappingSchema = z.array(
-    z.object({
-      currentAccount: z.uuid(),
-      originalAccount: z.uuid(),
-      movements: z.record(z.uuid(), z.uuid()).optional(),
-      window: z.object({ outsideWindow: z.array(z.uuid()).min(1), newMovements: z.array(z.uuid()).min(1) }).optional(),
-    }),
-  );
-  function readMappings() {
-    try {
-      return mappingSchema.safeParse(JSON.parse(mappingText || '[]'));
-    } catch {
-      return mappingSchema.safeParse(null);
-    }
-  }
-  const mapping = readMappings();
+  const mapping = useMemo(() => readMappings(mappingText), [mappingText]);
   const mappings = mappingText.trim() && mapping.success ? mapping.data : undefined;
   const mappingField = (
-    <details>
-      <summary>Conferir IDs que mudaram na origem</summary>
-      <TextField
-        fullWidth
-        multiline
-        label="Correspondências confirmadas em JSON"
-        value={mappingText}
-        helperText={
-          mapping.success
-            ? 'Informe currentAccount e originalAccount. Para IDs trocados, use movements. Para uma mudança de janela, liste os IDs antigos em window.outsideWindow e os novos em window.newMovements.'
-            : 'Confira o JSON e os UUIDs informados.'
-        }
-        error={!mapping.success}
-        onChange={(event) => setMappingText(event.target.value)}
-      />
-    </details>
+    <BankReferenceMappingField value={mappingText} valid={mapping.success} onChange={setMappingText} />
   );
   const validCode = !code || /^\d{3}$/.test(code);
   function start(sourceId?: string) {
@@ -240,7 +229,8 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                   disabled={
                     disabled ||
                     Boolean(pending) ||
-                    !bank.canReconnect || !Object.prototype.hasOwnProperty.call(labels, bank.status)
+                    !bank.canReconnect ||
+                    !Object.prototype.hasOwnProperty.call(labels, bank.status)
                   }
                   sx={{ alignSelf: 'flex-start' }}
                   onClick={() => {

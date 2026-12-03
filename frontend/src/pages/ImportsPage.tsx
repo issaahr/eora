@@ -205,7 +205,7 @@ export function ImportsPage({
                     Movimentos reobservados: {detail.refresh.reobserved}. Ausentes: {detail.refresh.missingItems.length}
                     .
                     {detail.refresh.missingItems.length > 0 &&
-                      ` Itens preservados: ${detail.refresh.missingItems.join(', ')}.`}
+                      ` Itens preservados: ${detail.refresh.missingItems.join(', ')}. Confira as ações de revisão disponíveis em cada item.`}
                   </Alert>
                 )}
                 <ImportBatchItems

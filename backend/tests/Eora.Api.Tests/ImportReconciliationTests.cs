@@ -907,6 +907,16 @@ public sealed partial class ImportReconciliationTests
             var item = Assert.Single(detail.Items);
             var change = Assert.IsType<ImportSourceChange>(item.SourceChange);
             Assert.Equal(expectedAmount, change.Proposed.AmountDecimal);
+
+            using var foreignRetry = await PostAsync(otherClient, $"/api/imports/{batch.Id}/retry", new { });
+            Assert.Equal(HttpStatusCode.NotFound, foreignRetry.StatusCode);
+            var afterForeignRetry = (await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{batch.Id}"))!;
+            Assert.Equal(detail.Batch, afterForeignRetry.Batch);
+            var preserved = Assert.Single(afterForeignRetry.Items);
+            Assert.Equal((item.Status, item.Attempts, item.TransactionId, change),
+                (preserved.Status, preserved.Attempts, preserved.TransactionId,
+                    Assert.IsType<ImportSourceChange>(preserved.SourceChange)));
+
             using var response = await PostAsync(client, $"/api/imports/{batch.Id}/items/{item.Number}/source-change",
                 new ResolveImportSourceChangeRequest(true, change.Version));
             response.EnsureSuccessStatusCode();

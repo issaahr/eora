@@ -28,7 +28,12 @@ export type BankSyncStatus = {
   sandbox?: boolean;
 };
 
-export type BankAccountAlias = { currentAccount: string; originalAccount: string; movements?: Record<string, string> };
+export type BankAccountAlias = {
+  currentAccount: string;
+  originalAccount: string;
+  movements?: Record<string, string>;
+  window?: { outsideWindow: string[]; newMovements: string[] };
+};
 export type PersonalBankLink = {
   mappings?: BankAccountAlias[];
   itemId: string;

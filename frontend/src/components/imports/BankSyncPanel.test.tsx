@@ -98,6 +98,37 @@ it('vincula um novo banco e direciona a reconexão para o banco selecionado', as
   expect(screen.getByRole('button', { name: 'Reconectar Banco fictício B' })).toBeInTheDocument();
 });
 
+it('envia os movimentos preservados e novos na revisão da janela pessoal', async () => {
+  const user = userEvent.setup();
+  const source = bank('Banco fictício', 'AwaitingReconciliation');
+  vi.mocked(api.get).mockResolvedValue({ data: [source] });
+  vi.mocked(api.post).mockResolvedValue({ data: { sourceId: source.sourceId } });
+  const account = crypto.randomUUID();
+  const itemId = crypto.randomUUID();
+  const mappings = [
+    {
+      currentAccount: account,
+      originalAccount: account,
+      window: { outsideWindow: [crypto.randomUUID()], newMovements: [crypto.randomUUID()] },
+    },
+  ];
+  render(
+    <MemoryRouter>
+      <BankSyncPanel personal />
+    </MemoryRouter>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Reconectar Banco fictício' }));
+  await user.type(screen.getByLabelText('ID do item no Dashboard'), itemId);
+  await user.click(screen.getByText('Conferir IDs que mudaram na origem'));
+  await user.click(screen.getByLabelText('Correspondências confirmadas em JSON'));
+  await user.paste(JSON.stringify(mappings));
+  await user.click(screen.getByRole('button', { name: 'Vincular item autorizado' }));
+  expect(api.post).toHaveBeenCalledWith(
+    '/api/pluggy/personal',
+    expect.objectContaining({ itemId, sourceId: source.sourceId, mappings }),
+  );
+});
+
 it('retoma a conexão no retorno OAuth sem depender de um item na URL', async () => {
   const user = userEvent.setup();
   const attemptId = crypto.randomUUID();

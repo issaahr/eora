@@ -41,6 +41,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
       currentAccount: z.uuid(),
       originalAccount: z.uuid(),
       movements: z.record(z.uuid(), z.uuid()).optional(),
+      window: z.object({ outsideWindow: z.array(z.uuid()).min(1), newMovements: z.array(z.uuid()).min(1) }).optional(),
     }),
   );
   function readMappings() {
@@ -62,7 +63,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
         value={mappingText}
         helperText={
           mapping.success
-            ? 'Informe currentAccount, originalAccount e os IDs de movimentos, do atual para o original.'
+            ? 'Informe currentAccount e originalAccount. Para IDs trocados, use movements. Para uma mudança de janela, liste os IDs antigos em window.outsideWindow e os novos em window.newMovements.'
             : 'Confira o JSON e os UUIDs informados.'
         }
         error={!mapping.success}

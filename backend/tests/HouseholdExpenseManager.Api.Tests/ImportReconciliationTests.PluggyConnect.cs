@@ -301,14 +301,37 @@ public sealed partial class ImportReconciliationTests
         using var expanded = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
         expanded.EnsureSuccessStatusCode();
         Assert.True(await worker.ProcessNextAsync(default));
-        provider.HistoricalMovement = null;
-        using var narrower = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
-        narrower.EnsureSuccessStatusCode();
-        Assert.True(await worker.ProcessNextAsync(default));
+        var oldMovement = provider.HistoricalMovement.Value;
         using var scopeAfter = factory.Services.CreateScope();
         var after = scopeAfter.ServiceProvider.GetRequiredService<AppDbContext>();
+        var before = await after.IngestionMovementReferences.Where(r => r.SourceId == source)
+            .ToDictionaryAsync(r => r.ExternalMovementRef, r => r.TransactionId);
+        Assert.Equal(2, before.Count);
+        Assert.All(before.Values, id => Assert.NotNull(id));
+        var newMovement = Guid.NewGuid();
+        provider.HistoricalMovement = null;
+        provider.NewMovement = newMovement;
+        using var undecided = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
+        Assert.Equal(HttpStatusCode.Conflict, undecided.StatusCode);
+        var accountReview = new PluggyAccountAlias(provider.Account(replacement), originalAccount, null,
+            new([oldMovement], [newMovement]));
+        var invalid = accountReview with { Window = new([originalMovement], [newMovement]) };
+        using var stale = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source, [invalid]));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var verified = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source, [accountReview]));
+        verified.EnsureSuccessStatusCode();
+        Assert.True(await worker.ProcessNextAsync(default));
+        using var narrower = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source, [accountReview]));
+        narrower.EnsureSuccessStatusCode();
+        Assert.True(await worker.ProcessNextAsync(default));
         Assert.Single(await after.IngestionAccountLinks.Where(link => link.SourceId == source).ToListAsync());
-        Assert.Equal(2, await after.IngestionMovementReferences.CountAsync(link => link.SourceId == source));
+        var final = await after.IngestionMovementReferences.Where(r => r.SourceId == source)
+            .ToDictionaryAsync(r => r.ExternalMovementRef, r => r.TransactionId);
+        Assert.Equal(3, final.Count);
+        Assert.Equal(before[oldMovement.ToString("D")], final[oldMovement.ToString("D")]);
+        Assert.Equal(before[originalMovement.ToString("D")], final[originalMovement.ToString("D")]);
+        Assert.NotNull(final[newMovement.ToString("D")]);
+        Assert.DoesNotContain(final[newMovement.ToString("D")], before.Values);
     }
 
     private sealed class ConnectProviderFixture(bool sandbox = true) : HttpMessageHandler
@@ -321,6 +344,7 @@ public sealed partial class ImportReconciliationTests
         internal Dictionary<Guid, DateTimeOffset?> LastUpdatedAt { get; } = [];
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
 
+        internal Guid? NewMovement { get; set; }
         internal Guid? HistoricalMovement { get; set; }
         internal bool ConflictingBanks { get; set; }
         internal void Rotate(Guid item)
@@ -378,6 +402,7 @@ public sealed partial class ImportReconciliationTests
                     var movements = personal.SelectMany(i => HistoricalMovement is Guid old
                         ? new[] { (old, "2024-01-01"), (i.Attempt, "2025-04-02") }
                         : new[] { (i.Attempt, "2025-04-02") });
+                    if (NewMovement is Guid fresh) movements = movements.Append((fresh, "2025-05-21"));
                     response = new { results = movements.Select(m => new { id = m.Item1, accountId, date = m.Item2,
                         amount = -11m, description = "Compra fictícia pessoal", type = "DEBIT", currencyCode = "BRL" }) };
                     break;

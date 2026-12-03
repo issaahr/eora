@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
-internal sealed record PluggyAccountAlias(Guid CurrentAccount, Guid OriginalAccount, Dictionary<Guid, Guid>? Movements);
+internal sealed record PluggyWindowDecision(Guid[] OutsideWindow, Guid[] NewMovements);
+internal sealed record PluggyAccountAlias(Guid CurrentAccount, Guid OriginalAccount, Dictionary<Guid, Guid>? Movements,
+    PluggyWindowDecision? Window = null);
 
 internal sealed class PluggyReferenceMap
 {
@@ -37,12 +39,24 @@ internal sealed class PluggyReferenceMap
 internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClient client, TimeProvider clock)
 {
     internal sealed record Snapshot(PluggyReferenceMap Map, Dictionary<Guid, IngestionAccountKind> Accounts,
-        Dictionary<Guid, HashSet<Guid>> Movements);
+        Dictionary<Guid, HashSet<Guid>> Movements, HashSet<Guid> SubmittedWindows, PluggyReferenceMap Previous);
 
     internal async Task<Snapshot> ObserveAsync(Guid itemId, string? savedMap, PluggyAccountAlias[]? mappings, CancellationToken token)
     {
-        var map = mappings == null ? PluggyReferenceMap.Read(savedMap) : new(mappings);
-        var observed = new Snapshot(map, [], []);
+        var previous = PluggyReferenceMap.Read(savedMap);
+        var submitted = new PluggyReferenceMap(mappings ?? []);
+        var aliases = previous.Accounts.Values.Where(a => !submitted.Accounts.Values.Any(s =>
+            s.CurrentAccount == a.CurrentAccount || s.OriginalAccount == a.OriginalAccount)).ToList();
+        foreach (var alias in submitted.Accounts.Values)
+        {
+            var prior = previous.Accounts.GetValueOrDefault(alias.CurrentAccount);
+            var movements = prior?.OriginalAccount == alias.OriginalAccount && prior.Movements != null
+                ? new Dictionary<Guid, Guid>(prior.Movements) : [];
+            foreach (var pair in alias.Movements ?? []) movements[pair.Key] = pair.Value;
+            aliases.Add(alias with { Movements = movements });
+        }
+        var map = new PluggyReferenceMap(aliases.ToArray());
+        var observed = new Snapshot(map, [], [], submitted.Accounts.Values.Where(a => a.Window != null).Select(a => a.OriginalAccount).ToHashSet(), previous);
         HashSet<Guid> returnedAccounts = [];
         await foreach (var account in client.ReadAccountsAsync(itemId, token))
         {
@@ -60,7 +74,7 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
                 if (movement.AccountId != account.Id || movement.Id == Guid.Empty) throw new PluggyReadException();
                 if (actual.Add(movement.Id) && !ids.Add(map.Movement(account.Id, movement.Id))) throw Ambiguous();
             }
-            if (mappings != null && map.Accounts.GetValueOrDefault(account.Id)?.Movements?.Keys.Any(id => !actual.Contains(id)) == true)
+            if (submitted.Accounts.GetValueOrDefault(account.Id)?.Movements?.Keys.Any(id => !actual.Contains(id)) == true)
                 throw Ambiguous();
             observed.Movements.Add(canonical, ids);
         }
@@ -90,16 +104,34 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
             .Select(r => new { r.ExternalAccountRef, r.ExternalMovementRef }).ToListAsync(token);
         if (accounts.Any(a => !Guid.TryParse(a.ExternalAccountRef, out var id) ||
             !snapshot.Accounts.TryGetValue(id, out var kind) || kind != a.Kind)) throw Ambiguous();
+        var windows = snapshot.Map.Accounts.Values.Where(a => a.Window != null)
+            .ToDictionary(a => a.OriginalAccount, a => a.Window!);
         foreach (var group in references.GroupBy(r => r.ExternalAccountRef))
         {
             if (!Guid.TryParse(group.Key, out var account) || !snapshot.Movements.TryGetValue(account, out var observed))
                 throw Ambiguous();
             var known = group.Select(r => Guid.Parse(r.ExternalMovementRef)).ToHashSet();
             // Missing history stays linked. A simultaneous disappearance and appearance could be an ID change.
-            if (!known.IsSubsetOf(observed) && observed.Except(known).Any()) throw Ambiguous();
+            var absent = known.Except(observed).ToHashSet();
+            var added = observed.Except(known).ToHashSet();
+            var decision = windows.GetValueOrDefault(account);
+            if (snapshot.SubmittedWindows.Contains(account))
+            {
+                if (decision?.OutsideWindow is not { Length: > 0 } outside || decision.NewMovements is not { Length: > 0 } fresh ||
+                    !absent.SetEquals(outside)) throw Ambiguous();
+                var prior = snapshot.Previous.Accounts.Values.SingleOrDefault(a => a.OriginalAccount == account)?.Window;
+                bool replay = prior != null && absent.SetEquals(prior.OutsideWindow) &&
+                    fresh.ToHashSet().SetEquals(prior.NewMovements) && fresh.All(observed.Contains);
+                if (!added.SetEquals(fresh) && !replay) throw Ambiguous();
+            }
+            if (absent.Count > 0 && added.Count > 0 && (decision == null ||
+                !absent.IsSubsetOf(decision.OutsideWindow) || !added.IsSubsetOf(decision.NewMovements)))
+                throw Ambiguous();
         }
         foreach (var alias in snapshot.Map.Accounts.Values)
         {
+            if (snapshot.SubmittedWindows.Contains(alias.OriginalAccount) &&
+                !references.Any(r => r.ExternalAccountRef == alias.OriginalAccount.ToString("D"))) throw Ambiguous();
             if (!accounts.Any(a => a.ExternalAccountRef == alias.OriginalAccount.ToString("D")) ||
                 alias.Movements?.Values.Any(id => !references.Any(r => r.ExternalAccountRef == alias.OriginalAccount.ToString("D") &&
                     r.ExternalMovementRef == id.ToString("D"))) == true) throw Ambiguous();
@@ -107,5 +139,5 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
     }
 
     private static ConflictException Ambiguous() => new(
-        "Confira as referências anteriores e atuais. Informe as correspondências de contas e movimentos para retomar a leitura.");
+        "Confira as referências anteriores e atuais. Confirme os IDs substituídos ou identifique os movimentos novos e os que saíram da janela.");
 }

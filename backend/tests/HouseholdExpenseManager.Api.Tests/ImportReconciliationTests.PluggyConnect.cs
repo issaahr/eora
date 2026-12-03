@@ -264,17 +264,20 @@ public sealed partial class ImportReconciliationTests
         var originalAccount = provider.Account(nubank);
         var originalMovement = provider.Movement(nubank);
         provider.Rotate(nubank);
-        using var rotated = await PostAsync(browser, route, new PersonalBankLink(nubank, "260", source));
-        Assert.Equal(HttpStatusCode.Conflict, rotated.StatusCode);
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.PluggyConnections.Where(c => c.SourceId == source).ExecuteUpdateAsync(u =>
                 u.SetProperty(c => c.NextAttemptAt, DateTimeOffset.UtcNow));
+            Assert.True(await worker.ProcessNextAsync(default));
+            Assert.Equal(PluggySyncStatus.AwaitingReconciliation, await db.PluggyConnections
+                .Where(c => c.SourceId == source).Select(c => c.Status).SingleAsync());
             Assert.False(await worker.ProcessNextAsync(default));
             Assert.Single(await db.IngestionAccountLinks.Where(a => a.SourceId == source).ToListAsync());
             Assert.Single(await db.IngestionMovementReferences.Where(a => a.SourceId == source).ToListAsync());
         }
+        using var rotated = await PostAsync(browser, route, new PersonalBankLink(nubank, "260", source));
+        Assert.Equal(HttpStatusCode.Conflict, rotated.StatusCode);
         var rotation = new PluggyAccountAlias(provider.Account(nubank), originalAccount,
             new() { [provider.Movement(nubank)] = originalMovement });
         using var resumed = await PostAsync(browser, route, new PersonalBankLink(nubank, "260", source, [rotation]));

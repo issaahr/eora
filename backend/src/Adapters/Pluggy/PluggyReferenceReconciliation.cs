@@ -78,6 +78,12 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
         var connection = await db.PluggyConnections.SingleAsync(c => c.WorkspaceId == db.WorkspaceId && c.SourceId == sourceId, token);
         if (current.CurrentItemId != expectedItem || current.ReferenceMap != expectedMap || current.LeaseUntil > clock.GetUtcNow())
             throw new ConflictException("A conexão mudou durante a conferência. Tente novamente.");
+        await ValidateAsync(sourceId, snapshot, token);
+        connection.ReferenceMap = snapshot.Map.Accounts.Count == 0 ? null : JsonSerializer.Serialize(snapshot.Map.Accounts.Values);
+    }
+
+    internal async Task ValidateAsync(Guid sourceId, Snapshot snapshot, CancellationToken token)
+    {
         var accounts = await db.IngestionAccountLinks.Where(a => a.SourceId == sourceId && a.WorkspaceId == db.WorkspaceId)
             .Select(a => new { a.ExternalAccountRef, a.Kind }).ToListAsync(token);
         var references = await db.IngestionMovementReferences.Where(r => r.SourceId == sourceId && r.WorkspaceId == db.WorkspaceId)
@@ -98,7 +104,6 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
                 alias.Movements?.Values.Any(id => !references.Any(r => r.ExternalAccountRef == alias.OriginalAccount.ToString("D") &&
                     r.ExternalMovementRef == id.ToString("D"))) == true) throw Ambiguous();
         }
-        connection.ReferenceMap = snapshot.Map.Accounts.Count == 0 ? null : JsonSerializer.Serialize(snapshot.Map.Accounts.Values);
     }
 
     private static ConflictException Ambiguous() => new(

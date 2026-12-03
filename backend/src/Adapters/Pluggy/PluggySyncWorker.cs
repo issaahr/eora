@@ -78,6 +78,10 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             scope.ServiceProvider.GetRequiredService<WorkspaceScope>().SetBackgroundWorkspace(connection.WorkspaceId);
             await ReadConnectionAsync(scope.ServiceProvider, connection, started, attempt.Token);
         }
+        catch (ContinuityConflict)
+        {
+            status = PluggySyncStatus.AwaitingReconciliation;
+        }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             var readFailure = exception as PluggyReadException;
@@ -102,6 +106,8 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         return true;
     }
 
+    private sealed class ContinuityConflict : Exception;
+
     private static async Task ReadConnectionAsync(IServiceProvider services, PluggyConnection connection,
         DateTimeOffset started, CancellationToken cancellationToken)
     {
@@ -116,12 +122,32 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         bool fullRefresh = connection.LastSuccessAt is null || connection.LastSignalAt > connection.LastSuccessAt;
         DateTimeOffset? createdAfter = fullRefresh ? null : connection.LastSuccessAt - WatermarkOverlap;
         var map = PluggyReferenceMap.Read(connection.ReferenceMap);
+        PluggyReferenceReconciliation.Snapshot? verified = null;
+        var existing = await database.IngestionAccountLinks.Where(a => a.SourceId == connection.SourceId &&
+            a.WorkspaceId == connection.WorkspaceId).ToDictionaryAsync(a => a.ExternalAccountRef, a => a.Kind, cancellationToken);
+        async Task VerifyWindowAsync()
+        {
+            if (verified != null) return;
+            var reconciliation = services.GetRequiredService<PluggyReferenceReconciliation>();
+            try
+            {
+                verified = await reconciliation.ObserveAsync(connection.CurrentItemId ?? connection.ItemId,
+                    connection.ReferenceMap, null, cancellationToken);
+                await reconciliation.ValidateAsync(connection.SourceId, verified, cancellationToken);
+            }
+            catch (Exceptions.ConflictException) { throw new ContinuityConflict(); }
+        }
         await foreach (var account in client.ReadAccountsAsync(connection.CurrentItemId ?? connection.ItemId, cancellationToken))
         {
             if (account.ItemId != (connection.CurrentItemId ?? connection.ItemId) || account.Id == Guid.Empty) throw new PluggyReadException();
             var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
             if (kind == IngestionAccountKind.Unclassified) continue;
-            string externalAccount = map.Account(account.Id).ToString("D");
+            var canonicalAccount = map.Account(account.Id);
+            string externalAccount = canonicalAccount.ToString("D");
+            if (existing.Count != 0 && (!existing.TryGetValue(externalAccount, out var previousKind) || previousKind != kind))
+                await VerifyWindowAsync();
+            if (verified != null && (!verified.Accounts.TryGetValue(canonicalAccount, out var verifiedKind) || verifiedKind != kind))
+                throw new ContinuityConflict();
             await store.InTransactionAsync(async () =>
             {
                 if (await references.ResolveAccountAsync(connection.SourceId, externalAccount, cancellationToken) is not null) return;
@@ -134,6 +160,16 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
                 ? await client.ReadCyclesAsync(account.Id, cancellationToken) : [];
             await foreach (var page in client.ReadTransactionsAsync(account.Id, createdAfter, cancellationToken))
             {
+                if (verified == null && existing.Count != 0)
+                {
+                    var ids = page.Select(m => map.Movement(account.Id, m.Id).ToString("D")).Distinct().ToArray();
+                    int known = await database.IngestionMovementReferences.CountAsync(r => r.SourceId == connection.SourceId &&
+                        r.WorkspaceId == connection.WorkspaceId && r.ExternalAccountRef == externalAccount &&
+                        ids.Contains(r.ExternalMovementRef), cancellationToken);
+                    if (known != ids.Length) await VerifyWindowAsync();
+                }
+                if (verified != null && page.Any(m => !verified.Movements[canonicalAccount].Contains(map.Movement(account.Id, m.Id))))
+                    throw new ContinuityConflict();
                 foreach (var chunk in page.Select(movement => map.Translate(account.Id, movement.Id, PluggyMovementMapper.Map(connection.SourceId, account, kind,
                     movement, bills, connector))).Chunk(ImportBatchRules.MaxMovements))
                 {

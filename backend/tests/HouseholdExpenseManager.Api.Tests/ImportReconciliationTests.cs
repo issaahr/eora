@@ -839,6 +839,7 @@ public sealed partial class ImportReconciliationTests
                 database.PluggyConnections.Add(new PluggyConnection
                 {
                     ItemId = itemId, SourceId = source, WorkspaceId = user.Workspace.Id,
+                    Profile = BankConnectionProfile.PluggySandbox, ConnectorId = 1, InstitutionKey = "connector:1",
                     NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(-1)
                 });
                 return await database.SaveChangesAsync();
@@ -946,6 +947,8 @@ public sealed partial class ImportReconciliationTests
                 database.PluggyConnections.Add(new PluggyConnection
                 {
                     ItemId = itemId, SourceId = source, WorkspaceId = user.Workspace.Id,
+                    Profile = BankConnectionProfile.PluggySandbox, ConnectorId = sandbox.ConnectorId,
+                    InstitutionKey = itemId == sandbox.BasicItem ? "sandbox:basic" : "sandbox:of",
                     NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(-1)
                 });
             }

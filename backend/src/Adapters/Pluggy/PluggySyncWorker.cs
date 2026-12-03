@@ -45,7 +45,8 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         DateTimeOffset started = clock.GetUtcNow();
         await database.Set<PluggyEventReceipt>().Where(receipt => receipt.ReceivedAt < started.AddDays(-7))
             .ExecuteDeleteAsync(cancellationToken);
-        var eligible = database.PluggyConnections.Where(connection => connection.NextAttemptAt <= started &&
+        var profile = scope.ServiceProvider.GetRequiredService<PluggyOptions>().Profile;
+        var eligible = database.PluggyConnections.Where(connection => connection.Profile == profile && connection.InstitutionKey != null && connection.NextAttemptAt <= started &&
             (connection.LeaseUntil == null || connection.LeaseUntil <= started));
         var connection = await eligible.AsNoTracking().OrderBy(connection => connection.NextAttemptAt)
             .FirstOrDefaultAsync(cancellationToken);
@@ -107,13 +108,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         var store = services.GetRequiredService<IImportStore>();
         var connector = (await client.ReadAuthorizedItemAsync(connection.ItemId, started, cancellationToken)).Connector!;
         var database = services.GetRequiredService<AppDbContext>();
-        if (connection.ConnectorId is null)
-        {
-            string name = PluggyConnectionService.DisplayName(connector);
-            await database.PluggyConnections.Where(entry => entry.ItemId == connection.ItemId && entry.ConnectorId == null)
-                .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.ConnectorId, connector.Id)
-                    .SetProperty(entry => entry.BankName, name), cancellationToken);
-        }
+        if (connection.ConnectorId != connector.Id) throw new PluggyReadException(reauthorizationRequired: true);
         bool fullRefresh = connection.LastSuccessAt is null || connection.LastSignalAt > connection.LastSuccessAt;
         DateTimeOffset? createdAfter = fullRefresh ? null : connection.LastSuccessAt - WatermarkOverlap;
         await foreach (var account in client.ReadAccountsAsync(connection.ItemId, cancellationToken))
@@ -125,13 +120,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             await store.InTransactionAsync(async () =>
             {
                 if (await references.ResolveAccountAsync(connection.SourceId, externalAccount, cancellationToken) is not null) return;
-                var matches = await (from link in database.IngestionAccountLinks
-                                     join source in database.PluggyConnections on link.SourceId equals source.SourceId
-                                     where link.WorkspaceId == connection.WorkspaceId && source.WorkspaceId == connection.WorkspaceId &&
-                                           source.ConnectorId == connector.Id && link.ExternalAccountRef == externalAccount && link.Kind == kind
-                                     select link.AccountId).Distinct().Take(2).ToListAsync(cancellationToken);
-                if (matches.Count > 1) throw new PluggyReadException();
-                int accountId = matches.Count == 1 ? matches[0] : (await accounts.CreateAsync(new(
+                int accountId = (await accounts.CreateAsync(new(
                     kind == IngestionAccountKind.CreditCard ? "Cartão Pluggy" : "Conta Pluggy", kind), cancellationToken)).Id;
                 await references.BindAccountAsync(connection.SourceId, externalAccount, accountId, kind, cancellationToken);
             }, cancellationToken);

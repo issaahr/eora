@@ -37,6 +37,10 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<Guid?>("ObservedItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Profile")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<Guid?>("TargetItemId")
                         .HasColumnType("uuid");
 
@@ -67,6 +71,13 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("InstitutionDeclared")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("InstitutionKey")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)");
+
                     b.Property<DateTimeOffset?>("LastSignalAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -81,6 +92,10 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Profile")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
@@ -101,6 +116,9 @@ namespace HouseholdExpenseManager.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("WorkspaceId", "ConnectorId");
+
+                    b.HasIndex("WorkspaceId", "InstitutionKey")
+                        .IsUnique();
 
                     b.HasIndex("WorkspaceId", "SourceId");
 

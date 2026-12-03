@@ -147,7 +147,8 @@ internal sealed record PluggyConnectToken(string AccessToken);
 internal sealed record PluggyConnectTokenRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ItemId, PluggyConnectTokenOptions Options);
 internal sealed record PluggyConnectTokenOptions(string ClientUserId,
-    [property: JsonPropertyName("oauthRedirectUri"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OAuthRedirectUri);
+    [property: JsonPropertyName("oauthRedirectUri"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OAuthRedirectUri,
+    bool AvoidDuplicates = true);
 internal sealed record PluggyPage<T>(IReadOnlyList<T>? Results, int? TotalPages, string? Next);
 internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode);
 internal sealed record PluggyBill(Guid Id, string? DueDate, string? BillClosingDate);

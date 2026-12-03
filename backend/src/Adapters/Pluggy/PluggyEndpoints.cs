@@ -28,8 +28,9 @@ internal static class PluggyEndpoints
         app.MapGet("/api/pluggy/status", async (AppDbContext database, PluggyOptions options, CancellationToken cancellationToken) =>
             await database.PluggyConnections.Where(item => item.WorkspaceId == database.WorkspaceId)
                 .OrderBy(item => item.SourceId)
-                .Select(item => new PluggySyncOverview(item.SourceId, item.Status.ToString(), item.LastSuccessAt,
-                    item.NextAttemptAt, item.BankName, options.Profile == BankConnectionProfile.PluggySandbox))
+                .Select(item => new PluggySyncOverview(item.SourceId, item.Profile == null || item.Profile == options.Profile && item.InstitutionKey == null ? "IdentificationRequired" :
+                    item.Profile != options.Profile ? "InactiveProfile" : item.Status.ToString(), item.LastSuccessAt,
+                    item.NextAttemptAt, item.BankName, item.Profile == BankConnectionProfile.PluggySandbox))
                 .ToListAsync(cancellationToken))
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
@@ -133,7 +134,7 @@ internal static class PluggyEndpoints
                     INSERT INTO "PluggyEventReceipts" ("ItemId", "EventId", "ReceivedAt")
                     SELECT "ItemId", {notification.EventId}, {now}
                     FROM "PluggyConnections"
-                    WHERE "ItemId" = {notification.ItemId}
+                    WHERE "ItemId" = {notification.ItemId} AND "Profile" = {options.Profile.ToString()}
                     ON CONFLICT ("ItemId", "EventId") DO NOTHING
                     RETURNING "ItemId"
                 )
@@ -146,7 +147,7 @@ internal static class PluggyEndpoints
         }
         if (PluggyWireValues.ReportsConnectedItem(notification.Event) && Guid.TryParse(notification.ClientUserId, out Guid attemptId))
         {
-            await database.PluggyConnectAttempts.Where(attempt => attempt.Id == attemptId && attempt.ExpiresAt > now &&
+            await database.PluggyConnectAttempts.Where(attempt => attempt.Profile == options.Profile && attempt.Id == attemptId && attempt.ExpiresAt > now &&
                 attempt.TargetItemId == null && attempt.ObservedItemId == null && attempt.CompletedItemId == null)
                 .ExecuteUpdateAsync(update => update.SetProperty(attempt => attempt.ObservedItemId, notification.ItemId),
                     cancellationToken);

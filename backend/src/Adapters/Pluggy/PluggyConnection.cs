@@ -11,6 +11,9 @@ internal sealed class PluggyConnection
     public Guid ItemId { get; init; }
     public Guid SourceId { get; init; }
     public Guid WorkspaceId { get; init; }
+    public BankConnectionProfile? Profile { get; set; }
+    public string? InstitutionKey { get; set; }
+    public bool InstitutionDeclared { get; set; }
     public int? ConnectorId { get; set; }
     public string? BankName { get; set; }
     public DateTimeOffset NextAttemptAt { get; set; }
@@ -28,6 +31,7 @@ internal sealed class PluggyConnectAttempt
 {
     public Guid Id { get; init; }
     public Guid WorkspaceId { get; init; }
+    public BankConnectionProfile? Profile { get; init; }
     public Guid? TargetItemId { get; init; }
     public Guid? ObservedItemId { get; set; }
     public Guid? CompletedItemId { get; set; }
@@ -40,6 +44,7 @@ internal sealed class PluggyConnectAttemptConfiguration : IEntityTypeConfigurati
     {
         builder.HasOne<PersonalWorkspace>().WithMany().HasForeignKey(attempt => attempt.WorkspaceId)
             .OnDelete(DeleteBehavior.Cascade);
+        builder.Property(attempt => attempt.Profile).HasConversion<string>().HasMaxLength(24);
         builder.HasIndex(attempt => attempt.ExpiresAt);
     }
 }
@@ -71,6 +76,9 @@ internal sealed class PluggyConnectionConfiguration : IEntityTypeConfiguration<P
         builder.HasIndex(connection => connection.SourceId).IsUnique();
         builder.HasIndex(connection => connection.NextAttemptAt);
         builder.HasIndex(connection => new { connection.WorkspaceId, connection.ConnectorId });
+        builder.Property(connection => connection.Profile).HasConversion<string>().HasMaxLength(24);
+        builder.Property(connection => connection.InstitutionKey).HasMaxLength(48);
+        builder.HasIndex(connection => new { connection.WorkspaceId, connection.InstitutionKey }).IsUnique();
         builder.Property(connection => connection.BankName).HasMaxLength(PluggyConnection.BankNameMaxLength);
         builder.Property(connection => connection.Status).HasConversion<string>().HasMaxLength(32);
         builder.HasOne<IngestionSource>().WithMany()

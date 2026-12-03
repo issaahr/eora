@@ -73,7 +73,12 @@ public sealed partial class ImportReconciliationTests
 
         using var forbidden = await CompleteAsync(stranger, first, firstItem);
         Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
-        using var complete = await CompleteAsync(browser, first, firstItem);
+        var competing = await StartAsync();
+        var competingItem = provider.Authorize(competing.AttemptId, provider.FirstConnectorId, "Primeiro banco fictício");
+        var parallel = await Task.WhenAll(CompleteAsync(browser, first, firstItem), CompleteAsync(browser, competing, competingItem));
+        Assert.Single(parallel, result => result.StatusCode == HttpStatusCode.Conflict);
+        using var complete = Assert.Single(parallel, result => result.IsSuccessStatusCode);
+        if (!parallel[0].IsSuccessStatusCode) (first, firstItem) = (competing, competingItem);
         complete.EnsureSuccessStatusCode();
         var firstSource = (await complete.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId;
         using var repeated = await CompleteAsync(browser, first, firstItem);
@@ -230,6 +235,7 @@ public sealed partial class ImportReconciliationTests
                     using (var body = (await request.Content!.ReadFromJsonAsync<JsonDocument>(cancellationToken))!)
                     {
                         var options = body.RootElement.GetProperty("options");
+                        Assert.True(options.GetProperty("avoidDuplicates").GetBoolean());
                         LastTokenAttempt = options.GetProperty("clientUserId").GetGuid();
                         LastTokenTarget = body.RootElement.TryGetProperty("itemId", out var target) ? target.GetGuid() : null;
                         Assert.Contains(LastTokenAttempt.ToString("D"), options.GetProperty("oauthRedirectUri").GetString());

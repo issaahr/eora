@@ -22,7 +22,8 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         if (sourceId is { } source)
         {
             target = await database.PluggyConnections.Where(connection =>
-                    connection.WorkspaceId == database.WorkspaceId && connection.SourceId == source)
+                    connection.WorkspaceId == database.WorkspaceId && connection.SourceId == source &&
+                    (connection.Profile == options.Profile || connection.Profile == null))
                 .Select(connection => (Guid?)connection.ItemId).SingleOrDefaultAsync(cancellationToken)
                 ?? throw new NotFoundException("Conexão bancária não encontrada.");
             await client.ReadAllowedItemAsync(target.Value, cancellationToken);
@@ -30,7 +31,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
 
         var attempt = new PluggyConnectAttempt
         {
-            Id = Guid.NewGuid(), WorkspaceId = database.WorkspaceId, TargetItemId = target, ExpiresAt = now.Add(ConnectTokenLifetime)
+            Profile = options.Profile, Id = Guid.NewGuid(), WorkspaceId = database.WorkspaceId, TargetItemId = target, ExpiresAt = now.Add(ConnectTokenLifetime)
         };
         string token = await client.CreateConnectTokenAsync(target, attempt.Id, cancellationToken);
         await database.PluggyConnectAttempts.Where(entry => entry.WorkspaceId == database.WorkspaceId && entry.ExpiresAt <= now)
@@ -68,23 +69,6 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             throw new ConflictException("Aguarde a atualização do banco após a reconexão e tente concluir novamente.");
         }
 
-        Dictionary<string, IngestionAccountKind> accountRefs = [];
-        if (snapshot.TargetItemId is null && options.Profile == BankConnectionProfile.Pluggy &&
-            await HasAnotherConnectionForBankAsync(item, cancellationToken))
-        {
-            await foreach (var account in client.ReadAccountsAsync(itemId, cancellationToken))
-            {
-                if (account.ItemId != itemId || account.Id == Guid.Empty) throw new PluggyReadException();
-                var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
-                string externalRef = account.Id.ToString("D");
-                if (kind != IngestionAccountKind.Unclassified && !accountRefs.TryAdd(externalRef, kind) &&
-                    accountRefs[externalRef] != kind)
-                {
-                    throw new PluggyReadException();
-                }
-            }
-        }
-
         Guid source = Guid.Empty;
         try
         {
@@ -97,7 +81,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
                     source = await FindOwnedSourceAsync(itemId, cancellationToken);
                     return;
                 }
-                source = await LinkVerifiedItemAsync(item, current.TargetItemId is null, accountRefs, cancellationToken);
+                source = await LinkVerifiedItemAsync(item, current.TargetItemId.HasValue, cancellationToken);
                 current.CompletedItemId = itemId;
                 await database.SaveChangesAsync(cancellationToken);
             }, cancellationToken);
@@ -118,24 +102,36 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         var item = await client.ReadAuthorizedItemAsync(itemId, clock.GetUtcNow(), cancellationToken);
         await store.InTransactionAsync(async () =>
         {
-            await LinkVerifiedItemAsync(item, fromNewAttempt: false, [], cancellationToken);
+            await LinkVerifiedItemAsync(item, allowIdentification: true, cancellationToken);
             await database.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
     }
 
-    private async Task<Guid> LinkVerifiedItemAsync(PluggyItem item, bool fromNewAttempt,
-        Dictionary<string, IngestionAccountKind> accountRefs,
+    private async Task<Guid> LinkVerifiedItemAsync(PluggyItem item, bool allowIdentification,
         CancellationToken cancellationToken)
     {
         var connector = item.Connector!;
         var now = clock.GetUtcNow();
         var existing = await database.PluggyConnections.SingleOrDefaultAsync(entry => entry.ItemId == item.Id, cancellationToken);
+        string institutionKey = $"connector:{connector.Id}";
+        if (existing is not null && existing.WorkspaceId != database.WorkspaceId)
+            throw new NotFoundException("Conexão bancária não encontrada.");
+        bool newItem = existing is null;
+        if (await database.PluggyConnections.AnyAsync(entry => entry.WorkspaceId == database.WorkspaceId &&
+            entry.ItemId != item.Id && (entry.InstitutionKey == institutionKey ||
+                newItem && entry.InstitutionKey == null && (entry.ConnectorId == null || entry.ConnectorId == connector.Id)),
+            cancellationToken))
+            throw new ConflictException("Este banco já tem uma origem. Use Reconectar no vínculo existente.");
         if (existing is not null)
         {
-            if (existing.WorkspaceId != database.WorkspaceId)
+            if (existing.Profile.HasValue && existing.Profile != options.Profile ||
+                !existing.Profile.HasValue && !allowIdentification ||
+                existing.ConnectorId.HasValue && existing.ConnectorId != connector.Id)
             {
                 throw new NotFoundException("Conexão bancária não encontrada.");
             }
+            existing.Profile = options.Profile;
+            existing.InstitutionKey = institutionKey;
             existing.ConnectorId = connector.Id;
             existing.BankName = DisplayName(connector);
             existing.NextAttemptAt = now;
@@ -144,37 +140,14 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             return existing.SourceId;
         }
 
-        if (fromNewAttempt && options.Profile == BankConnectionProfile.Pluggy &&
-            await HasAnotherConnectionForBankAsync(item, cancellationToken))
-        {
-            var externalRefs = accountRefs.Keys.ToArray();
-            var known = await (from link in database.IngestionAccountLinks
-                               join connection in database.PluggyConnections on link.SourceId equals connection.SourceId
-                               where link.WorkspaceId == database.WorkspaceId &&
-                                     connection.WorkspaceId == link.WorkspaceId && connection.ConnectorId == connector.Id &&
-                                     externalRefs.Contains(link.ExternalAccountRef)
-                               select new { link.ExternalAccountRef, link.Kind, link.AccountId }).Distinct().ToListAsync(cancellationToken);
-            var resolved = known.GroupBy(link => link.ExternalAccountRef, StringComparer.Ordinal)
-                .Where(group => group.Count() == 1 && group.First().Kind == accountRefs[group.Key])
-                .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
-            if (externalRefs.Length == 0 || !resolved.SetEquals(externalRefs))
-            {
-                throw new ConflictException("Este banco já tem uma conexão e as contas precisam ser conferidas. Use Reconectar na conexão existente.");
-            }
-        }
-
         Guid source = await references.CreateSourceAsync(IngestionSourceKind.BankConnection, cancellationToken);
         database.PluggyConnections.Add(new PluggyConnection
         {
             ItemId = item.Id, SourceId = source, WorkspaceId = database.WorkspaceId, NextAttemptAt = now,
-            ConnectorId = connector.Id, BankName = DisplayName(connector)
+            Profile = options.Profile, InstitutionKey = institutionKey, ConnectorId = connector.Id, BankName = DisplayName(connector)
         });
         return source;
     }
-
-    private Task<bool> HasAnotherConnectionForBankAsync(PluggyItem item, CancellationToken cancellationToken) =>
-        database.PluggyConnections.AnyAsync(connection => connection.WorkspaceId == database.WorkspaceId &&
-            connection.ItemId != item.Id && connection.ConnectorId == item.Connector!.Id, cancellationToken);
 
     internal static string DisplayName(PluggyConnector connector)
     {
@@ -187,7 +160,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         var now = clock.GetUtcNow();
         var attempts = tracked ? database.PluggyConnectAttempts.AsTracking() : database.PluggyConnectAttempts.AsNoTracking();
         return await attempts.SingleOrDefaultAsync(attempt =>
-            attempt.Id == id && attempt.WorkspaceId == database.WorkspaceId && attempt.ExpiresAt > now,
+            attempt.Profile == options.Profile && attempt.Id == id && attempt.WorkspaceId == database.WorkspaceId && attempt.ExpiresAt > now,
             cancellationToken) ?? throw new NotFoundException("Tentativa de conexão não encontrada ou expirada.");
     }
 

@@ -11,6 +11,8 @@ const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-c
 const resumeKey = 'pluggyAttempt';
 
 const labels: Record<BankSyncStatus['status'], string> = {
+  InactiveProfile: 'Esta origem pertence a outro perfil. Leituras suspensas.',
+  IdentificationRequired: 'Leituras suspensas. Reconecte a origem que deseja manter para identificar o canal.',
   Pending: 'Aguardando a primeira leitura.',
   Ready: 'Última leitura concluída.',
   Failed: 'A leitura falhou. A próxima tentativa é automática.',
@@ -133,7 +135,7 @@ export function BankSyncPanel({ onRead }: { onRead?: () => void }) {
                 )}
                 <Button
                   size="small"
-                  disabled={disabled || Boolean(pending)}
+                  disabled={disabled || Boolean(pending) || !['IdentificationRequired', 'Failed', 'Ready', 'ReauthorizationRequired', 'Pending'].includes(bank.status)}
                   sx={{ alignSelf: 'flex-start' }}
                   onClick={() => {
                     setConnected(false);

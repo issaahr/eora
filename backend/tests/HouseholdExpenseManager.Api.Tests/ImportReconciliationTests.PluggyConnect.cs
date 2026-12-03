@@ -345,6 +345,31 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal(before[originalMovement.ToString("D")], final[originalMovement.ToString("D")]);
         Assert.NotNull(final[newMovement.ToString("D")]);
         Assert.DoesNotContain(final[newMovement.ToString("D")], before.Values);
+
+        async Task<PluggySyncStatus> RunScheduledReadAsync()
+        {
+            await after.PluggyConnections.Where(c => c.SourceId == source)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.NextAttemptAt, DateTimeOffset.UtcNow));
+            Assert.True(await worker.ProcessNextAsync(default));
+            return await after.PluggyConnections.Where(c => c.SourceId == source).Select(c => c.Status).SingleAsync();
+        }
+
+        // A remains outside the reviewed window. D arrives alongside B and C.
+        var following = Guid.NewGuid();
+        provider.FollowingMovement = following;
+        Assert.Equal(PluggySyncStatus.Ready, await RunScheduledReadAsync());
+        Assert.Equal(PluggySyncStatus.Ready, await RunScheduledReadAsync());
+        var withFollowing = await after.IngestionMovementReferences.Where(r => r.SourceId == source)
+            .ToDictionaryAsync(r => r.ExternalMovementRef, r => r.TransactionId);
+        Assert.Equal(4, withFollowing.Count);
+        foreach (var entry in final) Assert.Equal(entry.Value, withFollowing[entry.Key]);
+        Assert.NotNull(withFollowing[following.ToString("D")]);
+        Assert.DoesNotContain(withFollowing[following.ToString("D")], final.Values);
+
+        // C now disappears and E appears. That disappearance has never been reviewed.
+        provider.NewMovement = Guid.NewGuid();
+        Assert.Equal(PluggySyncStatus.AwaitingReconciliation, await RunScheduledReadAsync());
+        Assert.Equal(4, await after.IngestionMovementReferences.CountAsync(r => r.SourceId == source));
     }
 
     private sealed class ConnectProviderFixture(bool sandbox = true) : HttpMessageHandler
@@ -358,6 +383,7 @@ public sealed partial class ImportReconciliationTests
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
 
         internal Guid? NewMovement { get; set; }
+        internal Guid? FollowingMovement { get; set; }
         internal Guid? HistoricalMovement { get; set; }
         internal bool ConflictingBanks { get; set; }
         internal void Rotate(Guid item)
@@ -416,6 +442,7 @@ public sealed partial class ImportReconciliationTests
                         ? new[] { (old, "2024-01-01"), (i.Attempt, "2025-04-02") }
                         : new[] { (i.Attempt, "2025-04-02") });
                     if (NewMovement is Guid fresh) movements = movements.Append((fresh, "2025-05-21"));
+                    if (FollowingMovement is Guid following) movements = movements.Append((following, "2025-06-04"));
                     response = new { results = movements.Select(m => new { id = m.Item1, accountId, date = m.Item2,
                         amount = -11m, description = "Compra fictícia pessoal", type = "DEBIT", currencyCode = "BRL" }) };
                     break;

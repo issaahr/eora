@@ -124,8 +124,12 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
                     fresh.ToHashSet().SetEquals(prior.NewMovements) && fresh.All(observed.Contains);
                 if (!added.SetEquals(fresh) && !replay) throw Ambiguous();
             }
-            if (absent.Count > 0 && added.Count > 0 && (decision == null ||
-                !absent.IsSubsetOf(decision.OutsideWindow) || !added.IsSubsetOf(decision.NewMovements)))
+            if (absent.Count == 0 || added.Count == 0) continue;
+            if (decision == null || !absent.IsSubsetOf(decision.OutsideWindow)) throw Ambiguous();
+
+            // Until all approved additions have been recorded, only import those specific IDs.
+            // Afterwards an already reviewed absence does not restrict subsequent purchases.
+            if (!known.IsSupersetOf(decision.NewMovements) && !added.IsSubsetOf(decision.NewMovements))
                 throw Ambiguous();
         }
         foreach (var alias in snapshot.Map.Accounts.Values)

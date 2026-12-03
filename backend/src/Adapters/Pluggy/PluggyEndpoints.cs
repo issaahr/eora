@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Middlewares;
+using HouseholdExpenseManager.Api.Exceptions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,7 +23,7 @@ internal static class PluggyEndpoints
             app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Recebe um evento assinado do Pluggy.")
-            .WithDescription("Requer assinatura X-Pluggy-Signature válida. A entrega solicita uma nova leitura no servidor.")
+            .WithDescription("Requer assinatura X-Pluggy-Signature vÃ¡lida. A entrega solicita uma nova leitura no servidor.")
             .Produces(StatusCodes.Status202Accepted).Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status429TooManyRequests);
@@ -35,7 +36,7 @@ internal static class PluggyEndpoints
                     item.InstitutionKey == null ? null : item.InstitutionDeclared))
                 .ToListAsync(cancellationToken))
             .RequireRateLimiting(ApiRequestLimits.Policy)
-            .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
+            .WithSummary("Consulta o estado de cada conexÃ£o bancÃ¡ria do espaÃ§o atual.");
 
         if (settings.Profile == BankConnectionProfile.MeuPluggy)
         {
@@ -43,7 +44,7 @@ internal static class PluggyEndpoints
                 PluggyConnectionService service, CancellationToken token) =>
             {
                 if (!settings.CanLinkPersonal(http.User.Identity?.Name)) return Results.Forbid();
-                if (input.ItemId == Guid.Empty) return Results.BadRequest();
+                if (input.ItemId == Guid.Empty) throw new BusinessException("Informe um item válido.");
                 return Results.Ok(await service.LinkPersonalAsync(input, token));
             }).RequireAuthorization().RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync)
               .WithSummary("Vincula ou renova um item autorizado pelo titular no Meu Pluggy.")
@@ -59,12 +60,12 @@ internal static class PluggyEndpoints
         {
             if (input.SourceId == Guid.Empty)
             {
-                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma conexão válida."));
+                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma conexÃ£o vÃ¡lida."));
             }
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(await service.StartAsync(input.SourceId, cancellationToken));
-        }).WithSummary("Emite um token temporário para adicionar ou reconectar um banco.")
-            .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço.")
+        }).WithSummary("Emite um token temporÃ¡rio para adicionar ou reconectar um banco.")
+            .WithDescription("Exige sessÃ£o e X-CSRF-Token. Use sourceId apenas para renovar uma conexÃ£o do espaÃ§o.")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces<PluggyConnectSession>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
@@ -72,15 +73,15 @@ internal static class PluggyEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status502BadGateway);
 
         connect.MapPost("/{attemptId:guid}/complete", async (Guid attemptId, CompletePluggyConnection input,
-            PluggyConnectionService service, HttpContext http, CancellationToken cancellationToken) =>
+            PluggyConnectionService service, CancellationToken cancellationToken) =>
         {
             if (attemptId == Guid.Empty || input.ItemId == Guid.Empty)
             {
-                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma tentativa e um item válidos."));
+                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma tentativa e um item vÃ¡lidos."));
             }
             return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken, input.InstitutionCode, input.Mappings));
         }).WithSummary("Valida e vincula o item confirmado pela Pluggy.")
-            .WithDescription("Exige sessão e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
+            .WithDescription("Exige sessÃ£o e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
             .Produces<PluggyLinkResult>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
@@ -91,29 +92,8 @@ internal static class PluggyEndpoints
     private static async ValueTask<object?> ProtectConnectAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
-        try
-        {
-            await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http);
-        }
-        catch (AntiforgeryValidationException)
-        {
-            return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Token CSRF ausente ou inválido."));
-        }
-        try
-        {
-            return await next(context);
-        }
-        catch (HouseholdExpenseManager.Api.Services.Interfaces.ImportWriteException error) when (error.IsConcurrencyConflict)
-        {
-            return Results.Problem(ApiProblems.Create(http, StatusCodes.Status409Conflict,
-                detail: "O vínculo mudou em outra operação. Atualize e tente novamente."));
-        }
-        catch (Exception error) when (error is PluggyReadException or HttpRequestException or JsonException ||
-            error is OperationCanceledException && !http.RequestAborted.IsCancellationRequested)
-        {
-            return Results.Problem(ApiProblems.Create(http, StatusCodes.Status502BadGateway,
-                detail: "Não foi possível validar a conexão na Pluggy. Tente novamente."));
-        }
+        await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http);
+        return await next(context);
     }
 
     private static async Task<IResult> ReceiveAsync(HttpRequest request, AppDbContext database, PluggyOptions options,

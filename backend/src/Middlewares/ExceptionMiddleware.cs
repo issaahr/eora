@@ -1,19 +1,22 @@
+using HouseholdExpenseManager.Api.Adapters.Pluggy;
+using HouseholdExpenseManager.Api.Services.Interfaces;
+using Microsoft.AspNetCore.Antiforgery;
 using HouseholdExpenseManager.Api.Exceptions;
 
 namespace HouseholdExpenseManager.Api.Middlewares;
 
 /// <summary>
-/// Middleware responsável por capturar exceções não tratadas durante o
-/// processamento da requisição e retornar uma resposta padronizada.
+/// Middleware responsÃ¡vel por capturar exceÃ§Ãµes nÃ£o tratadas durante o
+/// processamento da requisiÃ§Ã£o e retornar uma resposta padronizada.
 /// </summary>
 public sealed class ExceptionMiddleware(
     RequestDelegate next,
     ILogger<ExceptionMiddleware> logger)
 {
     /// <summary>
-    /// Executa o próximo middleware da pipeline e trata exceções não capturadas.
+    /// Executa o prÃ³ximo middleware da pipeline e trata exceÃ§Ãµes nÃ£o capturadas.
     /// </summary>
-    /// <param name="context">Contexto HTTP da requisição.</param>
+    /// <param name="context">Contexto HTTP da requisiÃ§Ã£o.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         try
@@ -35,6 +38,23 @@ public sealed class ExceptionMiddleware(
         catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             await ApiRequestLimits.RejectOversizedBodyAsync(context);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            await ApiProblems.WriteAsync(context, StatusCodes.Status400BadRequest, "Token CSRF ausente ou inválido.");
+        }
+        catch (ImportWriteException error) when (error.IsConcurrencyConflict)
+        {
+            await ApiProblems.WriteAsync(context, StatusCodes.Status409Conflict,
+                "O vínculo mudou em outra operação. Atualize e tente novamente.");
+        }
+        catch (PluggyReadException)
+        {
+            await ApiProblems.WriteAsync(context, StatusCodes.Status502BadGateway,
+                "Não foi possível concluir a leitura na Pluggy. Tente novamente.");
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
         }
         catch (Exception exception)
         {

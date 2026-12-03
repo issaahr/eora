@@ -8,17 +8,17 @@ internal static class ApiProblems
 {
     public static string Title(int status) => status switch
     {
-        StatusCodes.Status400BadRequest => "Requisição inválida.",
-        StatusCodes.Status401Unauthorized => "Autenticação necessária.",
+        StatusCodes.Status400BadRequest => "RequisiÃ§Ã£o invÃ¡lida.",
+        StatusCodes.Status401Unauthorized => "AutenticaÃ§Ã£o necessÃ¡ria.",
         StatusCodes.Status403Forbidden => "Acesso negado.",
-        StatusCodes.Status404NotFound => "Recurso não encontrado.",
-        StatusCodes.Status405MethodNotAllowed => "Método não permitido.",
-        StatusCodes.Status409Conflict => "Conflito na operação.",
-        StatusCodes.Status413PayloadTooLarge => "O corpo da requisição excede o limite.",
-        StatusCodes.Status415UnsupportedMediaType => "Tipo de conteúdo não suportado.",
-        StatusCodes.Status429TooManyRequests => "Limite de requisições atingido.",
+        StatusCodes.Status404NotFound => "Recurso nÃ£o encontrado.",
+        StatusCodes.Status405MethodNotAllowed => "MÃ©todo nÃ£o permitido.",
+        StatusCodes.Status409Conflict => "Conflito na operaÃ§Ã£o.",
+        StatusCodes.Status413PayloadTooLarge => "O corpo da requisiÃ§Ã£o excede o limite.",
+        StatusCodes.Status415UnsupportedMediaType => "Tipo de conteÃºdo nÃ£o suportado.",
+        StatusCodes.Status429TooManyRequests => "Limite de requisiÃ§Ãµes atingido.",
         StatusCodes.Status500InternalServerError => "Erro interno do servidor.",
-        _ => "Não foi possível concluir a requisição."
+        _ => "NÃ£o foi possÃ­vel concluir a requisiÃ§Ã£o."
     };
 
     public static ProblemDetails Create(HttpContext context, int status, string? title = null, string? detail = null)
@@ -46,15 +46,15 @@ internal static class ApiProblems
     {
         messages.SetMissingBindRequiredValueAccessor(field => $"Informe o campo {field}.");
         messages.SetMissingKeyOrValueAccessor(() => "Informe a chave e o valor.");
-        messages.SetMissingRequestBodyRequiredValueAccessor(() => "Informe o corpo da requisição.");
-        messages.SetValueMustNotBeNullAccessor(_ => "O campo é obrigatório.");
-        messages.SetAttemptedValueIsInvalidAccessor((_, field) => $"O campo {field} é inválido.");
-        messages.SetNonPropertyAttemptedValueIsInvalidAccessor(_ => "O valor informado é inválido.");
-        messages.SetUnknownValueIsInvalidAccessor(field => $"O campo {field} é inválido.");
-        messages.SetNonPropertyUnknownValueIsInvalidAccessor(() => "O valor informado é inválido.");
-        messages.SetValueIsInvalidAccessor(_ => "O valor informado é inválido.");
-        messages.SetValueMustBeANumberAccessor(field => $"O campo {field} deve ser um número.");
-        messages.SetNonPropertyValueMustBeANumberAccessor(() => "Informe um número.");
+        messages.SetMissingRequestBodyRequiredValueAccessor(() => "Informe o corpo da requisiÃ§Ã£o.");
+        messages.SetValueMustNotBeNullAccessor(_ => "O campo Ã© obrigatÃ³rio.");
+        messages.SetAttemptedValueIsInvalidAccessor((_, field) => $"O campo {field} Ã© invÃ¡lido.");
+        messages.SetNonPropertyAttemptedValueIsInvalidAccessor(_ => "O valor informado Ã© invÃ¡lido.");
+        messages.SetUnknownValueIsInvalidAccessor(field => $"O campo {field} Ã© invÃ¡lido.");
+        messages.SetNonPropertyUnknownValueIsInvalidAccessor(() => "O valor informado Ã© invÃ¡lido.");
+        messages.SetValueIsInvalidAccessor(_ => "O valor informado Ã© invÃ¡lido.");
+        messages.SetValueMustBeANumberAccessor(field => $"O campo {field} deve ser um nÃºmero.");
+        messages.SetNonPropertyValueMustBeANumberAccessor(() => "Informe um nÃºmero.");
     }
 
     public static void LocalizeBindingErrors(ModelStateDictionary modelState)
@@ -65,7 +65,7 @@ internal static class ApiProblems
             {
                 if (entry.Errors[index].Exception is not null)
                 {
-                    entry.Errors[index] = new ModelError("O valor informado é inválido.");
+                    entry.Errors[index] = new ModelError("O valor informado Ã© invÃ¡lido.");
                 }
             }
         }

@@ -1036,6 +1036,11 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal(saved.ReviewedOperation, absent.ReviewedOperation);
         Assert.Equal(saved.TransactionId, absent.TransactionId);
         Assert.Equal(18, partial.Items.Count(i => i.Attempts > original.Items.Single(o => o.Number == i.Number).Attempts));
+        var repeatedPartial = await RetryAsync(client, basic.Id);
+        Assert.Equal(18, repeatedPartial.Refresh!.Reobserved);
+        Assert.Equal(missing, Assert.Single(repeatedPartial.Refresh.MissingItems));
+        Assert.Equal(saved.Attempts, repeatedPartial.Items.Single(i => i.Number == missing).Attempts);
+        Assert.Equal(partial.Items.Select(i => i.TransactionId), repeatedPartial.Items.Select(i => i.TransactionId));
         sandbox.HideLastCredit = false;
         sandbox.ReportPurchase = true;
         var refreshed = await RetryAsync(client, basic.Id);

@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { useBankConnection } from '../../hooks/useBankConnection';
 import { useBankSyncStatus } from '../../hooks/useBankSyncStatus';
 import type { BankSyncStatus } from '../../types/imports';
-
 import { BankReferenceMappingField } from './BankReferenceMappingField';
 
 const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-connect')).PluggyConnect }));

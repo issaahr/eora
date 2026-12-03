@@ -239,6 +239,11 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         using var unidentified = await PostAsync(browser, route, new PersonalBankLink(nubank));
         Assert.Equal(HttpStatusCode.Conflict, unidentified.StatusCode);
+        provider.ConflictingBanks = true;
+        using var conflicting = await PostAsync(browser, route, new PersonalBankLink(nubank, "001"));
+        Assert.Equal(HttpStatusCode.Conflict, conflicting.StatusCode);
+        Assert.Empty((await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!);
+        provider.ConflictingBanks = false;
         using var first = await PostAsync(browser, route, new PersonalBankLink(nubank, "260"));
         first.EnsureSuccessStatusCode();
         var source = (await first.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId;
@@ -278,6 +283,7 @@ public sealed partial class ImportReconciliationTests
         internal Dictionary<Guid, DateTimeOffset?> LastUpdatedAt { get; } = [];
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
 
+        internal bool ConflictingBanks { get; set; }
         internal Guid Account(Guid item) => items[item].Account;
         internal Guid Movement(Guid item) => items[item].Attempt;
 
@@ -313,6 +319,12 @@ public sealed partial class ImportReconciliationTests
                     break;
                 case "/accounts":
                     Guid owner = Guid.Parse(query["itemId"].ToString());
+                    if (ConflictingBanks)
+                    {
+                        response = new { results = new[] { "260", "341" }.Select(code => new { id = Guid.NewGuid(),
+                            itemId = owner, type = "BANK", bankData = new { transferNumber = code + "/1/1" } }) };
+                        break;
+                    }
                     response = new { results = new[] { new { id = items[owner].Account, itemId = owner, type = "BANK",
                         bankData = items[owner].Connector == PluggyOptions.PersonalConnectorId ? null : new { transferNumber = items[owner].Connector == FirstConnectorId ? "111/1/1" : "222/1/1" } } } };
                     break;

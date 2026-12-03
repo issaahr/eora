@@ -139,7 +139,9 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             var parts = account.BankData?.TransferNumber?.Split('/');
             if (parts is [var code, { Length: > 0 }, { Length: > 0 }] && ValidCode(code)) codes.Add(code);
         }
-        bool declared = codes.Count != 1;
+        if (codes.Count > 1)
+            throw new ConflictException("As contas do item informam instituições diferentes. Confira o item na origem.");
+        bool declared = codes.Count == 0;
         if (declared && !ValidCode(confirmedCode))
             throw new ConflictException("Confirme o código bancário COMPE de três dígitos da instituição antes de importar.");
         string bank = declared ? confirmedCode! : codes.Single();

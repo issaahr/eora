@@ -65,6 +65,51 @@ function setDesktop(desktop: boolean) {
   );
 }
 
+it('corrige o mês estimado no Histórico e carrega o mês escolhido', async () => {
+  setDesktop(true);
+  const entry: AccountTransaction = {
+    ...noCategory,
+    id: 36,
+    accountId: 1,
+    accountName: 'Cartão fictício',
+    description: 'Compra fictícia revisável',
+    transactionDate: '2026-10-09',
+    amount: 35,
+    amountDecimal: '35.00',
+    type: TransactionType.Expense,
+    isManualExpense: false,
+    isManualIncome: false,
+    canReviewBillingMonth: true,
+    isBillingPending: true,
+    billingForecastMonth: '2026-11-01',
+    billingForecastEvidence: 'MovementDate',
+  };
+  let reviewed = false;
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/transaction/history/paged'
+        ? historyPage([reviewed ? { ...entry, reviewedBillingMonth: '2026-12-01' } : entry])
+        : [],
+  }));
+  vi.mocked(api.post).mockImplementation(async () => {
+    reviewed = true;
+    return { data: undefined };
+  });
+  const user = userEvent.setup();
+  render(<HistoryPage initialFilters={{ month: '2026-11' }} />);
+  expect(await screen.findByText(/Mês estimado/)).toHaveTextContent('Data da movimentação');
+  await user.click(screen.getByRole('button', { name: 'Alterar ou confirmar mês' }));
+  const form = within(screen.getByRole('dialog', { name: 'Mês da fatura' }));
+  fireEvent.change(form.getByLabelText('Mês da fatura'), { target: { value: '2026-12' } });
+  await user.click(form.getByRole('button', { name: 'Salvar mês' }));
+  expect(api.post).toHaveBeenCalledWith('/api/transaction/36/billing-month', { month: '2026-12-01', version: 17 });
+  expect(await screen.findByText(/Mês confirmado/)).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith(
+    '/api/transaction/history/paged',
+    expect.objectContaining({ params: expect.objectContaining({ month: '2026-12-01' }) }),
+  );
+});
+
 it.each([true, false])('revisa classificações, com desktop=%s', async (desktop) => {
   setDesktop(desktop);
   const user = userEvent.setup();

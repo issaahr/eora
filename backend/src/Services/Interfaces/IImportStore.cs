@@ -12,6 +12,7 @@ internal interface IImportStore
     Task SaveAsync(CancellationToken cancellationToken);
     void Add(ImportBatch batch);
     void Add(Transaction transaction);
+    void Add(CardMonthDecision decision);
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
     Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
     Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);
@@ -21,6 +22,7 @@ internal interface IImportStore
     Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken);
     Task<IngestionMovementReference> GetReferenceAsync(IngestionMovementInput movement, CancellationToken cancellationToken);
     Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken);
+    Task MarkProvisionalItemsReviewedAsync(int transactionId, CancellationToken cancellationToken);
     Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken);
     Task<IReadOnlyList<int?>> FindManualCategoryChoicesAsync(string description, int limit, CancellationToken cancellationToken);
     Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken);

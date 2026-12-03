@@ -26,4 +26,5 @@ internal sealed class ImportBatchItem
     public ImportItemReason? Reason { get; set; }
     public string? Issues { get; set; }
     public int? TransactionId { get; set; }
+    public DateOnly? ReviewedBillingMonth { get; set; }
 }

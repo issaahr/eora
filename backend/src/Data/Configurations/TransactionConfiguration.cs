@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using HouseholdExpenseManager.Api.Entities;
+using HouseholdExpenseManager.Api.Enums;
 
 namespace HouseholdExpenseManager.Api.Data.Configurations;
 
@@ -13,6 +14,7 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
     {
         builder.Property(t => t.Id);
         builder.Property(t => t.Version).IsRowVersion();
+        builder.Property(t => t.BillingForecastEvidence).HasConversion<string>().HasMaxLength(32);
 
         builder.Property(t => t.Description)
             .IsRequired()
@@ -58,6 +60,15 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
         builder.HasIndex(t => new { t.WorkspaceId, t.Id, t.Type }).IsUnique();
         builder.HasIndex(t => new { t.WorkspaceId, t.BillingDueDate })
             .HasFilter("\"BillingDueDate\" IS NOT NULL");
+        builder.HasIndex(t => new { t.WorkspaceId, t.ReviewedBillingMonth })
+            .HasFilter("\"ReviewedBillingMonth\" IS NOT NULL");
+        builder.HasIndex(t => new { t.WorkspaceId, t.BillingForecastMonth })
+            .HasFilter("\"BillingForecastMonth\" IS NOT NULL");
+        builder.ToTable(table => table.HasCheckConstraint("CK_Transactions_BillingMonths",
+            "(\"ReviewedBillingMonth\" IS NULL OR EXTRACT(DAY FROM \"ReviewedBillingMonth\") = 1) AND " +
+            "(\"BillingForecastMonth\" IS NULL OR EXTRACT(DAY FROM \"BillingForecastMonth\") = 1) AND " +
+            "((\"ReviewedBillingMonth\" IS NULL AND \"BillingForecastMonth\" IS NULL) OR " +
+            $"(\"AccountId\" IS NOT NULL AND \"Type\" = '{TransactionType.Expense}'))"));
 
         builder.ToTable(table => table.HasCheckConstraint(
             "CK_Transactions_BillingDueDate",

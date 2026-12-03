@@ -5,6 +5,28 @@ namespace HouseholdExpenseManager.Api.Services.Interfaces;
 /// <summary>Recebe lotes de adaptadores autorizados e coordena a reconciliação no espaço atual.</summary>
 public interface IImportService
 {
+    /// <summary>Confirma ou corrige o mês de uma despesa de cartão já no Histórico.</summary>
+    /// <param name="id">Identificador do lançamento no espaço atual.</param>
+    /// <param name="request">Mês selecionado e versão do lançamento apresentado.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    Task ReviewHistoryMonthAsync(int id, ReviewCardMonthRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Associa ou corrige o mês de uma cobrança apresentada em Importar.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="number">Número do item.</param>
+    /// <param name="request">Mês escolhido e versão do lançamento, quando já vinculado.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>O lote após aplicar a decisão.</returns>
+    Task<ImportBatchDetail> ReviewImportMonthAsync(Guid batchId, int number, ReviewCardMonthRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>Confirma em uma operação todas as cobranças selecionadas com a mesma previsão.</summary>
+    /// <param name="batchId">Identificador do lote.</param>
+    /// <param name="request">Mês previsto e itens com suas versões apresentadas.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>O lote atualizado após a confirmação.</returns>
+    Task<ImportBatchDetail> ReviewImportMonthsAsync(Guid batchId, ReviewCardMonthBatchRequest request,
+        CancellationToken cancellationToken);
     /// <summary>Registra os movimentos para execução posterior.</summary>
     /// <param name="sourceId">Origem autorizada no espaço.</param>
     /// <param name="movements">Movimentos traduzidos pelo adaptador.</param>

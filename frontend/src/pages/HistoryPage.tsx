@@ -1,7 +1,20 @@
-import { Alert, Box, Button, CircularProgress, Pagination, Stack, Typography, useMediaQuery } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Pagination,
+  Stack,
+  Typography,
+  useMediaQuery,
+} from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useEffect, useRef, useState } from 'react';
 
+import { BillingMonthForm } from '../components/common/BillingMonthForm';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { CreateCategoryDialog } from '../components/history/CreateCategoryDialog';
 import { HistoryEntries } from '../components/history/HistoryEntries';
@@ -28,6 +41,7 @@ type LedgerDialog =
   | { type: 'create-category' }
   | { type: 'classify-entry'; entry: AccountTransaction }
   | { type: 'edit-entry'; entry: AccountTransaction }
+  | { type: 'review-billing-month'; entry: AccountTransaction }
   | { type: 'delete-entry'; entry: AccountTransaction };
 
 function isKeyboardActivation(event: Event) {
@@ -305,6 +319,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
                 categoryActionsDisabled={!categoriesReady}
                 onClassify={(entry) => setDialog({ type: 'classify-entry', entry })}
                 onEdit={(entry) => setDialog({ type: 'edit-entry', entry })}
+                onReviewBillingMonth={(entry) => setDialog({ type: 'review-billing-month', entry })}
                 onDelete={(transaction) => {
                   setDeleteError(false);
                   setDialog({ type: 'delete-entry', entry: transaction });
@@ -370,6 +385,23 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
         </Stack>
       </Stack>
       {dialog?.type === 'create-account' && <ManualAccountDialog onCreate={createAccount} onClose={closeDialog} />}
+      {dialog?.type === 'review-billing-month' && (
+        <Dialog open onClose={closeDialog} aria-labelledby="billing-month-title" fullWidth maxWidth="xs">
+          <DialogTitle id="billing-month-title">Mês da fatura</DialogTitle>
+          <DialogContent>
+            <BillingMonthForm
+              month={
+                dialog.entry.reviewedBillingMonth ?? dialog.entry.billingDueDate ?? dialog.entry.billingForecastMonth
+              }
+              purchaseDate={dialog.entry.transactionDate}
+              onCancel={closeDialog}
+              onSave={async (month) => {
+                await changeEntry(history.reviewBillingMonth(dialog.entry, month), true);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {dialog?.type === 'create-category' && (
         <CreateCategoryDialog
           onClose={closeDialog}

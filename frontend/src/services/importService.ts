@@ -3,6 +3,8 @@ import type {
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
+  ReviewCardMonthBatchRequest,
+  ReviewCardMonthRequest,
   SpreadsheetInspection,
   SpreadsheetMapping,
   SpreadsheetPreview,
@@ -70,6 +72,14 @@ export const importService = {
   },
   async confirmBillingDate(id: string, item: number, billingDueDate: string) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/billing-date`, { billingDueDate });
+    return data;
+  },
+  async reviewBillingMonth(id: string, item: number, request: ReviewCardMonthRequest) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/billing-month`, request);
+    return data;
+  },
+  async reviewBillingMonths(id: string, request: ReviewCardMonthBatchRequest) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/billing-month`, request);
     return data;
   },
 };

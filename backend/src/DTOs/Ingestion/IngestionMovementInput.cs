@@ -1,3 +1,5 @@
+using HouseholdExpenseManager.Api.Enums;
+
 namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
 
 public enum IngestionDirection { Debit = 1, Credit = 2 }
@@ -11,7 +13,9 @@ public sealed record IngestionCardInput(
     int? InstallmentNumber = null,
     int? TotalInstallments = null,
     DateOnly? BillingDueDate = null,
-    DateOnly? ForecastBillingMonth = null);
+    DateOnly? ForecastBillingMonth = null,
+    BillingForecastEvidence? ForecastEvidence = null,
+    int? ForecastRuleVersion = null);
 
 public sealed record IngestionBillPaymentInput(
     string PayerExternalAccountRef, DateOnly BillingDueDate, IReadOnlyList<string> ChargeReferences,

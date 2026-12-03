@@ -2,6 +2,7 @@ namespace HouseholdExpenseManager.Api.Rules;
 
 internal sealed record CardStatementCycle(DateOnly? ClosingDate, DateOnly DueDate)
 {
+    internal const int EstimationRuleVersion = 1;
     private const int DaysFromClosingForMovementDate = 3;
 
     /// <summary>Estima o mês de vencimento quando a data aponta para um único ciclo documentado.</summary>

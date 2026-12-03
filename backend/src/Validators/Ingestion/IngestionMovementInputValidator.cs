@@ -45,6 +45,11 @@ public sealed class IngestionMovementInputValidator : AbstractValidator<Ingestio
             .WithErrorCode(nameof(IngestionIssueCode.InvalidCardDetails));
         RuleFor(item => item.Card).Must(HasValidBillingDates)
             .WithErrorCode(nameof(IngestionIssueCode.InvalidBillingDetails));
+        RuleFor(item => item.Card).Must(card =>
+                card is null or { ForecastEvidence: null, ForecastRuleVersion: null } ||
+                card is { BillingStatus: IngestionBillingStatus.Forecast, ForecastEvidence: { } evidence,
+                    ForecastRuleVersion: > 0 } && Enum.IsDefined(evidence))
+            .WithErrorCode(nameof(IngestionIssueCode.InvalidBillingDetails));
         RuleFor(item => item.Card).Must(card => card is null ||
                 (card.InstallmentNumber is not <= 0 && card.TotalInstallments is not <= 0 &&
                  !(card.InstallmentNumber > card.TotalInstallments)))

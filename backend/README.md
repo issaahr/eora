@@ -86,6 +86,33 @@ do lote. [Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
 A prova com Meu Pluggy pessoal é feita localmente pelo titular, com registro apenas das
 conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)
 
+### Revisão do mês de uma compra de cartão
+
+Em uma sessão de teste com dados fictícios, abra uma compra estimada no Histórico ou uma
+cobrança elegível em Importar. O campo de mês usa `AAAA-MM-01` no JSON como representação
+do mês. O dia `01` não é um vencimento. Envie a versão retornada na consulta quando já
+houver um lançamento. As requisições de escrita usam a sessão e o cabeçalho CSRF descritos
+em [Acesso individual](#acesso-individual).
+
+```http
+POST /api/transaction/42/billing-month
+Content-Type: application/json
+
+{"month":"2026-11-01","version":17}
+```
+
+Em Importar, envie o mesmo corpo para
+`POST /api/imports/{batchId}/items/{number}/billing-month`. Omita a versão quando a opção
+do item ainda não apontar para um lançamento. Para confirmar uma previsão comum, use
+`POST /api/imports/{batchId}/billing-month` com o mês e a lista de itens:
+
+```json
+{"month":"2026-11-01","items":[{"number":1,"version":17},{"number":2,"version":23}]}
+```
+
+Confira o mês escolhido no Histórico e no Resumo. Repetir a revisão com a mesma escolha
+preserva o lançamento. Se outra alteração invalidar a versão consultada, recarregue a tela.
+
 ## Acesso individual
 
 Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.

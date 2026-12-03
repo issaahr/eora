@@ -38,7 +38,7 @@ public sealed class IngestionNormalizer(
             Currency = input.Currency.ToUpperInvariant(),
             SuggestedCategory = string.IsNullOrWhiteSpace(input.SuggestedCategory) ? null : input.SuggestedCategory.Trim(),
             Card = input.Card is { BillingStatus: IngestionBillingStatus.Confirmed } confirmed
-                ? confirmed with { ForecastBillingMonth = null }
+                ? confirmed with { ForecastBillingMonth = null, ForecastEvidence = null, ForecastRuleVersion = null }
                 : input.Card
         };
 

@@ -40,6 +40,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     public Task SaveAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
     public void Add(ImportBatch batch) => context.ImportBatches.Add(batch);
     public void Add(Transaction transaction) => context.Transactions.Add(transaction);
+    public void Add(CardMonthDecision decision) => context.CardMonthDecisions.Add(decision);
 
     public async Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken) =>
         await context.ImportBatches.AsNoTracking().Include(batch => batch.Items)
@@ -106,6 +107,12 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
 
     public Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken) =>
         context.PersonalTransactions.SingleOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+
+    public Task MarkProvisionalItemsReviewedAsync(int transactionId, CancellationToken cancellationToken) =>
+        context.ImportBatchItems.Where(item => item.WorkspaceId == WorkspaceId && item.TransactionId == transactionId &&
+                item.Status == ImportItemStatus.Provisional)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.Status, ImportItemStatus.AlreadyImported),
+                cancellationToken);
 
     public Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken) =>
         context.PersonalCategories.Where(category => category.NormalizedName == normalizedName)

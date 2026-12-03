@@ -27,6 +27,10 @@ public class Transaction
     public Account? DestinationAccount { get; set; }
     public DateOnly? TransactionDate { get; set; }
     public DateOnly? BillingDueDate { get; set; }
+    public DateOnly? BillingForecastMonth { get; set; }
+    public BillingForecastEvidence? BillingForecastEvidence { get; set; }
+    public int? BillingForecastRuleVersion { get; set; }
+    public DateOnly? ReviewedBillingMonth { get; set; }
     public TransactionOrigin? Origin { get; set; }
     public int? CategoryId { get; set; }
     public Category? Category { get; set; }

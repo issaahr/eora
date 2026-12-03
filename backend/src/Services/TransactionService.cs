@@ -8,6 +8,7 @@ using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
 using HouseholdExpenseManager.Api.Enums;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Exceptions;
+using HouseholdExpenseManager.Api.Rules;
 using HouseholdExpenseManager.Api.Services.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
@@ -252,6 +253,12 @@ public sealed class TransactionService(AppDbContext context)
         {
             throw new BusinessException("Informe um vencimento igual ou posterior à compra em uma despesa de cartão.");
         }
+        if (!cardExpense || request.ClearBillingDueDate || dueDate != transaction.BillingDueDate ||
+            transaction.ReviewedBillingMonth < new DateOnly(request.TransactionDate.Year, request.TransactionDate.Month,
+                IngestionMovementRules.MonthStartDay))
+        {
+            transaction.ReviewedBillingMonth = null;
+        }
         transaction.BillingDueDate = dueDate;
         transaction.DestinationAccount = destination;
         transaction.Description = request.Description.Trim();
@@ -324,8 +331,11 @@ public sealed class TransactionService(AppDbContext context)
             transaction.CategoryManuallySet,
             transaction.Version,
             transaction.BillingDueDate,
-            transaction.Type == TransactionType.Expense && transaction.BillingDueDate is null &&
-                transaction.Account.Kind == IngestionAccountKind.CreditCard
+            transaction.Type == TransactionType.Expense && transaction.ReviewedBillingMonth is null &&
+                transaction.BillingDueDate is null && transaction.Account.Kind == IngestionAccountKind.CreditCard,
+            transaction.BillingForecastMonth, transaction.ReviewedBillingMonth,
+            transaction.Type == TransactionType.Expense && transaction.Account.Kind == IngestionAccountKind.CreditCard,
+            transaction.BillingForecastEvidence
         );
     }
 }

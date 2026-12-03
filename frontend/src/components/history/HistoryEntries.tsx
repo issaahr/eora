@@ -16,6 +16,8 @@ import { eoraTokens } from '../../theme/eoraTokens';
 import type { AccountTransaction } from '../../types/history';
 import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
+import { forecastEvidenceLabels } from '../../utils/billingMonth';
+import { monthLabel } from '../../utils/calendar';
 import { formatDecimalCurrency } from '../../utils/currency';
 
 interface HistoryEntriesProps {
@@ -28,9 +30,10 @@ interface HistoryEntriesProps {
   onClassify(transaction: AccountTransaction): void;
   onEdit(transaction: AccountTransaction): void;
   onDelete(transaction: AccountTransaction): void;
+  onReviewBillingMonth(transaction: AccountTransaction): void;
 }
 
-type EntryActionsProps = Pick<HistoryEntriesProps, 'editDisabled' | 'onEdit' | 'onDelete'> & {
+type EntryActionsProps = Pick<HistoryEntriesProps, 'editDisabled' | 'onEdit' | 'onDelete' | 'onReviewBillingMonth'> & {
   transaction: AccountTransaction;
 };
 
@@ -89,29 +92,39 @@ function EntryCategory({ transaction, categoryActionsDisabled, onClassify, revie
   );
 }
 
-function EntryActions({ transaction, editDisabled, onEdit, onDelete }: EntryActionsProps) {
-  if (!transaction.isManualExpense && !transaction.isManualIncome && !transaction.isManualTransfer) return null;
+function EntryActions({ transaction, editDisabled, onEdit, onDelete, onReviewBillingMonth }: EntryActionsProps) {
+  const manual = transaction.isManualExpense || transaction.isManualIncome || transaction.isManualTransfer;
+  if (!manual && !transaction.canReviewBillingMonth) return null;
 
   return (
     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-      <Button
-        size="small"
-        aria-label={'Editar ' + transaction.description}
-        aria-haspopup="dialog"
-        disabled={editDisabled}
-        onClick={() => onEdit(transaction)}
-      >
-        Editar
-      </Button>
-      <Button
-        size="small"
-        color="error"
-        aria-label={'Excluir ' + transaction.description}
-        aria-haspopup="dialog"
-        onClick={() => onDelete(transaction)}
-      >
-        Excluir
-      </Button>
+      {transaction.canReviewBillingMonth && (
+        <Button size="small" aria-haspopup="dialog" onClick={() => onReviewBillingMonth(transaction)}>
+          Alterar ou confirmar mês
+        </Button>
+      )}
+      {manual && (
+        <>
+          <Button
+            size="small"
+            aria-label={'Editar ' + transaction.description}
+            aria-haspopup="dialog"
+            disabled={editDisabled}
+            onClick={() => onEdit(transaction)}
+          >
+            Editar
+          </Button>
+          <Button
+            size="small"
+            color="error"
+            aria-label={'Excluir ' + transaction.description}
+            aria-haspopup="dialog"
+            onClick={() => onDelete(transaction)}
+          >
+            Excluir
+          </Button>
+        </>
+      )}
     </Stack>
   );
 }
@@ -137,6 +150,24 @@ function BillingDate({ date }: { date: string }) {
       Fatura de <EntryDate date={date} />
     </Typography>
   );
+}
+
+function BillingStatus({ transaction }: { transaction: AccountTransaction }) {
+  if (transaction.reviewedBillingMonth)
+    return (
+      <Typography color="text.secondary">
+        Mês confirmado · {monthLabel(transaction.reviewedBillingMonth.slice(0, 7))}
+      </Typography>
+    );
+  if (transaction.billingDueDate) return <BillingDate date={transaction.billingDueDate} />;
+  if (transaction.billingForecastMonth)
+    return (
+      <Typography color="warning.main">
+        Mês estimado · {monthLabel(transaction.billingForecastMonth.slice(0, 7))}
+        {transaction.billingForecastEvidence && ` · ${forecastEvidenceLabels[transaction.billingForecastEvidence]}`}
+      </Typography>
+    );
+  return transaction.isBillingPending ? <Typography color="warning.main">Fatura pendente</Typography> : null;
 }
 
 function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
@@ -201,8 +232,7 @@ export function HistoryEntries({
             <EntryDate date={transaction.transactionDate} short />
             <Box sx={{ overflowWrap: 'anywhere' }}>
               <Typography>{transaction.description}</Typography>
-              {transaction.billingDueDate && <BillingDate date={transaction.billingDueDate} />}
-              {transaction.isBillingPending && <Typography color="warning.main">Fatura pendente</Typography>}
+              <BillingStatus transaction={transaction} />
               <Typography variant="body2" color="text.secondary">
                 {transactionTypeLabels[transaction.type]} · {accountLabel(transaction)}
               </Typography>
@@ -270,8 +300,7 @@ export function HistoryEntries({
               </TableCell>
               <TableCell>
                 <Typography>{transaction.description}</Typography>
-                {transaction.billingDueDate && <BillingDate date={transaction.billingDueDate} />}
-                {transaction.isBillingPending && <Typography color="warning.main">Fatura pendente</Typography>}
+                <BillingStatus transaction={transaction} />
                 {transaction.type === TransactionType.Transfer && (
                   <Typography component="div" variant="body2" color="text.secondary">
                     Transferência · <EntryAmount transaction={transaction} />

@@ -75,6 +75,8 @@ type ImportFinancialValues = {
   amountDecimal: string;
   date: string | null;
   billingDueDate: string | null;
+  reviewedBillingMonth?: string | null;
+  billingForecastMonth?: string | null;
 };
 
 export type ImportSourceChange = {
@@ -82,6 +84,12 @@ export type ImportSourceChange = {
   current: ImportFinancialValues;
   proposed: ImportFinancialValues;
 };
+
+export type CardMonthReview = { month: string | null; purchaseDate: string; version: number | null };
+export type BillingForecastEvidence = 'ProviderForecast' | 'StatementPostingDate' | 'MovementDate';
+
+export type ReviewCardMonthRequest = { month: string; version?: number | null };
+export type ReviewCardMonthBatchRequest = { month: string; items: { number: number; version: number | null }[] };
 
 export type ImportItem = {
   canConfirmBillingDate: boolean;
@@ -96,6 +104,8 @@ export type ImportItem = {
   issues: { field: string; code: IngestionIssueCode }[];
   matches: ImportMatch[];
   sourceChange?: ImportSourceChange | null;
+  billingMonthReview?: CardMonthReview | null;
+  billingForecastEvidence?: BillingForecastEvidence | null;
 };
 
 export type ImportBatchDetail = { batch: ImportBatch; items: ImportItem[] };

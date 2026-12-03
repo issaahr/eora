@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
-import type { ImportBatchDetail, ImportBatchPage, ImportReviewRequest } from '../types/imports';
+import type {
+  ImportBatchDetail,
+  ImportBatchPage,
+  ImportReviewRequest,
+  ReviewCardMonthBatchRequest,
+  ReviewCardMonthRequest,
+} from '../types/imports';
 
 type Result<T> = { status: 'ready'; data: T } | { status: 'error' };
 const loading = { status: 'loading' } as const;
@@ -98,5 +104,9 @@ export function useImports(page: number, batchId: string | undefined) {
     resolveSourceChange: (number: number, acceptUpdate: boolean, version: number) =>
       run((id) => importService.resolveSourceChange(id, number, acceptUpdate, version)),
     confirmBillingDate: (number: number, due: string) => run((id) => importService.confirmBillingDate(id, number, due)),
+    reviewBillingMonth: (number: number, request: ReviewCardMonthRequest) =>
+      run((id) => importService.reviewBillingMonth(id, number, request)),
+    reviewBillingMonths: (request: ReviewCardMonthBatchRequest) =>
+      run((id) => importService.reviewBillingMonths(id, request)),
   };
 }

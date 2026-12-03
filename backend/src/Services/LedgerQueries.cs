@@ -8,7 +8,7 @@ namespace HouseholdExpenseManager.Api.Services;
 
 internal static class LedgerQueries
 {
-    /// <summary>Seleciona lançamentos pelo vencimento da fatura, quando informado, ou pela data da movimentação.</summary>
+    /// <summary>Seleciona lançamentos pelo mês revisado, vencimento, previsão ou data da movimentação, nessa ordem.</summary>
     /// <param name="context">Contexto com o espaço pessoal da operação.</param>
     /// <param name="firstMonth">Primeiro mês incluído.</param>
     /// <param name="lastMonth">Último mês incluído.</param>
@@ -17,10 +17,11 @@ internal static class LedgerQueries
     {
         DateOnly start = new(firstMonth.Year, firstMonth.Month, 1);
         DateOnly end = new(lastMonth.Year, lastMonth.Month, DateTime.DaysInMonth(lastMonth.Year, lastMonth.Month));
-        return context.PersonalTransactions.AsNoTracking()
-            .Where(transaction =>
-                (transaction.BillingDueDate >= start && transaction.BillingDueDate <= end) ||
-                (transaction.BillingDueDate == null && transaction.TransactionDate >= start && transaction.TransactionDate <= end));
+        return context.PersonalTransactions.AsNoTracking().Where(transaction =>
+            (transaction.ReviewedBillingMonth ?? transaction.BillingDueDate ??
+                transaction.BillingForecastMonth ?? transaction.TransactionDate) >= start &&
+            (transaction.ReviewedBillingMonth ?? transaction.BillingDueDate ??
+                transaction.BillingForecastMonth ?? transaction.TransactionDate) <= end);
     }
 
     /// <summary>Agrupa receitas e despesas por mês e detalha as despesas por categoria.</summary>
@@ -30,11 +31,12 @@ internal static class LedgerQueries
     {
         return history
             .Where(transaction => transaction.Type == TransactionType.Income || transaction.Type == TransactionType.Expense)
-            .Where(transaction => transaction.Type != TransactionType.Expense || transaction.BillingDueDate != null ||
+            .Where(transaction => transaction.Type != TransactionType.Expense || transaction.ReviewedBillingMonth != null ||
+                transaction.BillingDueDate != null ||
                 transaction.Account!.Kind != IngestionAccountKind.CreditCard)
             .Select(transaction => new
             {
-                EffectiveDate = (transaction.BillingDueDate ?? transaction.TransactionDate)!.Value,
+                EffectiveDate = (transaction.ReviewedBillingMonth ?? transaction.BillingDueDate ?? transaction.TransactionDate)!.Value,
                 transaction.Amount,
                 transaction.Type,
                 CategoryId = transaction.Type == TransactionType.Expense ? transaction.CategoryId : null,
@@ -74,8 +76,12 @@ internal static class LedgerQueries
                 transaction.CategoryManuallySet,
                 transaction.Version,
                 transaction.BillingDueDate,
-                transaction.Type == TransactionType.Expense && transaction.BillingDueDate == null &&
-                    transaction.Account.Kind == IngestionAccountKind.CreditCard
+                transaction.Type == TransactionType.Expense && transaction.ReviewedBillingMonth == null &&
+                    transaction.BillingDueDate == null && transaction.Account.Kind == IngestionAccountKind.CreditCard,
+                transaction.BillingForecastMonth,
+                transaction.ReviewedBillingMonth,
+                transaction.Type == TransactionType.Expense && transaction.Account.Kind == IngestionAccountKind.CreditCard,
+                transaction.BillingForecastEvidence
             ));
     }
 }

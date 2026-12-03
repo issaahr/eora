@@ -29,7 +29,7 @@ using Xunit;
 
 namespace HouseholdExpenseManager.Api.Tests;
 
-public sealed class ImportReconciliationTests
+public sealed partial class ImportReconciliationTests
 {
     private static readonly DateOnly October = new(2026, 10, 1);
     private static readonly DateOnly November = new(2026, 11, 1);

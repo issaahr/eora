@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
@@ -10,19 +12,14 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     private const int MaxPages = 500;
     private string? apiKey;
 
-    /// <summary>Confirma o vínculo com o conector Sandbox configurado e o estado do item.</summary>
+    /// <summary>Confirma que o item usa um conector permitido e já concluiu a autorização.</summary>
     /// <param name="itemId">Referência externa do item.</param>
     /// <param name="now">Instante usado para verificar a validade do consentimento.</param>
     /// <param name="cancellationToken">Cancelamento da consulta.</param>
-    /// <returns>O conector verificado para a leitura do item.</returns>
-    internal async Task<PluggyConnector> EnsureSandboxItemAsync(Guid itemId, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <returns>Item verificado para a sincronização.</returns>
+    internal async Task<PluggyItem> ReadAuthorizedItemAsync(Guid itemId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var item = await ReadAsync<PluggyItem>($"/items/{itemId:D}", cancellationToken);
-        if (item.Id != itemId || item.Connector is not { IsSandbox: true } connector ||
-            connector.Id != options.SandboxConnectorId)
-        {
-            throw new PluggyReadException();
-        }
+        var item = await ReadAllowedItemAsync(itemId, cancellationToken);
         var state = PluggyWireValues.ParseItemState(item.Status);
         if (state == PluggyItemState.RequiresReauthorization || item.ConsentExpiresAt <= now)
         {
@@ -32,7 +29,25 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
         {
             throw new PluggyReadException();
         }
-        return connector;
+        return item;
+    }
+
+    internal async Task<PluggyItem> ReadAllowedItemAsync(Guid itemId, CancellationToken cancellationToken)
+    {
+        var item = await ReadAsync<PluggyItem>($"/items/{itemId:D}", cancellationToken);
+        return item.Id == itemId && item.Connector is { } connector && options.Allows(connector)
+            ? item : throw new PluggyReadException();
+    }
+
+    internal async Task<string> CreateConnectTokenAsync(Guid? itemId, Guid attemptId, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/connect_token");
+        var redirect = options.ConfiguredRedirectUri is { } uri
+            ? QueryHelpers.AddQueryString(uri, PluggyOptions.OAuthAttemptParameter, attemptId.ToString("D")) : null;
+        request.Content = JsonContent.Create(new PluggyConnectTokenRequest(itemId,
+            new(attemptId.ToString("D"), redirect)), options: JsonSerializerOptions.Web);
+        var token = await SendAsync<PluggyConnectToken>(request, cancellationToken);
+        return string.IsNullOrWhiteSpace(token.AccessToken) ? throw new PluggyReadException() : token.AccessToken;
     }
 
     internal IAsyncEnumerable<PluggyAccount> ReadAccountsAsync(Guid itemId, CancellationToken cancellationToken) =>
@@ -90,8 +105,13 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
 
     private async Task<T> ReadAsync<T>(string path, CancellationToken cancellationToken)
     {
-        apiKey ??= await AuthenticateAsync(cancellationToken);
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        return await SendAsync<T>(request, cancellationToken);
+    }
+
+    private async Task<T> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        apiKey ??= await AuthenticateAsync(cancellationToken);
         request.Headers.Add("X-API-KEY", apiKey);
         using var response = await http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -120,8 +140,14 @@ internal sealed class PluggyReadException(bool reauthorizationRequired = false, 
 }
 
 internal sealed record PluggyApiKey(string ApiKey);
-internal sealed record PluggyConnector(int Id, bool IsSandbox, bool IsOpenFinance = false);
-internal sealed record PluggyItem(Guid Id, PluggyConnector? Connector, string? Status, DateTimeOffset? ConsentExpiresAt);
+internal sealed record PluggyConnector(int Id, bool IsSandbox, bool IsOpenFinance = false, string? Name = null);
+internal sealed record PluggyItem(Guid Id, PluggyConnector? Connector, string? Status, DateTimeOffset? ConsentExpiresAt,
+    string? ClientUserId = null);
+internal sealed record PluggyConnectToken(string AccessToken);
+internal sealed record PluggyConnectTokenRequest(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ItemId, PluggyConnectTokenOptions Options);
+internal sealed record PluggyConnectTokenOptions(string ClientUserId,
+    [property: JsonPropertyName("oauthRedirectUri"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OAuthRedirectUri);
 internal sealed record PluggyPage<T>(IReadOnlyList<T>? Results, int? TotalPages, string? Next);
 internal sealed record PluggyAccount(Guid Id, Guid ItemId, string? Type, string? Subtype, string? CurrencyCode);
 internal sealed record PluggyBill(Guid Id, string? DueDate, string? BillClosingDate);

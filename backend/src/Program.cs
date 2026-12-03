@@ -29,6 +29,7 @@ if (pluggy.Enabled)
         client.Timeout = TimeSpan.FromSeconds(30);
     }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     builder.Services.AddHostedService<PluggySyncWorker>();
+    builder.Services.AddScoped<PluggyConnectionService>();
 }
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);

@@ -62,4 +62,6 @@ internal static class PluggyWireValues
 
     internal static bool TriggersSync(string? value) => value is "item/updated" or "item/created" or "item/error" or
         "transactions/created" or "transactions/updated";
+
+    internal static bool ReportsConnectedItem(string? value) => value is "item/created" or "item/updated";
 }

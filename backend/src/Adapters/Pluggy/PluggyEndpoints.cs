@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Middlewares;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
@@ -17,18 +18,74 @@ internal static class PluggyEndpoints
     {
         app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
             .RequireRateLimiting(ApiRequestLimits.Policy)
-            .WithSummary("Recebe um evento do Pluggy Sandbox.")
+            .WithSummary("Recebe um evento assinado do Pluggy.")
             .WithDescription("Requer assinatura X-Pluggy-Signature válida. A entrega solicita uma nova leitura no servidor.")
             .Produces(StatusCodes.Status202Accepted).Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status429TooManyRequests);
-        app.MapGet("/api/pluggy/status", async (AppDbContext database, CancellationToken cancellationToken) =>
+        app.MapGet("/api/pluggy/status", async (AppDbContext database, PluggyOptions options, CancellationToken cancellationToken) =>
             await database.PluggyConnections.Where(item => item.WorkspaceId == database.WorkspaceId)
                 .OrderBy(item => item.SourceId)
-                .Select(item => new PluggySyncOverview(item.SourceId, item.Status.ToString(), item.LastSuccessAt, item.NextAttemptAt))
+                .Select(item => new PluggySyncOverview(item.SourceId, item.Status.ToString(), item.LastSuccessAt,
+                    item.NextAttemptAt, item.BankName, options.Mode == PluggyConnectionMode.Sandbox))
                 .ToListAsync(cancellationToken))
             .RequireRateLimiting(ApiRequestLimits.Policy)
-            .WithSummary("Consulta o estado da sincronização das conexões Sandbox do espaço atual.");
+            .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
+
+        var connect = app.MapGroup("/api/pluggy/connect/attempts").RequireAuthorization()
+            .RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync);
+        connect.MapPost("", async (StartPluggyConnection input, PluggyConnectionService service, HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            if (input.SourceId == Guid.Empty)
+            {
+                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma conexão válida."));
+            }
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await service.StartAsync(input.SourceId, cancellationToken));
+        }).WithSummary("Emite um token temporário para adicionar ou reconectar um banco.")
+            .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço.")
+            .Produces<PluggyConnectSession>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status502BadGateway);
+
+        connect.MapPost("/{attemptId:guid}/complete", async (Guid attemptId, CompletePluggyConnection input,
+            PluggyConnectionService service, HttpContext http, CancellationToken cancellationToken) =>
+        {
+            if (attemptId == Guid.Empty || input.ItemId == Guid.Empty)
+            {
+                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma tentativa e um item válidos."));
+            }
+            return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken));
+        }).WithSummary("Valida e vincula o item confirmado pela Pluggy.")
+            .WithDescription("Exige sessão e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
+            .Produces<PluggyLinkResult>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+    }
+
+    private static async ValueTask<object?> ProtectConnectAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        try
+        {
+            await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Token CSRF ausente ou inválido."));
+        }
+        try
+        {
+            return await next(context);
+        }
+        catch (Exception error) when (error is PluggyReadException or HttpRequestException or JsonException ||
+            error is OperationCanceledException && !http.RequestAborted.IsCancellationRequested)
+        {
+            return Results.Problem(ApiProblems.Create(http, StatusCodes.Status502BadGateway,
+                detail: "Não foi possível validar a conexão na Pluggy. Tente novamente."));
+        }
     }
 
     private static async Task<IResult> ReceiveAsync(HttpRequest request, AppDbContext database, PluggyOptions options,
@@ -82,6 +139,13 @@ internal static class PluggyEndpoints
                 WHERE connection."ItemId" = received."ItemId"
                 """, cancellationToken);
         }
+        if (PluggyWireValues.ReportsConnectedItem(notification.Event) && Guid.TryParse(notification.ClientUserId, out Guid attemptId))
+        {
+            await database.PluggyConnectAttempts.Where(attempt => attempt.Id == attemptId && attempt.ExpiresAt > now &&
+                attempt.TargetItemId == null && attempt.ObservedItemId == null && attempt.CompletedItemId == null)
+                .ExecuteUpdateAsync(update => update.SetProperty(attempt => attempt.ObservedItemId, notification.ItemId),
+                    cancellationToken);
+        }
         return Results.Accepted();
     }
 
@@ -109,7 +173,10 @@ internal static class PluggyEndpoints
         }
     }
 
-    private sealed record PluggyNotification(string? Event, string? ClientId, Guid ItemId, Guid EventId);
+    private sealed record PluggyNotification(string? Event, string? ClientId, Guid ItemId, Guid EventId, string? ClientUserId);
 }
 
-internal sealed record PluggySyncOverview(Guid SourceId, string Status, DateTimeOffset? LastSuccessAt, DateTimeOffset NextAttemptAt);
+internal sealed record PluggySyncOverview(Guid SourceId, string Status, DateTimeOffset? LastSuccessAt, DateTimeOffset NextAttemptAt,
+    string? BankName = null, bool Sandbox = true);
+internal sealed record StartPluggyConnection(Guid? SourceId);
+internal sealed record CompletePluggyConnection(Guid? ItemId);

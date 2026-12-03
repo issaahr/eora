@@ -22,10 +22,47 @@ namespace HouseholdExpenseManager.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnectAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CompletedItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ObservedItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TargetItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.ToTable("PluggyConnectAttempts");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", b =>
                 {
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("ConnectorId")
+                        .HasColumnType("integer");
 
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("integer");
@@ -62,6 +99,8 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.HasIndex("SourceId")
                         .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "ConnectorId");
 
                     b.HasIndex("WorkspaceId", "SourceId");
 
@@ -729,6 +768,15 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                             t.HasCheckConstraint("CK_Transactions_TransferDestination", "(\"Type\" = 'Transfer' AND \"AccountId\" IS NOT NULL AND \"DestinationAccountId\" IS NOT NULL AND \"AccountId\" <> \"DestinationAccountId\") OR (\"Type\" <> 'Transfer' AND \"DestinationAccountId\" IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnectAttempt", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", b =>

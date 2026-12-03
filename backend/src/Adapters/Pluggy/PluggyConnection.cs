@@ -1,4 +1,5 @@
 using HouseholdExpenseManager.Api.Data.Ingestion;
+using HouseholdExpenseManager.Api.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -6,9 +7,12 @@ namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
 internal sealed class PluggyConnection
 {
+    internal const int BankNameMaxLength = 100;
     public Guid ItemId { get; init; }
     public Guid SourceId { get; init; }
     public Guid WorkspaceId { get; init; }
+    public int? ConnectorId { get; set; }
+    public string? BankName { get; set; }
     public DateTimeOffset NextAttemptAt { get; set; }
     public DateTimeOffset? LastSuccessAt { get; set; }
     public DateTimeOffset? LastSignalAt { get; set; }
@@ -19,6 +23,26 @@ internal sealed class PluggyConnection
 }
 
 internal enum PluggySyncStatus { Pending, Ready, Failed, ReauthorizationRequired }
+
+internal sealed class PluggyConnectAttempt
+{
+    public Guid Id { get; init; }
+    public Guid WorkspaceId { get; init; }
+    public Guid? TargetItemId { get; init; }
+    public Guid? ObservedItemId { get; set; }
+    public Guid? CompletedItemId { get; set; }
+    public DateTimeOffset ExpiresAt { get; init; }
+}
+
+internal sealed class PluggyConnectAttemptConfiguration : IEntityTypeConfiguration<PluggyConnectAttempt>
+{
+    public void Configure(EntityTypeBuilder<PluggyConnectAttempt> builder)
+    {
+        builder.HasOne<PersonalWorkspace>().WithMany().HasForeignKey(attempt => attempt.WorkspaceId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(attempt => attempt.ExpiresAt);
+    }
+}
 
 internal sealed class PluggyEventReceipt
 {
@@ -46,6 +70,8 @@ internal sealed class PluggyConnectionConfiguration : IEntityTypeConfiguration<P
         builder.Property(connection => connection.ItemId).ValueGeneratedNever();
         builder.HasIndex(connection => connection.SourceId).IsUnique();
         builder.HasIndex(connection => connection.NextAttemptAt);
+        builder.HasIndex(connection => new { connection.WorkspaceId, connection.ConnectorId });
+        builder.Property(connection => connection.BankName).HasMaxLength(PluggyConnection.BankNameMaxLength);
         builder.Property(connection => connection.Status).HasConversion<string>().HasMaxLength(32);
         builder.HasOne<IngestionSource>().WithMany()
             .HasForeignKey(connection => new { connection.WorkspaceId, connection.SourceId })

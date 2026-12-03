@@ -8,6 +8,7 @@
 
 # Local environment files. Commit only their .env.example templates.
 .env
+/docker-compose.override.yml
 
 # IDEs and OS
 .vs/

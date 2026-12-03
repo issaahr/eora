@@ -2,6 +2,30 @@
 
 Este é o ensaio fictício da [HEM-08](https://github.com/issaahr/eora/issues/8) e da [HEM-09](https://github.com/issaahr/eora/issues/9) que precede a prova pessoal da [HEM-11](https://github.com/issaahr/eora/issues/11). O Caddy serve o frontend compilado e encaminha a API na mesma origem HTTPS. Apenas o proxy publica uma porta, em loopback. A API roda em Production, com o conector desabilitado, e compartilha uma rede interna com PostgreSQL 16.
 
+## Aceite da instalação privada em 3 de dezembro de 2026
+
+No checkout de `02b128e` com o override privado da HEM-08, o projeto Compose
+`eora` publicou apenas a porta HTTPS em loopback. O Windows e o Edge validaram o
+certificado de servidor de `localhost`. O health check respondeu 200, a API rodou
+em Production e o PostgreSQL conservou o identificador do cluster após as migrations.
+
+Com identidades fictícias, a API respondeu 401 sem sessão e o Edge abriu o login ao
+acessar o Livro-caixa. Cada usuário viu apenas seu lançamento na interface e seus
+totais na API. A edição cruzada retornou 404, a gravação sem CSRF retornou 400 e a
+sessão anterior ao logout retornou 401. O cookie de sessão tinha Secure e HttpOnly.
+
+Os dois arquivos privados de ambiente ficaram acessíveis ao titular, ao SYSTEM e aos
+administradores. Os três arquivos de ambiente conservaram o conteúdo e ficaram fora
+do índice Git. O frontend recebeu apenas configuração pública. O verificador confirmou
+a ausência dos marcadores de teste nos logs e a redução dos registros de acesso do
+proxy a informações operacionais. Os três serviços usaram retenção de até três
+arquivos de 10 MB cada. A suíte passou nos 152 testes de backend com PostgreSQL 16
+descartável e nos 53 de frontend. Lint e build passaram.
+
+O [procedimento do Compose privado](../README.md#uso-privado-com-https-no-windows)
+descreve a configuração usada na máquina. Os blocos a seguir reproduzem o ensaio
+separado em um projeto descartável.
+
 ## Preparar o ensaio
 
 Na raiz do repositório, abra uma sessão dedicada do PowerShell 7.4 ou superior, com Docker Compose e Node 22 ou superior. Execute os blocos na mesma sessão. Cada execução cria um projeto Compose e arquivos por serviço em um diretório temporário exclusivo. A seleção explícita de `--env-file` dispensa a configuração de desenvolvimento do checkout.

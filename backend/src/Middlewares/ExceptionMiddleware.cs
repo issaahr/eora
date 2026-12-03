@@ -6,17 +6,17 @@ using HouseholdExpenseManager.Api.Exceptions;
 namespace HouseholdExpenseManager.Api.Middlewares;
 
 /// <summary>
-/// Middleware responsÃ¡vel por capturar exceÃ§Ãµes nÃ£o tratadas durante o
-/// processamento da requisiÃ§Ã£o e retornar uma resposta padronizada.
+/// Middleware responsável por capturar exceções não tratadas durante o
+/// processamento da requisição e retornar uma resposta padronizada.
 /// </summary>
 public sealed class ExceptionMiddleware(
     RequestDelegate next,
     ILogger<ExceptionMiddleware> logger)
 {
     /// <summary>
-    /// Executa o prÃ³ximo middleware da pipeline e trata exceÃ§Ãµes nÃ£o capturadas.
+    /// Executa o próximo middleware da pipeline e trata exceções não capturadas.
     /// </summary>
-    /// <param name="context">Contexto HTTP da requisiÃ§Ã£o.</param>
+    /// <param name="context">Contexto HTTP da requisição.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         try

@@ -150,8 +150,8 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     }
 }
 
-internal sealed class PluggyReadException(bool reauthorizationRequired = false, TimeSpan? delay = null)
-    : Exception("A leitura da conexão Pluggy não foi concluída.")
+internal sealed class PluggyReadException(bool reauthorizationRequired = false, TimeSpan? delay = null, Exception? inner = null)
+    : Exception("A leitura da conexão Pluggy não foi concluída.", inner)
 {
     internal bool ReauthorizationRequired { get; } = reauthorizationRequired;
     internal TimeSpan? Delay { get; } = delay;

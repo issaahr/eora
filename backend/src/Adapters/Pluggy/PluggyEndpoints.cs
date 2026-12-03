@@ -7,7 +7,7 @@ using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Middlewares;
 using HouseholdExpenseManager.Api.Exceptions;
 using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.EntityFrameworkCore;
+
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
@@ -23,20 +23,17 @@ internal static class PluggyEndpoints
             app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Recebe um evento assinado do Pluggy.")
-            .WithDescription("Requer assinatura X-Pluggy-Signature vÃƒÂ¡lida. A entrega solicita uma nova leitura no servidor.")
+            .WithDescription("Requer assinatura X-Pluggy-Signature válida. A entrega solicita uma nova leitura no servidor.")
             .Produces(StatusCodes.Status202Accepted).Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status429TooManyRequests);
         app.MapGet("/api/pluggy/status", async (AppDbContext database, HttpContext http, CancellationToken token) =>
         {
-            var connections = await database.PluggyConnections.AsNoTracking()
-                .Where(item => item.WorkspaceId == database.WorkspaceId)
-                .OrderBy(item => item.SourceId).ToListAsync(token);
             bool canConnect = settings.UsesWidget || settings.CanLinkPersonal(http.User.Identity?.Name);
-            return connections.Select(item => PluggySyncOverview.From(item, settings.Profile, canConnect)).ToArray();
+            return await PluggyConnectionQueries.ReadStatusAsync(database, settings.Profile, canConnect, token);
         })
             .RequireRateLimiting(ApiRequestLimits.Policy)
-            .WithSummary("Consulta o estado de cada conexÃƒÂ£o bancÃƒÂ¡ria do espaÃƒÂ§o atual.");
+            .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
 
         if (settings.Profile == BankConnectionProfile.MeuPluggy)
         {
@@ -44,7 +41,7 @@ internal static class PluggyEndpoints
                 PluggyConnectionService service, CancellationToken token) =>
             {
                 if (!settings.CanLinkPersonal(http.User.Identity?.Name)) return Results.Forbid();
-                if (input.ItemId == Guid.Empty) throw new BusinessException("Informe um item vÃ¡lido.");
+                if (input.ItemId == Guid.Empty) throw new BusinessException("Informe um item válido.");
                 return Results.Ok(await service.LinkPersonalAsync(input, token));
             }).RequireAuthorization().RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync)
               .WithSummary("Vincula ou renova um item autorizado pelo titular no Meu Pluggy.")
@@ -60,12 +57,12 @@ internal static class PluggyEndpoints
         {
             if (input.SourceId == Guid.Empty)
             {
-                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma conexÃƒÂ£o vÃƒÂ¡lida."));
+                throw new BusinessException("Informe uma conexão válida.");
             }
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(await service.StartAsync(input.SourceId, cancellationToken));
-        }).WithSummary("Emite um token temporÃƒÂ¡rio para adicionar ou reconectar um banco.")
-            .WithDescription("Exige sessÃƒÂ£o e X-CSRF-Token. Use sourceId apenas para renovar uma conexÃƒÂ£o do espaÃƒÂ§o.")
+        }).WithSummary("Emite um token temporário para adicionar ou reconectar um banco.")
+            .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço.")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces<PluggyConnectSession>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
@@ -77,11 +74,11 @@ internal static class PluggyEndpoints
         {
             if (attemptId == Guid.Empty || input.ItemId == Guid.Empty)
             {
-                return Results.Problem(ApiProblems.Create(http, StatusCodes.Status400BadRequest, detail: "Informe uma tentativa e um item vÃƒÂ¡lidos."));
+                throw new BusinessException("Informe uma tentativa e um item válidos.");
             }
             return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken, input.InstitutionCode, input.Mappings));
         }).WithSummary("Valida e vincula o item confirmado pela Pluggy.")
-            .WithDescription("Exige sessÃƒÂ£o e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
+            .WithDescription("Exige sessão e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
             .Produces<PluggyLinkResult>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
@@ -129,31 +126,7 @@ internal static class PluggyEndpoints
         {
             return Results.BadRequest();
         }
-        if (PluggyWireValues.TriggersSync(notification.Event))
-        {
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
-                WITH received AS (
-                    INSERT INTO "PluggyEventReceipts" ("ItemId", "EventId", "ReceivedAt")
-                    SELECT "ItemId", {notification.EventId}, {now}
-                    FROM "PluggyConnections"
-                    WHERE coalesce("CurrentItemId", "ItemId") = {notification.ItemId} AND "Profile" = {options.Profile.ToString()}
-                    ON CONFLICT ("ItemId", "EventId") DO NOTHING
-                    RETURNING "ItemId"
-                )
-                UPDATE "PluggyConnections" AS connection
-                SET "LastSignalAt" = greatest(connection."LastSignalAt", {now}),
-                    "NextAttemptAt" = least(connection."NextAttemptAt", {now})
-                FROM received
-                WHERE connection."ItemId" = received."ItemId"
-                """, cancellationToken);
-        }
-        if (PluggyWireValues.ReportsConnectedItem(notification.Event) && Guid.TryParse(notification.ClientUserId, out Guid attemptId))
-        {
-            await database.PluggyConnectAttempts.Where(attempt => attempt.Profile == options.Profile && attempt.Id == attemptId && attempt.ExpiresAt > now &&
-                attempt.TargetItemId == null && attempt.ObservedItemId == null && attempt.CompletedItemId == null)
-                .ExecuteUpdateAsync(update => update.SetProperty(attempt => attempt.ObservedItemId, notification.ItemId),
-                    cancellationToken);
-        }
+        await PluggyConnectionQueries.RecordSignalAsync(database, options.Profile, notification, now, cancellationToken);
         return Results.Accepted();
     }
 
@@ -181,8 +154,9 @@ internal static class PluggyEndpoints
         }
     }
 
-    private sealed record PluggyNotification(string? Event, string? ClientId, Guid ItemId, Guid EventId, string? ClientUserId);
 }
+
+internal sealed record PluggyNotification(string? Event, string? ClientId, Guid ItemId, Guid EventId, string? ClientUserId);
 
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BankConnectionStatus>))]
 internal enum BankConnectionStatus

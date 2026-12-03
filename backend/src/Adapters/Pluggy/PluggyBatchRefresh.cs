@@ -25,7 +25,7 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         if (settings.Profile == BankConnectionProfile.MeuPluggy &&
             !settings.CanLinkPersonal(await db.Users.Where(user => user.Workspace.Id == db.WorkspaceId && user.IsEnabled)
                 .Select(user => user.Username).SingleOrDefaultAsync(token)))
-            throw new ConflictException("A releitura pessoal exige o espaÃ§o do titular.");
+            throw new ConflictException("A releitura pessoal exige o espaço do titular.");
         var cards = (await db.IngestionAccountLinks.Where(a => a.WorkspaceId == db.WorkspaceId &&
             a.SourceId == source.SourceId && a.Kind == IngestionAccountKind.CreditCard)
             .Select(a => a.ExternalAccountRef).ToListAsync(token)).ToHashSet();
@@ -37,7 +37,7 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         if (pending.Count == 0) return null;
         var itemId = source.CurrentItemId ?? source.ItemId;
         var item = await client.ReadAuthorizedItemAsync(itemId, clock.GetUtcNow(), token);
-        if (item.Connector!.Id != source.ConnectorId) throw new ConflictException("A instituiÃ§Ã£o da origem mudou.");
+        if (item.Connector!.Id != source.ConnectorId) throw new ConflictException("A instituição da origem mudou.");
         Dictionary<(string, string), IngestionMovementInput> refreshed = [];
         var map = PluggyReferenceMap.Read(source.ReferenceMap);
         await foreach (var account in client.ReadAccountsAsync(itemId, token))
@@ -62,7 +62,7 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
             if (!await db.PluggyConnections.AnyAsync(c => c.SourceId == source.SourceId && c.WorkspaceId == db.WorkspaceId &&
                 c.CurrentItemId == source.CurrentItemId && c.ReferenceMap == source.ReferenceMap &&
                 c.Status != PluggySyncStatus.AwaitingReconciliation && c.InstitutionKey == source.InstitutionKey && c.Profile == options.Profile, token))
-                throw new ConflictException("O vÃ­nculo mudou durante a releitura.");
+                throw new ConflictException("O vínculo mudou durante a releitura.");
             foreach (var (previous, old) in eligible)
             {
                 var current = await store.GetItemAsync(batchId, previous.Number, token);

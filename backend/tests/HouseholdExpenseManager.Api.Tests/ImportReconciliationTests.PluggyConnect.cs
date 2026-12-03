@@ -115,7 +115,7 @@ public sealed partial class ImportReconciliationTests
         Assert.True(await worker.ProcessNextAsync(default));
         var initial = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
         Assert.Equal(2, initial.Length);
-        Assert.All(initial, entry => Assert.Equal("Ready", entry.Status));
+        Assert.All(initial, entry => Assert.Equal(BankConnectionStatus.Ready, entry.Status));
         var untouched = Assert.Single(initial, entry => entry.SourceId == secondSource);
         Assert.Equal("Segundo banco fictício", untouched.BankName);
         Assert.Empty((await stranger.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!);
@@ -128,7 +128,7 @@ public sealed partial class ImportReconciliationTests
             .PluggyConnections.Where(c => c.SourceId == firstSource).ExecuteUpdateAsync(u =>
                 u.SetProperty(c => c.NextAttemptAt, DateTimeOffset.UtcNow)));
         Assert.True(await worker.ProcessNextAsync(default));
-        Assert.Equal("Ready", (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!
+        Assert.Equal(BankConnectionStatus.Ready, (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!
             .Single(c => c.SourceId == firstSource).Status);
         provider.State[firstItem] = "LOGIN_ERROR";
         var renewal = await StartAsync(firstSource);
@@ -148,7 +148,7 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal(firstSource, (await renewed.Content.ReadFromJsonAsync<PluggyLinkResult>())!.SourceId);
         var queued = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
         Assert.Equal(untouched, Assert.Single(queued, entry => entry.SourceId == secondSource));
-        Assert.Equal("Pending", Assert.Single(queued, entry => entry.SourceId == firstSource).Status);
+        Assert.Equal(BankConnectionStatus.Pending, Assert.Single(queued, entry => entry.SourceId == firstSource).Status);
         Assert.True(await worker.ProcessNextAsync(default));
         Assert.False(await worker.ProcessNextAsync(default));
         var accounts = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
@@ -308,7 +308,7 @@ public sealed partial class ImportReconciliationTests
         Assert.True(await worker.ProcessNextAsync(default));
         var statuses = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
         Assert.Equal(2, statuses.Length);
-        Assert.All(statuses, status => Assert.Equal("Ready", status.Status));
+        Assert.All(statuses, status => Assert.Equal(BankConnectionStatus.Ready, status.Status));
         provider.HistoricalMovement = Guid.NewGuid();
         using var expanded = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
         expanded.EnsureSuccessStatusCode();

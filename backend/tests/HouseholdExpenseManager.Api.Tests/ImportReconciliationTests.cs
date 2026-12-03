@@ -857,8 +857,8 @@ public sealed partial class ImportReconciliationTests
         using var otherClient = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
         using var login = await TestSession.LoginAsync(client, username: owner.Username);
         using var otherLogin = await TestSession.LoginAsync(otherClient, username: other.Username);
-        Assert.Equal("Failed", Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
-        Assert.Equal("Ready", Assert.Single((await otherClient.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+        Assert.Equal(BankConnectionStatus.Failed, Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+        Assert.Equal(BankConnectionStatus.Ready, Assert.Single((await otherClient.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
 
         async Task<HttpStatusCode> SignalAsync(Guid itemId, Guid eventId, bool valid)
         {
@@ -892,7 +892,7 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal("23.00", otherHistory.ExpenseDecimal);
         Assert.Equal(2, ownerHistory.TotalCount);
         Assert.Equal(1, otherHistory.TotalCount);
-        Assert.Equal("Ready", Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+        Assert.Equal(BankConnectionStatus.Ready, Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
         var initialBatches = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
         Assert.Equal(2, initialBatches.Items.Count);
 
@@ -973,7 +973,7 @@ public sealed partial class ImportReconciliationTests
 
         var statuses = (await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
         Assert.Equal(2, statuses.Length);
-        Assert.All(statuses, status => Assert.Equal("Ready", status.Status));
+        Assert.All(statuses, status => Assert.Equal(BankConnectionStatus.Ready, status.Status));
         var items = await ReadItemsAsync();
         Assert.All(items.Where(item => item.Description == "Crédito sintético de recompensa"), item =>
         {

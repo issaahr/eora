@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HouseholdExpenseManager.Api.Controllers;
 
-/// <summary>Monitora e reprocessa os lotes registrados por adaptadores do espaÃ§o autenticado.</summary>
+/// <summary>Monitora e reprocessa os lotes registrados por adaptadores do espaço autenticado.</summary>
 [ApiController]
 [Route("api/imports")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
@@ -14,10 +14,10 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
 public sealed class ImportController(IImportService service, IBankBatchRefresh bankRefresh) : ControllerBase
 {
-    /// <summary>Confirma a natureza e o tratamento de um movimento de cartÃ£o.</summary>
-    /// <param name="batchId">Lote do espaÃ§o atual.</param>
-    /// <param name="number">NÃºmero do item.</param>
-    /// <param name="request">Uma das opÃ§Ãµes retornadas em operationChoices.</param>
+    /// <summary>Confirma a natureza e o tratamento de um movimento de cartão.</summary>
+    /// <param name="batchId">Lote do espaço atual.</param>
+    /// <param name="number">Número do item.</param>
+    /// <param name="request">Uma das opções retornadas em operationChoices.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Resultado atualizado do lote.</returns>
     [HttpPost("{batchId:guid}/items/{number:int}/operation")]
@@ -31,10 +31,10 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         [Required] ReviewCardOperationRequest request, CancellationToken cancellationToken) =>
         Ok(await service.ReviewOperationAsync(batchId, number, request, cancellationToken));
 
-    /// <summary>Confirma juntas as compras do lote com a mesma previsÃ£o de mÃªs.</summary>
+    /// <summary>Confirma juntas as compras do lote com a mesma previsão de mês.</summary>
     /// <param name="batchId">Identificador do lote.</param>
-    /// <param name="request">MÃªs previsto e lista de itens com suas versÃµes.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
+    /// <param name="request">Mês previsto e lista de itens com suas versões.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resultado atualizado do lote.</returns>
     [HttpPost("{batchId:guid}/billing-month")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
@@ -47,11 +47,11 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         [Required] ReviewCardMonthBatchRequest request, CancellationToken cancellationToken) =>
         Ok(await service.ReviewImportMonthsAsync(batchId, request, cancellationToken));
 
-    /// <summary>Confirma ou corrige o mÃªs de uma compra de cartÃ£o apresentada no lote.</summary>
+    /// <summary>Confirma ou corrige o mês de uma compra de cartão apresentada no lote.</summary>
     /// <param name="batchId">Identificador do lote.</param>
-    /// <param name="number">NÃºmero do item.</param>
-    /// <param name="request">MÃªs em AAAA-MM-01 e versÃ£o do lanÃ§amento quando informada no lote.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
+    /// <param name="number">Número do item.</param>
+    /// <param name="request">Mês em AAAA-MM-01 e versão do lançamento quando informada no lote.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resultado atualizado do lote.</returns>
     [HttpPost("{batchId:guid}/items/{number:int}/billing-month")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
@@ -64,11 +64,11 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         [Required] ReviewCardMonthRequest request, CancellationToken cancellationToken) =>
         Ok(await service.ReviewImportMonthAsync(batchId, number, request, cancellationToken));
 
-    /// <summary>Resolve alteraÃ§Ãµes de valor, data ou vencimento na origem.</summary>
+    /// <summary>Resolve alterações de valor, data ou vencimento na origem.</summary>
     /// <param name="batchId">Identificador do lote.</param>
-    /// <param name="number">NÃºmero do item em revisÃ£o.</param>
-    /// <param name="request">DecisÃ£o e versÃ£o do lanÃ§amento consultado.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
+    /// <param name="number">Número do item em revisão.</param>
+    /// <param name="request">Decisão e versão do lançamento consultado.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resultado atualizado do lote.</returns>
     [HttpPost("{batchId:guid}/items/{number:int}/source-change")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
@@ -81,12 +81,12 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         ResolveImportSourceChangeRequest request, CancellationToken cancellationToken) =>
         Ok(await service.ResolveSourceChangeAsync(batchId, number, request, cancellationToken));
 
-    /// <summary>Confirma o vencimento de uma cobranÃ§a de cartÃ£o pendente em um lote de planilha.</summary>
+    /// <summary>Confirma o vencimento de uma cobrança de cartão pendente em um lote de planilha.</summary>
     /// <param name="batchId">Identificador do lote de planilha.</param>
-    /// <param name="number">NÃºmero do item no lote.</param>
+    /// <param name="number">Número do item no lote.</param>
     /// <param name="request">Data confirmada de vencimento da fatura.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
-    /// <returns>Resultado do lote com a cobranÃ§a reconciliada ou encaminhada para revisÃ£o de duplicata.</returns>
+    /// <returns>Resultado do lote com a cobrança reconciliada ou encaminhada para revisão de duplicata.</returns>
     [HttpPost("{batchId:guid}/items/{number:int}/billing-date")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -98,10 +98,10 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         [Required] ConfirmImportBillingDateRequest request, CancellationToken cancellationToken) =>
         Ok(await service.ConfirmBillingDateAsync(batchId, number, request, cancellationToken));
 
-    /// <summary>Lista os lotes do espaÃ§o autenticado em pÃ¡ginas de atÃ© 50 registros.</summary>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
-    /// <param name="page">NÃºmero da pÃ¡gina, a partir de um.</param>
-    /// <returns>Lotes com contagens, horÃ¡rio da Ãºltima tentativa e indicaÃ§Ã£o de prÃ³xima pÃ¡gina.</returns>
+    /// <summary>Lista os lotes do espaço autenticado em páginas de até 50 registros.</summary>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
+    /// <param name="page">Número da página, a partir de um.</param>
+    /// <returns>Lotes com contagens, horário da última tentativa e indicação de próxima página.</returns>
     [HttpGet]
     [ProducesResponseType<ImportBatchPage>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -109,9 +109,9 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         CancellationToken cancellationToken, [FromQuery, Range(1, int.MaxValue)] int page = 1) =>
         Ok(await service.ListAsync(page, cancellationToken));
 
-    /// <summary>Consulta um lote com os resultados e as correspondÃªncias disponÃ­veis.</summary>
+    /// <summary>Consulta um lote com os resultados e as correspondências disponíveis.</summary>
     /// <param name="batchId">Identificador retornado na lista de lotes.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resumo e resultados por item.</returns>
     [HttpGet("{batchId:guid}")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
@@ -119,9 +119,9 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
     public async Task<ActionResult<ImportBatchDetail>> Get(Guid batchId, CancellationToken cancellationToken) =>
         Ok(await service.GetAsync(batchId, cancellationToken));
 
-    /// <summary>Executa sob demanda os itens elegÃ­veis de um lote registrado.</summary>
+    /// <summary>Executa sob demanda os itens elegíveis de um lote registrado.</summary>
     /// <param name="batchId">Identificador do lote a processar ou reprocessar.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resultados atualizados do lote.</returns>
     [HttpPost("{batchId:guid}/retry")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
@@ -136,11 +136,11 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
         return Ok(detail with { Refresh = refresh });
     }
 
-    /// <summary>Resolve uma possÃ­vel duplicata sem substituir o lanÃ§amento existente.</summary>
-    /// <param name="batchId">Identificador do lote em revisÃ£o.</param>
-    /// <param name="number">NÃºmero do item no lote.</param>
-    /// <param name="request">DecisÃ£o de manter separado ou ID de uma correspondÃªncia atual.</param>
-    /// <param name="cancellationToken">Sinal de cancelamento da requisiÃ§Ã£o.</param>
+    /// <summary>Resolve uma possível duplicata sem substituir o lançamento existente.</summary>
+    /// <param name="batchId">Identificador do lote em revisão.</param>
+    /// <param name="number">Número do item no lote.</param>
+    /// <param name="request">Decisão de manter separado ou ID de uma correspondência atual.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>
     /// <returns>Resultados atualizados do lote.</returns>
     [HttpPost("{batchId:guid}/items/{number:int}/resolve")]
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]

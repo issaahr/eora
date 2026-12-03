@@ -1,6 +1,6 @@
 # Escopo do MVP
 
-O Household Expense Manager é um gerenciador privado de finanças pessoais para uma pessoa com várias contas bancárias, manuais e de cartão. Uma instalação pode atender várias pessoas, cada uma com login próprio e espaço isolado. Cada transação pertence a uma conta do seu espaço. O novo histórico começa vazio, pois os registros do desafio técnico são dados de teste. Núcleos familiares, convites e compartilhamento de gastos ficam para uma entrega posterior. Cada conexão bancária alimenta o espaço pessoal do usuário autorizado. [Decisões da HEM-01](https://github.com/issaahr/household-expense-manager/issues/1)
+O Eora é um gerenciador privado de finanças pessoais para uma pessoa com várias contas bancárias, manuais e de cartão. Uma instalação pode atender várias pessoas, cada uma com login próprio e espaço isolado. Cada transação pertence a uma conta do seu espaço. O novo histórico começa vazio, pois os registros do desafio técnico são dados de teste. Núcleos familiares, convites e compartilhamento de gastos ficam para uma entrega posterior. Cada conexão bancária alimenta o espaço pessoal do usuário autorizado. [Decisões da HEM-01](https://github.com/issaahr/eora/issues/1)
 
 ## Histórico e classificação
 
@@ -25,4 +25,4 @@ O Household Expense Manager é um gerenciador privado de finanças pessoais para
 ## Critérios de aceite
 
 - Conferir um mês com transações das três origens. Resolver uma possível duplicata, recategorizar uma despesa e conferir o efeito no limite. Registrar um aporte e conferir o progresso da meta. Os totais do painel devem bater com o histórico.
-- Conferir uma compra à vista cobrada no mês seguinte, uma compra em três parcelas de R$ 300 e o pagamento da fatura. Cada cobrança afeta a despesa e o limite somente no mês da sua fatura. O pagamento não duplica a despesa. A validação com um cartão real faz parte da [HEM-11](https://github.com/issaahr/household-expense-manager/issues/11).
+- Conferir uma compra à vista cobrada no mês seguinte, uma compra em três parcelas de R$ 300 e o pagamento da fatura. Cada cobrança afeta a despesa e o limite somente no mês da sua fatura. O pagamento não duplica a despesa. A validação com um cartão real faz parte da [HEM-11](https://github.com/issaahr/eora/issues/11).

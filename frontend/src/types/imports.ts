@@ -13,6 +13,7 @@ export type ImportBatchPage = { page: number; items: ImportBatch[]; hasNext: boo
 
 export type BankSyncStatus = {
   sourceId: string;
+  canReconnect: boolean;
   status:
     | 'Pending'
     | 'Ready'

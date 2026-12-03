@@ -36,6 +36,7 @@ function session(itemId: string | null = null): BankConnectSession {
 
 function bank(bankName: string, status: BankSyncStatus['status'] = 'Ready'): BankSyncStatus {
   return {
+    canReconnect: status !== "InactiveProfile",
     sourceId: crypto.randomUUID(),
     bankName,
     status,
@@ -47,10 +48,10 @@ function bank(bankName: string, status: BankSyncStatus['status'] = 'Ready'): Ban
 
 beforeEach(() => vi.resetAllMocks());
 
-it('vincula um novo banco e direciona a reconexão para o banco selecionado', async () => {
+it('vincula um novo banco e direciona a reconexÃ£o para o banco selecionado', async () => {
   const user = userEvent.setup();
-  const first = bank('Banco fictício A', 'ReauthorizationRequired');
-  const second = bank('Banco fictício B');
+  const first = bank('Banco fictÃ­cio A', 'ReauthorizationRequired');
+  const second = bank('Banco fictÃ­cio B');
   const newSession = session();
   const reconnectSession = session(crypto.randomUUID());
   widget.item = crypto.randomUUID();
@@ -80,10 +81,10 @@ it('vincula um novo banco e direciona a reconexão para o banco selecionado', as
   );
   await user.click(within(modal).getByRole('button', { name: 'Autorizar no banco' }));
   expect(api.post).toHaveBeenNthCalledWith(2, `${path}/${newSession.attemptId}/complete`, { itemId: widget.item });
-  await screen.findByRole('button', { name: 'Reconectar Banco fictício B' });
-  expect(screen.getByText('Vínculo concluído. A leitura será feita automaticamente.')).toBeInTheDocument();
+  await screen.findByRole('button', { name: 'Reconectar Banco fictÃ­cio B' });
+  expect(screen.getByText('VÃ­nculo concluÃ­do. A leitura serÃ¡ feita automaticamente.')).toBeInTheDocument();
 
-  await user.click(screen.getByRole('button', { name: 'Reconectar Banco fictício A' }));
+  await user.click(screen.getByRole('button', { name: 'Reconectar Banco fictÃ­cio A' }));
   const renewal = await screen.findByRole('dialog', { name: 'Pluggy Connect' });
   expect(api.post).toHaveBeenNthCalledWith(3, path, { sourceId: first.sourceId });
   expect(widget.opened).toHaveBeenLastCalledWith(
@@ -95,12 +96,12 @@ it('vincula um novo banco e direciona a reconexão para o banco selecionado', as
     itemId: widget.item,
   });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(screen.getByRole('button', { name: 'Reconectar Banco fictício B' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reconectar Banco fictÃ­cio B' })).toBeInTheDocument();
 });
 
-it('envia os movimentos preservados e novos na revisão da janela pessoal', async () => {
+it('envia os movimentos preservados e novos na revisÃ£o da janela pessoal', async () => {
   const user = userEvent.setup();
-  const source = bank('Banco fictício', 'AwaitingReconciliation');
+  const source = bank('Banco fictÃ­cio', 'AwaitingReconciliation');
   vi.mocked(api.get).mockResolvedValue({ data: [source] });
   vi.mocked(api.post).mockResolvedValue({ data: { sourceId: source.sourceId } });
   const account = crypto.randomUUID();
@@ -117,10 +118,10 @@ it('envia os movimentos preservados e novos na revisão da janela pessoal', asyn
       <BankSyncPanel personal />
     </MemoryRouter>,
   );
-  await user.click(await screen.findByRole('button', { name: 'Reconectar Banco fictício' }));
+  await user.click(await screen.findByRole('button', { name: 'Reconectar Banco fictÃ­cio' }));
   await user.type(screen.getByLabelText('ID do item no Dashboard'), itemId);
   await user.click(screen.getByText('Conferir IDs que mudaram na origem'));
-  await user.click(screen.getByLabelText('Correspondências confirmadas em JSON'));
+  await user.click(screen.getByLabelText('CorrespondÃªncias confirmadas em JSON'));
   await user.paste(JSON.stringify(mappings));
   await user.click(screen.getByRole('button', { name: 'Vincular item autorizado' }));
   expect(api.post).toHaveBeenCalledWith(
@@ -129,7 +130,7 @@ it('envia os movimentos preservados e novos na revisão da janela pessoal', asyn
   );
 });
 
-it('retoma a conexão no retorno OAuth sem depender de um item na URL', async () => {
+it('retoma a conexÃ£o no retorno OAuth sem depender de um item na URL', async () => {
   const user = userEvent.setup();
   const attemptId = crypto.randomUUID();
   vi.mocked(api.get).mockResolvedValue({ data: [] });
@@ -140,16 +141,16 @@ it('retoma a conexão no retorno OAuth sem depender de um item na URL', async ()
     </MemoryRouter>,
   );
 
-  await user.click(await screen.findByRole('button', { name: 'Concluir conexão' }));
+  await user.click(await screen.findByRole('button', { name: 'Concluir conexÃ£o' }));
   expect(api.post).toHaveBeenCalledWith(`${path}/${attemptId}/complete`, {});
   await screen.findByRole('button', { name: 'Conectar banco' });
-  expect(screen.queryByRole('button', { name: 'Concluir conexão' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Concluir conexÃ£o' })).not.toBeInTheDocument();
 });
 
-it('pede a atualização dos lotes quando há uma leitura nova', async () => {
+it('pede a atualizaÃ§Ã£o dos lotes quando hÃ¡ uma leitura nova', async () => {
   const user = userEvent.setup();
   const onRead = vi.fn();
-  const pending = bank('Banco fictício', 'Pending');
+  const pending = bank('Banco fictÃ­cio', 'Pending');
   vi.mocked(api.get)
     .mockResolvedValueOnce({ data: [pending] })
     .mockResolvedValue({ data: [{ ...pending, status: 'Ready', lastSuccessAt: new Date().toISOString() }] });
@@ -162,19 +163,19 @@ it('pede a atualização dos lotes quando há uma leitura nova', async () => {
   await screen.findByText('Aguardando a primeira leitura.');
   expect(onRead).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Atualizar estado' }));
-  await screen.findByText('Última leitura concluída.');
+  await screen.findByText('Ãšltima leitura concluÃ­da.');
   expect(onRead).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole('button', { name: 'Atualizar estado' }));
-  await screen.findByText('Última leitura concluída.');
+  await screen.findByText('Ãšltima leitura concluÃ­da.');
   expect(onRead).toHaveBeenCalledTimes(1);
 });
 
-it('exibe uma mensagem genérica quando a API envia um estado desconhecido', async () => {
-  vi.mocked(api.get).mockResolvedValue({ data: [{ ...bank('Banco fictício'), status: 'FuturoEstado' }] });
+it('exibe uma mensagem genÃ©rica quando a API envia um estado desconhecido', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [{ ...bank('Banco fictÃ­cio'), status: 'FuturoEstado' }] });
   render(
     <MemoryRouter>
       <BankSyncPanel />
     </MemoryRouter>,
   );
-  expect(await screen.findByText('Estado da conexão indisponível.')).toBeInTheDocument();
+  expect(await screen.findByText('Estado da conexÃ£o indisponÃ­vel.')).toBeInTheDocument();
 });

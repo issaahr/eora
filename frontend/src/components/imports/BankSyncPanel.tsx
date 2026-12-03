@@ -11,13 +11,13 @@ const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-c
 const resumeKey = 'pluggyAttempt';
 
 const labels: Record<BankSyncStatus['status'], string> = {
-  AwaitingReconciliation: 'Reconexão em andamento. Conclua a conferência para retomar as leituras.',
+  AwaitingReconciliation: 'ReconexÃ£o em andamento. Conclua a conferÃªncia para retomar as leituras.',
   InactiveProfile: 'Esta origem pertence a outro perfil. Leituras suspensas.',
   IdentificationRequired: 'Leituras suspensas. Reconecte a origem que deseja manter para identificar o canal.',
   Pending: 'Aguardando a primeira leitura.',
-  Ready: 'Última leitura concluída.',
-  Failed: 'A leitura falhou. A próxima tentativa é automática.',
-  ReauthorizationRequired: 'Autorize novamente para retomar a sincronização.',
+  Ready: 'Ãšltima leitura concluÃ­da.',
+  Failed: 'A leitura falhou. A prÃ³xima tentativa Ã© automÃ¡tica.',
+  ReauthorizationRequired: 'Autorize novamente para retomar a sincronizaÃ§Ã£o.',
 };
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
@@ -59,11 +59,11 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
       <TextField
         fullWidth
         multiline
-        label="Correspondências confirmadas em JSON"
+        label="CorrespondÃªncias confirmadas em JSON"
         value={mappingText}
         helperText={
           mapping.success
-            ? 'Informe currentAccount e originalAccount. Para IDs trocados, use movements. Para uma mudança de janela, liste os IDs antigos em window.outsideWindow e os novos em window.newMovements.'
+            ? 'Informe currentAccount e originalAccount. Para IDs trocados, use movements. Para uma mudanÃ§a de janela, liste os IDs antigos em window.outsideWindow e os novos em window.newMovements.'
             : 'Confira o JSON e os UUIDs informados.'
         }
         error={!mapping.success}
@@ -110,12 +110,12 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
   return (
     <Stack component="section" aria-labelledby="bank-sync-title" spacing={2}>
       <Typography id="bank-sync-title" component="h2" variant="h3">
-        Conexões bancárias
+        ConexÃµes bancÃ¡rias
       </Typography>
       {connection.error && <Alert severity="error">{connection.error}</Alert>}
-      {connected && <Alert severity="success">Vínculo concluído. A leitura será feita automaticamente.</Alert>}
+      {connected && <Alert severity="success">VÃ­nculo concluÃ­do. A leitura serÃ¡ feita automaticamente.</Alert>}
       {session && (
-        <Suspense fallback={<Typography role="status">Abrindo conexão bancária…</Typography>}>
+        <Suspense fallback={<Typography role="status">Abrindo conexÃ£o bancÃ¡riaâ€¦</Typography>}>
           <PluggyConnect
             connectToken={session.token}
             updateItem={session.itemId ?? undefined}
@@ -145,7 +145,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
           }}
         >
           <Typography>
-            Autorize ou renove o banco no Meu Pluggy. No Dashboard da aplicação, copie o ID do item compartilhado.
+            Autorize ou renove o banco no Meu Pluggy. No Dashboard da aplicaÃ§Ã£o, copie o ID do item compartilhado.
           </Typography>
           <TextField
             label="ID do item no Dashboard"
@@ -153,7 +153,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             onChange={(event) => setItemId(event.target.value.trim())}
           />
           <TextField
-            label="Código COMPE da instituição, se solicitado"
+            label="CÃ³digo COMPE da instituiÃ§Ã£o, se solicitado"
             value={code}
             onChange={(event) => setCode(event.target.value.trim())}
           />
@@ -172,7 +172,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           {(renewing || resumed.success) && mappingField}
           <TextField
-            label="Código COMPE, se solicitado"
+            label="CÃ³digo COMPE, se solicitado"
             value={code}
             onChange={(event) => setCode(event.target.value.trim())}
           />
@@ -181,7 +181,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             disabled={disabled}
             onClick={() => void complete(pending.attemptId, pending.itemId)}
           >
-            Concluir conexão
+            Concluir conexÃ£o
           </Button>
           <Button
             disabled={disabled}
@@ -205,8 +205,8 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
           {result.status === 'ready' && result.data.length > 0 ? 'Conectar outro banco' : 'Conectar banco'}
         </Button>
       )}
-      {result.status === 'loading' && <Typography role="status">Consultando sincronização…</Typography>}
-      {result.status === 'error' && <Alert severity="error">Não foi possível consultar a sincronização.</Alert>}
+      {result.status === 'loading' && <Typography role="status">Consultando sincronizaÃ§Ã£oâ€¦</Typography>}
+      {result.status === 'error' && <Alert severity="error">NÃ£o foi possÃ­vel consultar a sincronizaÃ§Ã£o.</Alert>}
       {result.status === 'ready' &&
         (result.data.length === 0 ? (
           <Typography>Nenhum banco conectado.</Typography>
@@ -215,24 +215,24 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             {result.data.map((bank) => (
               <Stack component="li" key={bank.sourceId}>
                 <Typography variant="subtitle1">
-                  {bank.bankName ?? 'Conexão bancária'}
-                  {bank.sandbox ? ' · Sandbox' : ''}
+                  {bank.bankName ?? 'ConexÃ£o bancÃ¡ria'}
+                  {bank.sandbox ? ' Â· Sandbox' : ''}
                 </Typography>
                 <Typography>
                   {bank.status === 'Pending' && bank.lastSuccessAt
                     ? 'Aguardando uma nova leitura.'
-                    : (labels[bank.status] ?? 'Estado da conexão indisponível.')}
+                    : (labels[bank.status] ?? 'Estado da conexÃ£o indisponÃ­vel.')}
                 </Typography>
                 {bank.institutionDeclared != null && (
                   <Typography color="text.secondary">
                     {bank.institutionDeclared
-                      ? 'Instituição informada pelo titular.'
-                      : 'Instituição identificada pelo provedor.'}
+                      ? 'InstituiÃ§Ã£o informada pelo titular.'
+                      : 'InstituiÃ§Ã£o identificada pelo provedor.'}
                   </Typography>
                 )}
                 {bank.lastSuccessAt && (
                   <Typography color="text.secondary">
-                    Última leitura em {dateTime.format(new Date(bank.lastSuccessAt))}
+                    Ãšltima leitura em {dateTime.format(new Date(bank.lastSuccessAt))}
                   </Typography>
                 )}
                 <Button
@@ -240,14 +240,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                   disabled={
                     disabled ||
                     Boolean(pending) ||
-                    ![
-                      'AwaitingReconciliation',
-                      'IdentificationRequired',
-                      'Failed',
-                      'Ready',
-                      'ReauthorizationRequired',
-                      'Pending',
-                    ].includes(bank.status)
+                    !bank.canReconnect || !Object.hasOwn(labels, bank.status)
                   }
                   sx={{ alignSelf: 'flex-start' }}
                   onClick={() => {

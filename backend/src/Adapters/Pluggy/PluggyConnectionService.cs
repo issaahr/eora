@@ -34,10 +34,6 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
             Profile = options.Profile, Id = Guid.NewGuid(), WorkspaceId = database.WorkspaceId, TargetItemId = target, ExpiresAt = now.Add(ConnectTokenLifetime)
         };
         string token = await client.CreateConnectTokenAsync(target, attempt.Id, cancellationToken);
-        if (target.HasValue && await database.PluggyConnections.Where(c => c.ItemId == target &&
-            c.WorkspaceId == database.WorkspaceId && (c.LeaseUntil == null || c.LeaseUntil <= now))
-            .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), cancellationToken) == 0)
-            throw new ConflictException("Aguarde a leitura atual antes de reconectar.");
         await database.PluggyConnectAttempts.Where(entry => entry.WorkspaceId == database.WorkspaceId && entry.ExpiresAt <= now)
             .ExecuteDeleteAsync(cancellationToken);
         database.PluggyConnectAttempts.Add(attempt);
@@ -78,6 +74,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         var institution = await IdentifyAsync(item, institutionCode, cancellationToken);
         var target = snapshot.TargetItemId.HasValue ? await database.PluggyConnections.AsNoTracking()
             .SingleAsync(c => c.ItemId == itemId && c.WorkspaceId == database.WorkspaceId, cancellationToken) : null;
+        if (target != null) await PauseForReconciliationAsync(target, cancellationToken, attemptId);
         var continuity = target != null ? await reconciliation.ObserveAsync(itemId, target.ReferenceMap, mappings, cancellationToken) : null;
         Guid source = Guid.Empty;
         try
@@ -198,13 +195,17 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
         return new(source);
     }
 
-    private async Task PauseForReconciliationAsync(PluggyConnection target, CancellationToken token)
+    private async Task PauseForReconciliationAsync(PluggyConnection target, CancellationToken token, Guid? attemptId = null)
     {
         var now = clock.GetUtcNow();
-        var paused = await database.PluggyConnections.Where(c => c.SourceId == target.SourceId &&
+        var connections = database.PluggyConnections.Where(c => c.SourceId == target.SourceId &&
             c.WorkspaceId == database.WorkspaceId && c.Profile == target.Profile && c.CurrentItemId == target.CurrentItemId &&
-            c.ReferenceMap == target.ReferenceMap && (c.LeaseUntil == null || c.LeaseUntil <= now))
-            .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), token);
+            c.ReferenceMap == target.ReferenceMap && (c.LeaseUntil == null || c.LeaseUntil <= now));
+        if (attemptId.HasValue)
+            connections = connections.Where(c => database.PluggyConnectAttempts.Any(a => a.Id == attemptId && a.CompletedItemId == null));
+        var paused = await connections.ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), token);
+        if (paused == 0 && attemptId.HasValue && await database.PluggyConnectAttempts.AnyAsync(
+            a => a.Id == attemptId && a.CompletedItemId != null, token)) return;
         if (paused == 0) throw new ConflictException("Aguarde a leitura atual e confira o vínculo antes de reconectar.");
     }
 

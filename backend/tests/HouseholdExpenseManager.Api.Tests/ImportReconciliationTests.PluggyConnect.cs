@@ -122,6 +122,14 @@ public sealed partial class ImportReconciliationTests
 
         using var foreignRenewal = await PostAsync(stranger, attempts, new StartPluggyConnection(firstSource));
         Assert.Equal(HttpStatusCode.NotFound, foreignRenewal.StatusCode);
+        // Closing the widget sends no completion callback. A scheduled read must still run.
+        await StartAsync(firstSource);
+        await InWorkspaceAsync(factory, owner.Workspace.Id, services => services.GetRequiredService<AppDbContext>()
+            .PluggyConnections.Where(c => c.SourceId == firstSource).ExecuteUpdateAsync(u =>
+                u.SetProperty(c => c.NextAttemptAt, DateTimeOffset.UtcNow)));
+        Assert.True(await worker.ProcessNextAsync(default));
+        Assert.Equal("Ready", (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!
+            .Single(c => c.SourceId == firstSource).Status);
         provider.State[firstItem] = "LOGIN_ERROR";
         var renewal = await StartAsync(firstSource);
         Assert.Equal(firstItem, renewal.ItemId);

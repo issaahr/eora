@@ -96,7 +96,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
                 await database.SaveChangesAsync(cancellationToken);
             }, cancellationToken);
         }
-        catch (ImportWriteException)
+        catch (ImportWriteException error) when (error.IsConcurrencyConflict)
         {
             throw new ConflictException("O vínculo mudou em outra operação. Atualize o estado e tente novamente.");
         }

@@ -121,15 +121,23 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
 
     private async Task<T> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        apiKey ??= await AuthenticateAsync(cancellationToken);
-        request.Headers.Add("X-API-KEY", apiKey);
-        using var response = await http.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            throw new PluggyReadException(delay: response.StatusCode == HttpStatusCode.TooManyRequests
-                ? response.Headers.RetryAfter?.Delta : null);
+            apiKey ??= await AuthenticateAsync(cancellationToken);
+            request.Headers.Add("X-API-KEY", apiKey);
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new PluggyReadException(delay: response.StatusCode == HttpStatusCode.TooManyRequests
+                    ? response.Headers.RetryAfter?.Delta : null);
+            }
+            return await response.Content.ReadFromJsonAsync<T>(cancellationToken) ?? throw new PluggyReadException();
         }
-        return await response.Content.ReadFromJsonAsync<T>(cancellationToken) ?? throw new PluggyReadException();
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException ||
+            error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new PluggyReadException(inner: error);
+        }
     }
 
     private async Task<string> AuthenticateAsync(CancellationToken cancellationToken)

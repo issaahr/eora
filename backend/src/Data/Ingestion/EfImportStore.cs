@@ -1,3 +1,4 @@
+using Npgsql;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
@@ -29,7 +30,12 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         }
         catch (DbUpdateException exception)
         {
-            throw new ImportWriteException(exception, exception is DbUpdateConcurrencyException);
+            throw new ImportWriteException(exception, exception is DbUpdateConcurrencyException ||
+                exception.InnerException is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: "IX_PluggyConnections_WorkspaceId_InstitutionKey" or "PK_PluggyConnections"
+                });
         }
         finally
         {

@@ -103,7 +103,7 @@ internal static class PluggyEndpoints
         {
             return await next(context);
         }
-        catch (HouseholdExpenseManager.Api.Services.Interfaces.ImportWriteException)
+        catch (HouseholdExpenseManager.Api.Services.Interfaces.ImportWriteException error) when (error.IsConcurrencyConflict)
         {
             return Results.Problem(ApiProblems.Create(http, StatusCodes.Status409Conflict,
                 detail: "O vínculo mudou em outra operação. Atualize e tente novamente."));

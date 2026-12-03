@@ -50,7 +50,7 @@ node scripts/hem11-local/verify.mjs
 
 O verificador cria dois usuários e uma despesa diferente em cada espaço. Confere contas, Histórico e Resumo, edição entre espaços, cookie de sessão, rejeição de gravação sem CSRF e revogação no logout. Procura marcadores fictícios nos logs dos três serviços.
 
-Para repetir o aceite visual, consulte a porta com `docker @compose port proxy 8443`. Em um perfil de navegador de teste que confie na CA desse ensaio, abra `https://localhost:<porta>/history` e confira o redirecionamento ao login. Provisione cada usuário adicional com `docker @compose exec api dotnet HouseholdExpenseManager.Api.dll --create-user <usuario-ficticio>` e informe a senha no prompt. Compare as despesas e os totais entre os espaços. Saia em uma aba e volte à outra para conferir a remoção da tela privada.
+Para repetir o aceite visual, consulte a porta com `docker @compose port proxy 8443`. Em um perfil de navegador de teste que confie na CA desse ensaio, abra `https://localhost:<porta>/history` e confira o redirecionamento ao login. Provisione cada usuário adicional com `docker @compose exec api dotnet Eora.Api.dll --create-user <usuario-ficticio>` e informe a senha no prompt. Compare as despesas e os totais entre os espaços. Saia em uma aba e volte à outra para conferir a remoção da tela privada.
 
 Registre a revisão, o ambiente e os resultados na HEM-08. A validação das entradas do conector e do isolamento de sincronização e reprocessamento tem critérios próprios nas issues #8 e #9. Para o ambiente de uso, consulte a [configuração de segurança da API](../backend/README.md).
 

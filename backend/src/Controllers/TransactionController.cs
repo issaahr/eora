@@ -1,12 +1,12 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Response;
+using Eora.Api.Services.Interfaces;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>
 /// Gerencia operações relacionadas às transações.

@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
+using Eora.Api.Configuration;
+using Eora.Api.Adapters.Pluggy;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed class BankProfileTests
 {

@@ -1,12 +1,12 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.Data;
+using Eora.Api.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Security;
+namespace Eora.Api.Security;
 
 /// <summary>Autentica usuários e controla sessões individuais persistentes.</summary>
 public sealed class BrowserSessions(AppDbContext database, TimeProvider clock)

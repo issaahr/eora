@@ -81,7 +81,7 @@ Foi implementado um middleware global de tratamento de exceções para centraliz
 
 ### Identidade e origem
 
-Contas e transações têm identidade interna. As referências externas ficam associadas à origem para rastreabilidade e reconciliação. Uma troca de provedor permite vincular os movimentos à mesma conta interna e preservar transações conciliadas, correções e aportes. [Contrato de ingestão](https://github.com/issaahr/household-expense-manager/issues/12) · [Reconciliação](https://github.com/issaahr/household-expense-manager/issues/14)
+Contas e transações têm identidade interna. As referências externas ficam associadas à origem para rastreabilidade e reconciliação. Uma troca de provedor permite vincular os movimentos à mesma conta interna e preservar transações conciliadas, correções e aportes. [Contrato de ingestão](https://github.com/issaahr/eora/issues/12) · [Reconciliação](https://github.com/issaahr/eora/issues/14)
 
 ### Datas
 
@@ -104,7 +104,7 @@ No Livro-caixa, o formulário converte a vírgula do formato brasileiro em ponto
 
 ### Entrada e sincronização
 
-A conexão bancária ou o lote de planilha determina o espaço pessoal de destino por um vínculo persistido pelo servidor. O lançamento manual e a ingestão compartilham as regras financeiras. O conector bancário e o importador de planilhas traduzem entradas externas para um contrato comum. Autenticação, paginação, eventos e tipos de resposta específicos do Pluggy ficam no conector. [Sincronização com o Pluggy](https://github.com/issaahr/household-expense-manager/issues/13)
+A conexão bancária ou o lote de planilha determina o espaço pessoal de destino por um vínculo persistido pelo servidor. O lançamento manual e a ingestão compartilham as regras financeiras. O conector bancário e o importador de planilhas traduzem entradas externas para um contrato comum. Autenticação, paginação, eventos e tipos de resposta específicos do Pluggy ficam no conector. [Sincronização com o Pluggy](https://github.com/issaahr/eora/issues/13)
 
 O [contrato interno de ingestão](ingestion-contract.md) define os campos normalizados, as referências da origem e os estados de confirmação da fatura.
 

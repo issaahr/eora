@@ -1,7 +1,7 @@
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-namespace HouseholdExpenseManager.Api.Security;
+namespace Eora.Api.Security;
 
 internal sealed class BrowserCsrfOperationFilter : IOperationFilter
 {

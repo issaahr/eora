@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Middlewares;
+using Eora.Api.Middlewares;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
-namespace HouseholdExpenseManager.Api.Security;
+namespace Eora.Api.Security;
 
 internal sealed class ValidateCsrfFilter(IAntiforgery antiforgery) : IAsyncAuthorizationFilter
 {

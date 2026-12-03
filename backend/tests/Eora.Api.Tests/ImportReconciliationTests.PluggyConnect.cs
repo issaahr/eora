@@ -3,9 +3,9 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.Adapters.Pluggy;
+using Eora.Api.Data;
+using Eora.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +14,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed partial class ImportReconciliationTests
 {

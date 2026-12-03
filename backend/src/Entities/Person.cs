@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Entities;
+namespace Eora.Api.Entities;
 
 public class Person
 {

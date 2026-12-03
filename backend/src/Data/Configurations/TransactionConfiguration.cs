@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Data.Configurations;
+namespace Eora.Api.Data.Configurations;
 
 /// <summary>
 /// Mapeamento da entidade Transaction para a tabela do banco.

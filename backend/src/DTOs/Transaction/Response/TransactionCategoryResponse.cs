@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.DTOs.Transaction.Response;
+namespace Eora.Api.DTOs.Transaction.Response;
 
 public sealed record TransactionCategoryResponse(
     int TransactionId,

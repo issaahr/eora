@@ -3,10 +3,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.DTOs.Account.Request;
-using HouseholdExpenseManager.Api.DTOs.Account.Response;
-using HouseholdExpenseManager.Api.Services.Interfaces;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.DTOs.Account.Request;
+using Eora.Api.DTOs.Account.Response;
+using Eora.Api.Services.Interfaces;
+using Eora.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed class ApiHardeningTests
 {

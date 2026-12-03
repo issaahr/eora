@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.Account.Request;
-using HouseholdExpenseManager.Api.DTOs.Account.Response;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Account.Request;
+using Eora.Api.DTOs.Account.Response;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>
 /// Gerencia as contas manuais do espaço financeiro.

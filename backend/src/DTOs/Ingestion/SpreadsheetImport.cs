@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
+namespace Eora.Api.DTOs.Ingestion;
 
 public sealed record SpreadsheetUpload(IFormFile File, string? Sheet);
 public sealed record SpreadsheetPreviewUpload(IFormFile File, string? Sheet, string Mapping);

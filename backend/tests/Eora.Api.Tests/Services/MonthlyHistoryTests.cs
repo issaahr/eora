@@ -1,14 +1,14 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Response;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Services;
+using Eora.Api.Tests.Fixtures;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests.Services;
+namespace Eora.Api.Tests.Services;
 
 public sealed class MonthlyHistoryTests
 {

@@ -1,7 +1,7 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
+using Eora.Api.DTOs.CategoryLimit.Request;
 
-namespace HouseholdExpenseManager.Api.Validators.CategoryLimit;
+namespace Eora.Api.Validators.CategoryLimit;
 
 public sealed class CreateCategoryLimitRequestValidator : AbstractValidator<CreateCategoryLimitRequest>
 {

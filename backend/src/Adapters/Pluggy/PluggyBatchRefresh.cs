@@ -1,14 +1,14 @@
-using HouseholdExpenseManager.Api.Configuration;
+using Eora.Api.Configuration;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, PluggyOptions options,
     BankConnectionSettings settings, TimeProvider clock, PluggyClient? client = null) : IBankBatchRefresh

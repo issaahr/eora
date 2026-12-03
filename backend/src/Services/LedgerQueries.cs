@@ -1,10 +1,10 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Transaction.Response;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 internal static class LedgerQueries
 {

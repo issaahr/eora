@@ -3,11 +3,11 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
+using Eora.Api.Data;
+using Eora.Api.DTOs.CategoryLimit.Response;
 using Microsoft.EntityFrameworkCore;
-using HouseholdExpenseManager.Api.DTOs.Session.Response;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.DTOs.Session.Response;
+using Eora.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed class PrivateWorkspaceAccessTests
 {

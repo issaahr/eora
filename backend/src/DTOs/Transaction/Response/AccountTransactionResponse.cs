@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.DTOs.Transaction.Response;
+namespace Eora.Api.DTOs.Transaction.Response;
 
 public sealed record AccountTransactionResponse(
     int Id,

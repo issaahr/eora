@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
+namespace Eora.Api.DTOs.CategoryLimit.Request;
 
 public sealed record CreateCategoryLimitRequest(
     int CategoryId,

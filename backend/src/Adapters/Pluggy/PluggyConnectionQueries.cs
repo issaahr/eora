@@ -1,8 +1,8 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Data;
+using Eora.Api.Configuration;
+using Eora.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal static class PluggyConnectionQueries
 {

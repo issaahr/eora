@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Entities;
+namespace Eora.Api.Entities;
 
 /// <summary>Fronteira dos dados financeiros pessoais.</summary>
 public sealed class PersonalWorkspace

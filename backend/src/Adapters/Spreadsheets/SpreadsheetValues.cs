@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
 
-namespace HouseholdExpenseManager.Api.Adapters.Spreadsheets;
+namespace Eora.Api.Adapters.Spreadsheets;
 
 internal static class SpreadsheetValues
 {

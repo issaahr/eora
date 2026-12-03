@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Exceptions;
+namespace Eora.Api.Exceptions;
 
 /// <summary>
 /// Indica que uma operação entra em conflito com o estado atual de um recurso.

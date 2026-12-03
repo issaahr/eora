@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.Category.Request;
-using HouseholdExpenseManager.Api.DTOs.Category.Response;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Category.Request;
+using Eora.Api.DTOs.Category.Response;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>
 /// Gerencia o catálogo interno de categorias.

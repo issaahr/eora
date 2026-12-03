@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <UserSecretsId>household-expense-manager-api</UserSecretsId>
+    <UserSecretsId>eora-api</UserSecretsId>
 
     <!-- Habilita análise de referência nula -->
     <Nullable>enable</Nullable>
@@ -24,7 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="HouseholdExpenseManager.Api.Tests" />
+    <InternalsVisibleTo Include="Eora.Api.Tests" />
     <Compile Remove="tests\**\*.cs" />
     <Content Remove="tests\**" />
     <EmbeddedResource Remove="tests\**" />

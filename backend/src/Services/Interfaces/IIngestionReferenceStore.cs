@@ -1,7 +1,7 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 /// <summary>Registra e resolve referências de ingestão no espaço pessoal autorizado para a operação.</summary>
 public interface IIngestionReferenceStore

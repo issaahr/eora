@@ -1,16 +1,16 @@
 using System.Globalization;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Configurations;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.Data.Configurations;
+using Eora.Api.DTOs.CategoryLimit.Request;
+using Eora.Api.DTOs.CategoryLimit.Response;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 public sealed class CategoryLimitService(AppDbContext context) : ICategoryLimitService

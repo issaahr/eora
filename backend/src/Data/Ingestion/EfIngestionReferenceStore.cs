@@ -1,13 +1,13 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Rules;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace HouseholdExpenseManager.Api.Data.Ingestion;
+namespace Eora.Api.Data.Ingestion;
 
 /// <inheritdoc />
 public sealed class EfIngestionReferenceStore(AppDbContext context) : IIngestionReferenceStore

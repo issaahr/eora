@@ -1,19 +1,19 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
+using Eora.Api.Configuration;
+using Eora.Api.Adapters.Pluggy;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.DTOs.Session.Request;
-using HouseholdExpenseManager.Api.DTOs.Session.Response;
-using HouseholdExpenseManager.Api.Middlewares;
-using HouseholdExpenseManager.Api.Security;
+using Eora.Api.Entities;
+using Eora.Api.DTOs.Session.Request;
+using Eora.Api.DTOs.Session.Response;
+using Eora.Api.Middlewares;
+using Eora.Api.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 [ApiController]
 [Route("api/session")]

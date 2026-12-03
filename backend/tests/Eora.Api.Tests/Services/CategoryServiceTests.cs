@@ -1,11 +1,11 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Category.Request;
-using HouseholdExpenseManager.Api.DTOs.Category.Response;
-using HouseholdExpenseManager.Api.Services;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Category.Request;
+using Eora.Api.DTOs.Category.Response;
+using Eora.Api.Services;
+using Eora.Api.Tests.Fixtures;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests.Services;
+namespace Eora.Api.Tests.Services;
 
 public sealed class CategoryServiceTests
 {

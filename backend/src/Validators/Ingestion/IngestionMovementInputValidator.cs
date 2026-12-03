@@ -1,8 +1,8 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Rules;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Rules;
 
-namespace HouseholdExpenseManager.Api.Validators.Ingestion;
+namespace Eora.Api.Validators.Ingestion;
 
 public sealed class IngestionMovementInputValidator : AbstractValidator<IngestionMovementInput>
 {

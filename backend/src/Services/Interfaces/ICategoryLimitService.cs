@@ -1,7 +1,7 @@
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
+using Eora.Api.DTOs.CategoryLimit.Request;
+using Eora.Api.DTOs.CategoryLimit.Response;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 /// <summary>Gerencia os tetos mensais recorrentes do espaço pessoal.</summary>
 public interface ICategoryLimitService

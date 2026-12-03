@@ -110,7 +110,7 @@ const users = [];
 for (const [label, amount] of [['a', amountA], ['b', amountB]]) {
   const username = 'hem11-' + label + '-' + fixture;
   const password = randomUUID();
-  compose(['exec', '-T', 'api', 'dotnet', 'HouseholdExpenseManager.Api.dll', '--create-user', username], password + '\n');
+  compose(['exec', '-T', 'api', 'dotnet', 'Eora.Api.dll', '--create-user', username], password + '\n');
   const session = await createSession(username, password);
   const name = 'Conta fictícia ' + label + ' ' + fixture;
   const description = 'Lançamento fictício ' + label + ' ' + fixture;

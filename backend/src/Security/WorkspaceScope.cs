@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Security;
+namespace Eora.Api.Security;
 
 /// <summary>Espaço financeiro resolvido para a operação atual.</summary>
 public sealed record WorkspaceScope(Func<Guid?> resolveId)

@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace HouseholdExpenseManager.Api.DTOs.Transaction.Request;
+namespace Eora.Api.DTOs.Transaction.Request;
 
 public sealed class HistoryQuery
 {

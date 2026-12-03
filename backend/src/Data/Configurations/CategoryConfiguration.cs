@@ -1,8 +1,8 @@
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Data.Configurations;
+namespace Eora.Api.Data.Configurations;
 
 /// <summary>
 /// Mapeia o catálogo de categorias e garante a unicidade dos nomes normalizados.

@@ -22,6 +22,8 @@ Use `Pluggy__OpenFinanceConnectorIds__N` para exigir Open Finance fora do Sandbo
 
 ## Autorizar e renovar no Meu Pluggy
 
+Para o aceite da HEM-11, o titular pode seguir o [roteiro de conferência da conta e das faturas em duas leituras](hem11-meu-pluggy-read-only.md).
+
 1. No Meu Pluggy, entre na sua conta, conecte um banco e faça o consentimento com a instituição. Repita para o segundo banco. A oferta pessoal consultada permite até cinco conexões. O limite pertence ao provedor. [Guia oficial](https://meu.pluggy.ai/api-guide)
 2. No Dashboard da Pluggy, abra **Aplicações → sua aplicação → Demo → Conectar conta**. Se tiver personalizado os conectores, habilite **MeuPluggy** no grupo pessoal de conectores diretos. Escolha **MeuPluggy**, entre e autorize o compartilhamento do primeiro banco com essa aplicação. Repita para o segundo banco.
 3. Em **Itens conectados**, abra cada item e copie seu ID em privado. No Eora, entre com o login configurado em `Pluggy__OwnerUsername`, abra **Importar → Conectar banco** e cole o ID correspondente. Se solicitado, confirme o código COMPE de três dígitos do banco. O servidor consulta o item conhecido e suas contas. A informação do titular fica distinguível da evidência devolvida pela conta. [Dados da conta e COMPE](https://docs.pluggy.ai/en/docs/products/accounts)

@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;

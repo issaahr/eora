@@ -27,7 +27,7 @@ public sealed partial class ImportReconciliationTests
         string signingSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await using var factory = CreateFactory().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("Pluggy:Enabled", "true");
+            builder.UseSetting("BankConnections:Profile", "PluggySandbox");
             builder.UseSetting("Pluggy:ClientId", clientId);
             builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:WebhookSecret", signingSecret);
@@ -163,8 +163,7 @@ public sealed partial class ImportReconciliationTests
         using var transport = new HttpClient(provider, disposeHandler: false) { BaseAddress = new("https://api.pluggy.ai") };
         await using var factory = CreateFactory().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("Pluggy:Enabled", "true");
-            builder.UseSetting("Pluggy:Mode", "OpenFinance");
+            builder.UseSetting("BankConnections:Profile", "Pluggy");
             builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:WebhookSecret", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));

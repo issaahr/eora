@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -816,7 +817,7 @@ public sealed partial class ImportReconciliationTests
         using var fixture = new SandboxFixture();
         using var factory = CreateFactory().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("Pluggy:Enabled", "true");
+            builder.UseSetting("BankConnections:Profile", "PluggySandbox");
             builder.UseSetting("Pluggy:ClientId", clientId);
             builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:WebhookSecret", webhookKey);
@@ -924,7 +925,7 @@ public sealed partial class ImportReconciliationTests
         using var sandbox = new CardSandboxFixture();
         await using var factory = CreateFactory().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("Pluggy:Enabled", "true");
+            builder.UseSetting("BankConnections:Profile", "PluggySandbox");
             builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString("N"));
             builder.UseSetting("Pluggy:WebhookSecret", Guid.NewGuid().ToString("N"));
@@ -1938,7 +1939,7 @@ public sealed partial class ImportReconciliationTests
             }
             builder.UseEnvironment("Production");
             builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
-            builder.UseSetting("Demo:Enabled", demoEnabled ? "true" : "false");
+            builder.UseSetting("BankConnections:Profile", demoEnabled ? "Demo" : "Disabled");
         });
 
     private static async Task<(EoraUser, EoraUser)> CreateUsersAsync(WebApplicationFactory<Program> factory)

@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using HouseholdExpenseManager.Api.Data.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using Microsoft.EntityFrameworkCore;

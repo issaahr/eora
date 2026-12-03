@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;

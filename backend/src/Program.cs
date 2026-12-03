@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
@@ -225,8 +226,6 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
-if (builder.Configuration["BankConnections:Profile"] is null)
-    app.Logger.LogWarning("Migre Demo__Enabled, Pluggy__Enabled e Pluggy__Mode para BankConnections__Profile.");
 if (auditSandbox)
 {
     if (bankSettings.Profile != BankConnectionProfile.PluggySandbox)

@@ -10,20 +10,11 @@ Defina `BankConnections__Profile` no ambiente da API. Cada pessoa conserva seu e
 | MeuPluggy | Aplicação pessoal, `Pluggy__ClientId`, `Pluggy__ClientSecret` e `Pluggy__OwnerUsername` com o login local do titular. O segredo de webhook é opcional para leitura local. |
 | Pluggy | Widget limitado aos conectores liberados pela aplicação e pela configuração da instalação privada. |
 
-## Migrar uma instalação
+## Preparar a instalação
 
-| Antes | Depois | Opções a conservar |
-| --- | --- | --- |
-| Ambas as flags desligadas, inclusive com `Pluggy__Mode=Sandbox` | `BankConnections__Profile=Disabled` | Configuração dos serviços independentes |
-| Apenas `Demo__Enabled=true` | `BankConnections__Profile=Demo` | Banco dedicado à demonstração |
-| Apenas `Pluggy__Enabled=true`, modo ausente ou Sandbox | `BankConnections__Profile=PluggySandbox` | Credenciais, segredo de webhook, `Pluggy__SandboxConnectorId`, `Pluggy__SandboxConnectorIds__0`, índices seguintes e retorno OAuth quando usado |
-| Apenas `Pluggy__Enabled=true` com `Pluggy__Mode=OpenFinance` | `BankConnections__Profile=Pluggy` | Credenciais, segredo, `Pluggy__OpenFinanceConnectorIds__0` e demais IDs, mais `Pluggy__OAuthRedirectUri` HTTPS |
-
-1. Faça backup privado. Antes de migrar um banco com histórico bancário, execute o diagnóstico abaixo. Pare o backend antigo antes da migration para que um worker da versão anterior não continue lendo.
-2. Configure o perfil na API, conserve as opções da coluna à direita e remova `Demo__Enabled`, `Pluggy__Enabled` e `Pluggy__Mode`. A compatibilidade legada gera aviso no startup e será removida em versão futura anunciada. Flags ativas conflitantes interrompem a inicialização.
-3. Na raiz, com a conexão do banco alvo injetada pelo gerenciador de segredos, aplique `dotnet ef database update --project backend/src`. No Compose de desenvolvimento, a inicialização da API aplica as migrations. Valide com `docker compose config --quiet` e recrie com `docker compose up -d --build backend frontend`.
-4. Confira `/health`, entre em **Importar** e confira as ações da tabela. A migration mantém origens sem identidade suspensas. Um vínculo anterior ao widget, sem metadados do conector, foi criado pelo CLI Sandbox. Nas demais origens antigas, o ID e o nome do conector por si sós não comprovam o canal. Reconecte a origem escolhida no perfil correto para que o servidor valide o item antes de agendar leituras.
-5. Na publicação do portfólio, crie banco e volumes vazios, use `Demo`, provisione usuários fictícios e simule as duas leituras. Uma troca de perfil preserva o conteúdo do banco pessoal. O procedimento de build, migrations e proxy HTTPS está no [README do backend](../backend/README.md#publicação-e-pluggy-sandbox).
+1. Defina o perfil e as opções correspondentes na API. No Compose de desenvolvimento, a API aplica as migrations ao iniciar. Valide o Compose com `docker compose config --quiet`.
+2. Confira `/health`, entre em **Importar** e confirme as ações da tabela. Se reutilizar um banco com origens anteriores, confira o diagnóstico abaixo antes de reconectar.
+3. Para o portfólio, use `Demo`, banco e volumes dedicados e usuários fictícios. O [README do backend](../backend/README.md#publicação-e-pluggy-sandbox) descreve a publicação.
 
 ### Habilitar conectores regulares adicionais
 

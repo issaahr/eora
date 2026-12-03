@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Exceptions;
 using HouseholdExpenseManager.Api.Security;

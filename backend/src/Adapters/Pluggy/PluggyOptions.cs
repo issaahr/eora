@@ -1,47 +1,7 @@
+using HouseholdExpenseManager.Api.Configuration;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
-
-public enum BankConnectionProfile { Disabled, Demo, PluggySandbox, MeuPluggy, Pluggy }
-
-public sealed record BankConnectionSettings(BankConnectionProfile Profile, string? OwnerUsername = null)
-{
-    public bool UsesWidget => Profile is BankConnectionProfile.PluggySandbox or BankConnectionProfile.Pluggy;
-    public bool UsesPluggy => UsesWidget || Profile == BankConnectionProfile.MeuPluggy;
-
-    public bool CanLinkPersonal(string? username) => Profile == BankConnectionProfile.MeuPluggy &&
-        !string.IsNullOrEmpty(OwnerUsername) && string.Equals(OwnerUsername, username, StringComparison.OrdinalIgnoreCase);
-
-    internal static BankConnectionSettings Read(IConfiguration configuration)
-    {
-        bool Enabled(string key) => configuration[key] is not { } value ? false :
-            bool.TryParse(value, out var enabled) ? enabled :
-                throw new InvalidOperationException($"Informe true ou false em {key.Replace(":", "__")}.");
-        bool demo = Enabled("Demo:Enabled");
-        bool pluggy = Enabled("Pluggy:Enabled");
-        var configured = configuration["BankConnections:Profile"];
-        if (demo && pluggy)
-            throw new InvalidOperationException("Corrija Demo__Enabled e Pluggy__Enabled.");
-        BankConnectionProfile legacy = demo ? BankConnectionProfile.Demo : BankConnectionProfile.Disabled;
-        if (pluggy)
-        {
-            legacy = configuration["Pluggy:Mode"]?.Trim().ToUpperInvariant() switch
-            {
-                null or "SANDBOX" => BankConnectionProfile.PluggySandbox,
-                "OPENFINANCE" => BankConnectionProfile.Pluggy,
-                _ => throw new InvalidOperationException("Corrija Pluggy__Mode para a integração ativa.")
-            };
-        }
-        if (configured is null) return new(legacy);
-        if (!Enum.GetNames<BankConnectionProfile>().Contains(configured, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException("BankConnections__Profile desconhecido.");
-        var profile = Enum.Parse<BankConnectionProfile>(configured, true);
-        if ((demo || pluggy) && profile != legacy)
-            throw new InvalidOperationException("Confira BankConnections__Profile e remova Demo__Enabled, Pluggy__Enabled e Pluggy__Mode.");
-        var owner = profile == BankConnectionProfile.MeuPluggy ? configuration["Pluggy:OwnerUsername"]?.Trim() : null;
-        return new(profile, owner);
-    }
-}
 
 internal sealed class PluggyOptions
 {
@@ -74,7 +34,7 @@ internal sealed class PluggyOptions
         int ParseId(string? value, string key) => int.TryParse(value, out int id) ? id :
             throw new InvalidOperationException($"Configure um ID numérico em Pluggy__{key}.");
         int[] List(string key) => section.GetSection(key).GetChildren().Select(entry => ParseId(entry.Value, key)).ToArray();
-        int[] direct = profile == BankConnectionProfile.Pluggy && configuration["BankConnections:Profile"] is not null
+        int[] direct = profile == BankConnectionProfile.Pluggy
             ? List("RegularConnectorIds") : [];
         int[] openFinance = profile == BankConnectionProfile.Pluggy ? List("OpenFinanceConnectorIds") : [];
         int singular = profile == BankConnectionProfile.PluggySandbox && section["SandboxConnectorId"] is { } configuredId

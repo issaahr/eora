@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.SavingsGoal;
-using HouseholdExpenseManager.Api.Services;
+using Eora.Api.DTOs.SavingsGoal;
+using Eora.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>Gerencia metas de economia do espaço pessoal.</summary>
 [ApiController]

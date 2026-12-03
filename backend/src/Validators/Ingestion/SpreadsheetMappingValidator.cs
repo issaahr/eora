@@ -1,9 +1,9 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Rules;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Rules;
 
-namespace HouseholdExpenseManager.Api.Validators.Ingestion;
+namespace Eora.Api.Validators.Ingestion;
 
 public sealed class SpreadsheetMappingValidator : AbstractValidator<SpreadsheetMapping>
 {

@@ -2,12 +2,12 @@ using System.Globalization;
 using System.Text;
 using CsvHelper;
 using CsvHelper.Configuration;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Exceptions;
+using Eora.Api.Rules;
 
-namespace HouseholdExpenseManager.Api.Adapters.Spreadsheets;
+namespace Eora.Api.Adapters.Spreadsheets;
 
 public sealed record SpreadsheetRow(int Number, IReadOnlyDictionary<string, string> Cells,
     IReadOnlyDictionary<string, string> Errors, DateOnly? MovementDate, decimal? Amount, string Description,

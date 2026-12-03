@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
-using HouseholdExpenseManager.Api.DTOs.Session.Response;
-using HouseholdExpenseManager.Api.Security;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.DTOs.Session.Response;
+using Eora.Api.Security;
+using Eora.Api.Data;
+using Eora.Api.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests.Fixtures;
+namespace Eora.Api.Tests.Fixtures;
 
 internal static class TestSession
 {

@@ -1,23 +1,23 @@
-using HouseholdExpenseManager.Api.Configuration;
+using Eora.Api.Configuration;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.DTOs.SavingsGoal;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Security;
-using HouseholdExpenseManager.Api.Services.Interfaces;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.Adapters.Pluggy;
+using Eora.Api.Data;
+using Eora.Api.DTOs.CategoryLimit.Response;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.DTOs.SavingsGoal;
+using Eora.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Response;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Security;
+using Eora.Api.Services.Interfaces;
+using Eora.Api.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -28,7 +28,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed partial class ImportReconciliationTests
 {

@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using Eora.Api.DTOs.Ingestion;
 
-namespace HouseholdExpenseManager.Api.Entities.Ingestion;
+namespace Eora.Api.Entities.Ingestion;
 
 internal sealed class IngestionMovementReference
 {

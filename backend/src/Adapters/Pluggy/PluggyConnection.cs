@@ -1,10 +1,10 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Data.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.Configuration;
+using Eora.Api.Data.Ingestion;
+using Eora.Api.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal sealed class PluggyConnection
 {

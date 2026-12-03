@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 
-namespace HouseholdExpenseManager.Api.Middlewares;
+namespace Eora.Api.Middlewares;
 
 internal static class ApiProblems
 {

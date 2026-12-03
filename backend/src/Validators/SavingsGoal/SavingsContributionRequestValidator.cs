@@ -1,7 +1,7 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.SavingsGoal;
+using Eora.Api.DTOs.SavingsGoal;
 
-namespace HouseholdExpenseManager.Api.Validators.SavingsGoal;
+namespace Eora.Api.Validators.SavingsGoal;
 
 public sealed class SavingsContributionRequestValidator : AbstractValidator<SavingsContributionRequest>
 {

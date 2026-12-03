@@ -1,8 +1,8 @@
-using HouseholdExpenseManager.Api.DTOs.Category.Request;
-using HouseholdExpenseManager.Api.DTOs.Category.Response;
-using HouseholdExpenseManager.Api.Exceptions;
+using Eora.Api.DTOs.Category.Request;
+using Eora.Api.DTOs.Category.Response;
+using Eora.Api.Exceptions;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 /// <summary>
 /// Define as operações de cadastro e consulta do catálogo interno de categorias.

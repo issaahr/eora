@@ -1,11 +1,11 @@
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Rules;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Rules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Data.Ingestion;
+namespace Eora.Api.Data.Ingestion;
 
 internal sealed class IngestionReferenceConfiguration :
     IEntityTypeConfiguration<IngestionSource>,

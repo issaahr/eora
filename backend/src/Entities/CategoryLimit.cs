@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Entities;
+namespace Eora.Api.Entities;
 
 /// <summary>Teto mensal recorrente para uma categoria do espaço pessoal.</summary>
 public sealed class CategoryLimit

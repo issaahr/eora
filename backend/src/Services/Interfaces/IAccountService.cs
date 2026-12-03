@@ -1,7 +1,7 @@
-using HouseholdExpenseManager.Api.DTOs.Account.Request;
-using HouseholdExpenseManager.Api.DTOs.Account.Response;
+using Eora.Api.DTOs.Account.Request;
+using Eora.Api.DTOs.Account.Response;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 /// <summary>
 /// Define as operações de cadastro e consulta de contas manuais.

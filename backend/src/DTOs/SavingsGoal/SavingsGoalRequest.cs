@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace HouseholdExpenseManager.Api.DTOs.SavingsGoal;
+namespace Eora.Api.DTOs.SavingsGoal;
 
 public sealed record SavingsGoalRequest(
     string Name,

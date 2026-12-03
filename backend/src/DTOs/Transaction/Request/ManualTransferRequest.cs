@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.DTOs.Transaction.Request;
+namespace Eora.Api.DTOs.Transaction.Request;
 
 public sealed record ManualTransferRequest(
     int AccountId,

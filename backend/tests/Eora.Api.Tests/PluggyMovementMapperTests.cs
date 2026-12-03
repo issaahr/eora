@@ -1,10 +1,10 @@
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Rules;
+using Eora.Api.Adapters.Pluggy;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Rules;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed class PluggyMovementMapperTests
 {

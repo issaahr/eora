@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Entities.Ingestion;
+namespace Eora.Api.Entities.Ingestion;
 
 internal enum CardMonthDecisionKind { Assigned = 1, Confirmed, Corrected, SourceConfirmed, SourceCorrected }
 

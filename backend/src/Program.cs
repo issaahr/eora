@@ -1,16 +1,16 @@
-using HouseholdExpenseManager.Api.Configuration;
+using Eora.Api.Configuration;
 using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
-using HouseholdExpenseManager.Api.Adapters.Demo;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
-using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Ingestion;
-using HouseholdExpenseManager.Api.Middlewares;
-using HouseholdExpenseManager.Api.Services;
-using HouseholdExpenseManager.Api.Services.Interfaces;
-using HouseholdExpenseManager.Api.Security;
+using Eora.Api.Adapters.Demo;
+using Eora.Api.Adapters.Pluggy;
+using Eora.Api.Adapters.Spreadsheets;
+using Eora.Api.Data;
+using Eora.Api.Data.Ingestion;
+using Eora.Api.Middlewares;
+using Eora.Api.Services;
+using Eora.Api.Services.Interfaces;
+using Eora.Api.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -216,8 +216,8 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .WithOrigins(allowedOrigins)
     .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
     .WithHeaders("Content-Type", "Idempotency-Key", "X-Transaction-Version",
-        HouseholdExpenseManager.Api.Controllers.CategoryLimitController.VersionHeader,
-        HouseholdExpenseManager.Api.Controllers.SavingsGoalController.VersionHeader, "X-CSRF-Token")
+        Eora.Api.Controllers.CategoryLimitController.VersionHeader,
+        Eora.Api.Controllers.SavingsGoalController.VersionHeader, "X-CSRF-Token")
     .AllowCredentials()
     .WithExposedHeaders("Retry-After")));
 

@@ -207,7 +207,7 @@ Use um banco descartável e configure `ConnectionStrings__DefaultConnection` no 
 ```powershell
 dotnet ef database update --project backend/src
 $env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter "FullyQualifiedName~IngestionReferenceStoreTests|FullyQualifiedName~IngestionAdapterContractTests"
+dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter "FullyQualifiedName~IngestionReferenceStoreTests|FullyQualifiedName~IngestionAdapterContractTests"
 Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
 ```
 

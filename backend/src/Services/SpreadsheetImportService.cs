@@ -1,17 +1,17 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Adapters.Spreadsheets;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Rules;
+using Eora.Api.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 internal sealed class SpreadsheetImportService(SpreadsheetReader reader, IAccountService accounts,

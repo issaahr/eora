@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.DTOs.SavingsGoal;
+namespace Eora.Api.DTOs.SavingsGoal;
 
 public sealed record SavingsGoalResponse(
     int Id,

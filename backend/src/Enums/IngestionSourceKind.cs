@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Enums;
+namespace Eora.Api.Enums;
 
 /// <summary>Tipos de origem aceitos pelo fluxo interno de ingestão.</summary>
 public enum IngestionSourceKind

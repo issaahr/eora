@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>Confirma ou corrige o mês de uma despesa de cartão no Histórico.</summary>
 [ApiController]

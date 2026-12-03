@@ -1,7 +1,7 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal enum PluggyOperation
 {

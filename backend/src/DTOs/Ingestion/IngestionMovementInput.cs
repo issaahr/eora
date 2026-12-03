@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
+namespace Eora.Api.DTOs.Ingestion;
 
 public enum IngestionDirection { Debit = 1, Credit = 2 }
 public enum IngestionSettlementStatus { Pending = 1, Settled = 2 }

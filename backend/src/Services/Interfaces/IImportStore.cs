@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 internal interface IImportStore
 {

@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
 {
@@ -53,10 +53,10 @@ internal sealed class PluggyClient(HttpClient http, PluggyOptions options)
     internal IAsyncEnumerable<PluggyAccount> ReadAccountsAsync(Guid itemId, CancellationToken cancellationToken) =>
         ReadPagesAsync<PluggyAccount>($"/accounts?itemId={itemId:D}", cancellationToken);
 
-    internal async Task<Dictionary<Guid, HouseholdExpenseManager.Api.Rules.CardStatementCycle>> ReadCyclesAsync(
+    internal async Task<Dictionary<Guid, Eora.Api.Rules.CardStatementCycle>> ReadCyclesAsync(
         Guid accountId, CancellationToken token)
     {
-        Dictionary<Guid, HouseholdExpenseManager.Api.Rules.CardStatementCycle> cycles = [];
+        Dictionary<Guid, Eora.Api.Rules.CardStatementCycle> cycles = [];
         await foreach (var bill in ReadBillsAsync(accountId, token))
             if (bill.Id != Guid.Empty && PluggyMovementMapper.CivilDate(bill.DueDate) is DateOnly due && due != DateOnly.MinValue)
                 cycles[bill.Id] = new(PluggyMovementMapper.CivilDate(bill.BillClosingDate), due);

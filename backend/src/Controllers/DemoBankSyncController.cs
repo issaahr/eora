@@ -1,8 +1,8 @@
-using HouseholdExpenseManager.Api.Adapters.Demo;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using Eora.Api.Adapters.Demo;
+using Eora.Api.DTOs.Ingestion;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>Executa a sincronização fictícia nas instalações de demonstração.</summary>
 [ApiController]

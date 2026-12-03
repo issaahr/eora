@@ -1,7 +1,7 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Request;
 
-namespace HouseholdExpenseManager.Api.Validators.Transaction;
+namespace Eora.Api.Validators.Transaction;
 
 public sealed class ManualTransactionRequestValidator
     : AbstractValidator<ManualTransactionRequest>

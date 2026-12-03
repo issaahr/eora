@@ -1,11 +1,11 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Account.Request;
-using HouseholdExpenseManager.Api.DTOs.Account.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Account.Request;
+using Eora.Api.DTOs.Account.Response;
+using Eora.Api.Entities;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 public sealed class AccountService(AppDbContext context) : IAccountService

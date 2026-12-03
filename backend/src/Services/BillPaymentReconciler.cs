@@ -1,11 +1,11 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Services.Interfaces;
-using static HouseholdExpenseManager.Api.Services.ImportLedgerMovement;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Services.Interfaces;
+using static Eora.Api.Services.ImportLedgerMovement;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 internal sealed class BillPaymentReconciler(IImportStore store, IIngestionReferenceStore references)
 {

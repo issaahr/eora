@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Enums;
+namespace Eora.Api.Enums;
 
 /// <summary>Tipo da conta interna usado no Livro-caixa e nos vínculos de ingestão.</summary>
 public enum IngestionAccountKind

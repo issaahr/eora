@@ -1,16 +1,16 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Configurations;
-using HouseholdExpenseManager.Api.DTOs.SavingsGoal;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
+using Eora.Api.Data;
+using Eora.Api.Data.Configurations;
+using Eora.Api.DTOs.SavingsGoal;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 public sealed class SavingsGoalService(AppDbContext context, TimeProvider clock)
 {

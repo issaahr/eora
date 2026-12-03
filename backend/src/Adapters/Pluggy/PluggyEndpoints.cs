@@ -1,15 +1,15 @@
-using HouseholdExpenseManager.Api.Configuration;
+using Eora.Api.Configuration;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Middlewares;
-using HouseholdExpenseManager.Api.Exceptions;
+using Eora.Api.Data;
+using Eora.Api.Middlewares;
+using Eora.Api.Exceptions;
 using Microsoft.AspNetCore.Antiforgery;
 
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal static class PluggyEndpoints
 {

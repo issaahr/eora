@@ -1,15 +1,15 @@
-using HouseholdExpenseManager.Api.Configuration;
+using Eora.Api.Configuration;
 using System.Security.Cryptography;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Security;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Rules;
+using Eora.Api.Security;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<PluggySyncWorker> logger)
     : BackgroundService

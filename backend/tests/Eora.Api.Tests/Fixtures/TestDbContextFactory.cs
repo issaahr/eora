@@ -1,8 +1,8 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Security;
+using Eora.Api.Data;
+using Eora.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Tests.Fixtures;
+namespace Eora.Api.Tests.Fixtures;
 
 /// <summary>
 /// Cria instâncias isoladas do contexto de banco para testes.

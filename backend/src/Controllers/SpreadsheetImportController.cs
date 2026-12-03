@@ -1,12 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Adapters.Spreadsheets;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Exceptions;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>Inspeciona, valida e confirma arquivos CSV e XLSX no espaço autenticado.</summary>
 [ApiController]

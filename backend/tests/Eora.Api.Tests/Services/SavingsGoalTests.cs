@@ -1,10 +1,10 @@
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Services;
+using Eora.Api.Tests.Fixtures;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests.Services;
+namespace Eora.Api.Tests.Services;
 
 public sealed class SavingsGoalTests
 {

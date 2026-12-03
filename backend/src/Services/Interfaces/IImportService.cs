@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using Eora.Api.DTOs.Ingestion;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 /// <summary>Recebe lotes de adaptadores autorizados e coordena a reconciliação no espaço atual.</summary>
 public interface IImportService

@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Adapters.Pluggy;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Antiforgery;
-using HouseholdExpenseManager.Api.Exceptions;
+using Eora.Api.Exceptions;
 
-namespace HouseholdExpenseManager.Api.Middlewares;
+namespace Eora.Api.Middlewares;
 
 /// <summary>
 /// Middleware responsável por capturar exceções não tratadas durante o

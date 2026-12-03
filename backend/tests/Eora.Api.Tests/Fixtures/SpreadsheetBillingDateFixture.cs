@@ -2,7 +2,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 
-namespace HouseholdExpenseManager.Api.Tests.Fixtures;
+namespace Eora.Api.Tests.Fixtures;
 
 internal static class SpreadsheetBillingDateFixture
 {

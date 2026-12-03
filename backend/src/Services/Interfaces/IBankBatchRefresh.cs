@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using Eora.Api.DTOs.Ingestion;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 public interface IBankBatchRefresh
 {

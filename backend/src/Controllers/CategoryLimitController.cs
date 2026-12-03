@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
-using HouseholdExpenseManager.Api.DTOs.CategoryLimit.Response;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.CategoryLimit.Request;
+using Eora.Api.DTOs.CategoryLimit.Response;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>Gerencia os tetos mensais recorrentes do espaço pessoal.</summary>
 [ApiController]

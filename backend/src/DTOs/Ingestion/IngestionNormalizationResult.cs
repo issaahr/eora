@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
+namespace Eora.Api.DTOs.Ingestion;
 
 public enum IngestionNormalizationStatus { Ready = 1, NeedsReview = 2, Invalid = 3 }
 public enum IngestionReferenceStatus { Unbound = 1, New = 2, Existing = 3 }

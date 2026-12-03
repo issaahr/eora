@@ -1,14 +1,14 @@
 using System.Data;
 using System.Globalization;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Response;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService

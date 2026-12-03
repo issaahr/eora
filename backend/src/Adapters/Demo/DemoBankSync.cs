@@ -1,18 +1,18 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
+using Eora.Api.Configuration;
+using Eora.Api.Adapters.Pluggy;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Ingestion;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.Data.Ingestion;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Rules;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Demo;
+namespace Eora.Api.Adapters.Demo;
 
 /// <summary>Produz dois ciclos fictícios pelo fluxo normal de ingestão.</summary>
 public sealed class DemoBankSync(

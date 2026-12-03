@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Data.Ingestion;
+namespace Eora.Api.Data.Ingestion;
 
 internal sealed class ImportBatchConfiguration :
     IEntityTypeConfiguration<ImportBatch>, IEntityTypeConfiguration<ImportBatchItem>

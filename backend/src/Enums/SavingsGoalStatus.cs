@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace HouseholdExpenseManager.Api.Enums;
+namespace Eora.Api.Enums;
 
 [JsonConverter(typeof(JsonStringEnumConverter<SavingsGoalStatus>))]
 public enum SavingsGoalStatus

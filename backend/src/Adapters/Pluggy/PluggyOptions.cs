@@ -1,7 +1,7 @@
-using HouseholdExpenseManager.Api.Configuration;
+using Eora.Api.Configuration;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal sealed class PluggyOptions
 {

@@ -1,11 +1,11 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Security;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Configuration;
+using Eora.Api.Data;
+using Eora.Api.Exceptions;
+using Eora.Api.Security;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal static class PluggyConnectionProvisioning
 {

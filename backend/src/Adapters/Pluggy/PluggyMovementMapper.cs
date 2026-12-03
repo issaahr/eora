@@ -1,9 +1,9 @@
 using System.Globalization;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Rules;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Rules;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal static class PluggyMovementMapper
 {

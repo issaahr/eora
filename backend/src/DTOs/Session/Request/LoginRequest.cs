@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace HouseholdExpenseManager.Api.DTOs.Session.Request;
+namespace Eora.Api.DTOs.Session.Request;
 
 public sealed record LoginRequest(
     [Required(ErrorMessage = "Informe o usuário."), StringLength(100, ErrorMessage = "Use até 100 caracteres no usuário.")]

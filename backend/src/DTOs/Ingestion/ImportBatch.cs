@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
+namespace Eora.Api.DTOs.Ingestion;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ImportItemStatus>))]
 public enum ImportItemStatus

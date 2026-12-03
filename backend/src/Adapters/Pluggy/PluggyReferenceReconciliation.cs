@@ -60,7 +60,7 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
                 if (movement.AccountId != account.Id || movement.Id == Guid.Empty) throw new PluggyReadException();
                 if (actual.Add(movement.Id) && !ids.Add(map.Movement(account.Id, movement.Id))) throw Ambiguous();
             }
-            if (map.Accounts.GetValueOrDefault(account.Id)?.Movements?.Keys.Any(id => !actual.Contains(id)) == true)
+            if (mappings != null && map.Accounts.GetValueOrDefault(account.Id)?.Movements?.Keys.Any(id => !actual.Contains(id)) == true)
                 throw Ambiguous();
             observed.Movements.Add(canonical, ids);
         }
@@ -83,10 +83,15 @@ internal sealed class PluggyReferenceReconciliation(AppDbContext db, PluggyClien
         var references = await db.IngestionMovementReferences.Where(r => r.SourceId == sourceId && r.WorkspaceId == db.WorkspaceId)
             .Select(r => new { r.ExternalAccountRef, r.ExternalMovementRef }).ToListAsync(token);
         if (accounts.Any(a => !Guid.TryParse(a.ExternalAccountRef, out var id) ||
-            !snapshot.Accounts.TryGetValue(id, out var kind) || kind != a.Kind) ||
-            references.Any(r => !Guid.TryParse(r.ExternalAccountRef, out var account) ||
-                !snapshot.Movements.TryGetValue(account, out var ids) || !Guid.TryParse(r.ExternalMovementRef, out var id) || !ids.Contains(id)))
-            throw Ambiguous();
+            !snapshot.Accounts.TryGetValue(id, out var kind) || kind != a.Kind)) throw Ambiguous();
+        foreach (var group in references.GroupBy(r => r.ExternalAccountRef))
+        {
+            if (!Guid.TryParse(group.Key, out var account) || !snapshot.Movements.TryGetValue(account, out var observed))
+                throw Ambiguous();
+            var known = group.Select(r => Guid.Parse(r.ExternalMovementRef)).ToHashSet();
+            // Missing history stays linked. A simultaneous disappearance and appearance could be an ID change.
+            if (!known.IsSubsetOf(observed) && observed.Except(known).Any()) throw Ambiguous();
+        }
         foreach (var alias in snapshot.Map.Accounts.Values)
         {
             if (!accounts.Any(a => a.ExternalAccountRef == alias.OriginalAccount.ToString("D")) ||

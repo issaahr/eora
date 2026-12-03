@@ -51,7 +51,7 @@ Se a renovação mudou o ID de uma conta ou de um movimento, o servidor suspende
 }]
 ```
 
-A API aceita a mesma lista em `mappings` na conclusão do widget ou na renovação pessoal. Ela verifica a existência dos IDs atuais no item, as referências originais na origem, o tipo de conta, a cobertura e a unicidade. As leituras seguintes usam as referências originais para preservar a conta, o lançamento e a decisão de mês. Se o provedor já não devolver o período necessário, mantenha a substituição suspensa até a conferência privada.
+A API aceita a mesma lista em `mappings` na conclusão do widget ou na renovação pessoal. Ela verifica a existência dos IDs atuais no item, as referências originais na origem, o tipo de conta, a cobertura e a unicidade. As leituras seguintes usam as referências originais para preservar a conta, o lançamento e a decisão de mês. Movimentos que saíram da janela do provedor conservam suas referências e decisões. Se desaparecerem IDs e surgirem IDs desconhecidos na mesma conta durante a renovação, confira as correspondências antes de retomar.
 
 ## Diagnóstico de duplicatas e conferência de cartão
 

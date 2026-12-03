@@ -294,10 +294,18 @@ public sealed partial class ImportReconciliationTests
         var statuses = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
         Assert.Equal(2, statuses.Length);
         Assert.All(statuses, status => Assert.Equal("Ready", status.Status));
+        provider.HistoricalMovement = Guid.NewGuid();
+        using var expanded = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
+        expanded.EnsureSuccessStatusCode();
+        Assert.True(await worker.ProcessNextAsync(default));
+        provider.HistoricalMovement = null;
+        using var narrower = await PostAsync(browser, route, new PersonalBankLink(replacement, "260", source));
+        narrower.EnsureSuccessStatusCode();
+        Assert.True(await worker.ProcessNextAsync(default));
         using var scopeAfter = factory.Services.CreateScope();
         var after = scopeAfter.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Single(await after.IngestionAccountLinks.Where(link => link.SourceId == source).ToListAsync());
-        Assert.Single(await after.IngestionMovementReferences.Where(link => link.SourceId == source).ToListAsync());
+        Assert.Equal(2, await after.IngestionMovementReferences.CountAsync(link => link.SourceId == source));
     }
 
     private sealed class ConnectProviderFixture(bool sandbox = true) : HttpMessageHandler
@@ -310,6 +318,7 @@ public sealed partial class ImportReconciliationTests
         internal Dictionary<Guid, DateTimeOffset?> LastUpdatedAt { get; } = [];
         private readonly Dictionary<Guid, (Guid Attempt, int Connector, string Name, Guid Account)> items = [];
 
+        internal Guid? HistoricalMovement { get; set; }
         internal bool ConflictingBanks { get; set; }
         internal void Rotate(Guid item)
         {
@@ -363,7 +372,10 @@ public sealed partial class ImportReconciliationTests
                 case "/v2/transactions":
                     Guid accountId = Guid.Parse(query["accountId"].ToString());
                     var personal = items.Values.Where(i => i.Connector == PluggyOptions.PersonalConnectorId && i.Account == accountId);
-                    response = new { results = personal.Select(i => new { id = i.Attempt, accountId, date = "2025-04-02",
+                    var movements = personal.SelectMany(i => HistoricalMovement is Guid old
+                        ? new[] { (old, "2024-01-01"), (i.Attempt, "2025-04-02") }
+                        : new[] { (i.Attempt, "2025-04-02") });
+                    response = new { results = movements.Select(m => new { id = m.Item1, accountId, date = m.Item2,
                         amount = -11m, description = "Compra fictícia pessoal", type = "DEBIT", currencyCode = "BRL" }) };
                     break;
                 default:

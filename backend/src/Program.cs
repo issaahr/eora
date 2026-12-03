@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Security.Claims;
 using FluentValidation;
 using FluentValidation.AspNetCore;
@@ -16,12 +17,15 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 
+bool auditSandbox = args is ["--audit-sandbox-cards"];
 bool provisionUser = args is ["--create-user", _];
 bool linkPluggy = args is ["--link-pluggy", _, _];
-WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy ? [] : args);
-PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy || auditSandbox ? [] : args);
+var bankSettings = BankConnectionSettings.Read(builder.Configuration);
+builder.Services.AddSingleton(bankSettings);
+PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration, bankSettings);
 builder.Services.AddSingleton(pluggy);
-if (pluggy.Enabled)
+if (bankSettings.UsesPluggy)
 {
     builder.Services.AddHttpClient<PluggyClient>(client =>
     {
@@ -29,6 +33,8 @@ if (pluggy.Enabled)
         client.Timeout = TimeSpan.FromSeconds(30);
     }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     builder.Services.AddHostedService<PluggySyncWorker>();
+    builder.Services.AddScoped<PluggyConnectionService>();
+    builder.Services.AddScoped<PluggyReferenceReconciliation>();
 }
 ForwardedHeadersOptions? trustedForwarding = TrustedForwarding.ReadOptions(builder.Configuration);
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
@@ -184,6 +190,7 @@ builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<IImportStore, EfImportStore>();
 builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddScoped<IBankBatchRefresh, PluggyBatchRefresh>();
 builder.Services.AddScoped<BillPaymentReconciler>();
 builder.Services.AddScoped<DemoBankSync>();
 builder.Services.AddSingleton<SpreadsheetReader>();
@@ -219,6 +226,18 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (auditSandbox)
+{
+    if (bankSettings.Profile != BankConnectionProfile.PluggySandbox)
+    {
+        Console.Error.WriteLine("O diagnóstico requer PluggySandbox.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    await using var scope = app.Services.CreateAsyncScope();
+    await PluggyCardAudit.RunAsync(scope.ServiceProvider);
+    return;
+}
 if (linkPluggy)
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -292,7 +311,7 @@ app.UseAuthorization();
 app.MapControllers().RequireRateLimiting(ApiRequestLimits.Policy);
 
 app.MapHealthChecks("/health").AllowAnonymous();
-if (pluggy.Enabled) app.MapPluggy();
+if (bankSettings.UsesPluggy) app.MapPluggy();
 
 await app.RunAsync();
 

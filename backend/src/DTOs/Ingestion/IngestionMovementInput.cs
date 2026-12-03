@@ -4,8 +4,10 @@ namespace HouseholdExpenseManager.Api.DTOs.Ingestion;
 
 public enum IngestionDirection { Debit = 1, Credit = 2 }
 public enum IngestionSettlementStatus { Pending = 1, Settled = 2 }
-public enum IngestionOperationHint { CardCharge = 1, CardBillPayment = 2, CardAdjustment = 3 }
+public enum IngestionOperationHint { CardCharge = 1, CardBillPayment = 2, CardAdjustment = 3, CardCashback = 4, CardReversal = 5 }
 public enum IngestionBillingStatus { Unknown = 1, Forecast = 2, Confirmed = 3 }
+
+public enum StatementMonthIssue { ConflictingDates, UnresolvedBill, HistoricalCycleUnavailable }
 
 public sealed record IngestionCardInput(
     IngestionBillingStatus BillingStatus,
@@ -15,7 +17,7 @@ public sealed record IngestionCardInput(
     DateOnly? BillingDueDate = null,
     DateOnly? ForecastBillingMonth = null,
     BillingForecastEvidence? ForecastEvidence = null,
-    int? ForecastRuleVersion = null);
+    int? ForecastRuleVersion = null, StatementMonthIssue? MonthIssue = null);
 
 public sealed record IngestionBillPaymentInput(
     string PayerExternalAccountRef, DateOnly BillingDueDate, IReadOnlyList<string> ChargeReferences,
@@ -37,4 +39,6 @@ public sealed record IngestionMovementInput(
     string? SuggestedCategory = null,
     IngestionOperationHint? OperationHint = null,
     IngestionCardInput? Card = null,
-    IngestionBillPaymentInput? BillPayment = null);
+    IngestionBillPaymentInput? BillPayment = null,
+    IngestionCardInput? StatementEvidence = null,
+    CardOperationDecision? ReviewedOperation = null);

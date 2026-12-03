@@ -12,8 +12,25 @@ namespace HouseholdExpenseManager.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
-public sealed class ImportController(IImportService service) : ControllerBase
+public sealed class ImportController(IImportService service, IBankBatchRefresh bankRefresh) : ControllerBase
 {
+    /// <summary>Confirma a natureza e o tratamento de um movimento de cartão.</summary>
+    /// <param name="batchId">Lote do espaço atual.</param>
+    /// <param name="number">Número do item.</param>
+    /// <param name="request">Uma das opções retornadas em operationChoices.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Resultado atualizado do lote.</returns>
+    [HttpPost("{batchId:guid}/items/{number:int}/operation")]
+    [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<ImportBatchDetail>> ReviewOperation(Guid batchId, int number,
+        [Required] ReviewCardOperationRequest request, CancellationToken cancellationToken) =>
+        Ok(await service.ReviewOperationAsync(batchId, number, request, cancellationToken));
+
     /// <summary>Confirma juntas as compras do lote com a mesma previsão de mês.</summary>
     /// <param name="batchId">Identificador do lote.</param>
     /// <param name="request">Mês previsto e lista de itens com suas versões.</param>
@@ -110,8 +127,14 @@ public sealed class ImportController(IImportService service) : ControllerBase
     [ProducesResponseType<ImportBatchDetail>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<ActionResult<ImportBatchDetail>> Retry(Guid batchId, CancellationToken cancellationToken) =>
-        Ok(await service.ProcessAsync(batchId, cancellationToken));
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<ActionResult<ImportBatchDetail>> Retry(Guid batchId, CancellationToken cancellationToken)
+    {
+        var refresh = await bankRefresh.RefreshAsync(batchId, cancellationToken);
+        var detail = await service.ProcessAsync(batchId, cancellationToken, refresh?.MissingItems.ToHashSet());
+        return Ok(detail with { Refresh = refresh });
+    }
 
     /// <summary>Resolve uma possível duplicata sem substituir o lançamento existente.</summary>
     /// <param name="batchId">Identificador do lote em revisão.</param>

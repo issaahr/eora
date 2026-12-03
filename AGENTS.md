@@ -14,11 +14,18 @@
 - Ao alterar Compose ou arquivos de ambiente, confira com `git check-ignore -v` se os arquivos locais de credenciais continuam ignorados e com `git ls-files` se estão fora do índice. Revise o diff preparado para o commit antes do push e use `docker compose config --quiet` para validar a configuração sem imprimir os valores resolvidos.
 - Se o scanner sinalizar um segredo, confira o arquivo e o commit apontados antes de alterar a configuração. Corrija a origem do alerta e verifique o resultado do scanner no commit atualizado.
 
+## Comentários e revisão
+
+- Escreva em português os comentários de manutenção e documentação XML. Explique a razão de invariantes e decisões que não sejam evidentes na leitura do código.
+- No resumo do PR, indique o cenário fictício executado, a suíte usada e os critérios que dependem do titular. Use o template de PR.
+
 ## Backend
 
 - Mantenha em controllers o tratamento HTTP, em validators a validação da entrada, em services as regras financeiras e em EF Core a persistência.
+- O cliente externo traduz falhas do provedor. A persistência identifica conflitos de gravação conhecidos. O middleware de exceções devolve o ProblemDetails. Filtros de rota mantêm a validação de segurança antes da ação. Consulte o [middleware](backend/src/Middlewares/ExceptionMiddleware.cs) e o [cliente Pluggy](backend/src/Adapters/Pluggy/PluggyClient.cs).
 - Modele conjuntos fechados de negócio com enums e centralize valores fixos das regras em constantes nomeadas. Reaproveite as definições existentes e converta valores específicos de fornecedores nos adaptadores.
 - Converta direções, operações, estados e tipos recebidos como texto na fronteira do adaptador, antes de tomar decisões de negócio. Reutilize o enum do domínio quando o significado for equivalente e use um enum do adaptador para conceitos do fornecedor. Mantenha a grafia do protocolo no parser e nas fixtures que reproduzem o payload. Trate valores desconhecidos separadamente dos ausentes quando produzirem resultados diferentes.
+- Use o [parser Pluggy](backend/src/Adapters/Pluggy/PluggyWireValues.cs) como exemplo de literal do protocolo na fronteira e o [contrato de status](backend/src/Adapters/Pluggy/PluggyEndpoints.cs) como exemplo de estado tipado.
 - Ao alterar um contrato, alinhe DTOs, validação da API, schema do formulário e restrições do banco. Declare no Swagger os códigos de resposta que o endpoint realmente retorna.
 - Documente métodos públicos de controllers e serviços com comentários XML. Use `<summary>`, `<param>` e `<returns>` conforme o contrato. Quando a interface do próprio projeto já documentar o contrato, use `<inheritdoc />` na implementação.
 - Ao adicionar ou alterar um fluxo público da API, documente o contrato no Swagger e mantenha um exemplo reproduzível com dados fictícios no README do backend.

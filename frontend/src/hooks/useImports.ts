@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
 import type {
+  CardOperationDecision,
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
@@ -48,7 +49,7 @@ export function useImports(page: number, batchId: string | undefined) {
     return () => controller.abort();
   }, [batchId, detailRevision]);
 
-  const refreshList = () => setListRevision((revision) => revision + 1);
+  const refreshList = useCallback(() => setListRevision((revision) => revision + 1), []);
   const refreshDetail = () => setDetailRevision((revision) => revision + 1);
 
   async function run(action: (id: string) => Promise<ImportBatchDetail>) {
@@ -99,6 +100,8 @@ export function useImports(page: number, batchId: string | undefined) {
     actionError: actionError?.id === batchId ? actionError?.message : undefined,
     refreshList,
     refreshDetail,
+    reviewOperation: (number: number, decision: CardOperationDecision) =>
+      run((id) => importService.reviewOperation(id, number, decision)),
     retry: () => run(importService.retry),
     resolve: (number: number, request: ImportReviewRequest) => run((id) => importService.resolve(id, number, request)),
     resolveSourceChange: (number: number, acceptUpdate: boolean, version: number) =>

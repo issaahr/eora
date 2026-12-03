@@ -2,6 +2,8 @@
 
 Gerenciador privado de finanças pessoais.
 
+A instalação escolhe como oferecer conexões bancárias em Importar. Para configurar a demonstração pública, o Sandbox, o Meu Pluggy pessoal ou a integração regular, consulte o [guia de perfis e migração](docs/bank-connections.md).
+
 ## Stack
 
 <p align="center">
@@ -30,9 +32,9 @@ Em uma instalação com o modo demo habilitado e um usuário fictício, abra **I
 2. Execute **Simular atualização** para conferir a confirmação da parcela, a conciliação do pagamento e a revisão das mudanças da origem.
 3. Adicione um lançamento manual e importe uma planilha do mesmo mês. Confira os totais no **Livro-caixa** e no **Resumo**.
 
-O simulador roda com dados fictícios e sem credenciais do Pluggy. A homologação com o Sandbox
-oficial está pendente. A prova com uma conta e um cartão reais é acompanhada na HEM-11.
-[Publicação e Pluggy Sandbox](./backend/README.md#publicação-e-pluggy-sandbox) · [HEM-11](https://github.com/issaahr/eora/issues/11)
+O simulador roda com dados fictícios e sem credenciais do Pluggy. Para conectar e reconectar
+um banco fictício em **Importar**, siga o [guia do Pluggy Sandbox](./docs/pluggy-sandbox.md).
+A homologação com uma conta e um cartão reais é acompanhada na [HEM-11](https://github.com/issaahr/eora/issues/11).
 
 ## Estrutura
 

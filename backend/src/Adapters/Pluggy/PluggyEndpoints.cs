@@ -1,10 +1,13 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
 using HouseholdExpenseManager.Api.Middlewares;
-using Microsoft.EntityFrameworkCore;
+using HouseholdExpenseManager.Api.Exceptions;
+using Microsoft.AspNetCore.Antiforgery;
+
 
 namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
 
@@ -15,20 +18,79 @@ internal static class PluggyEndpoints
 
     internal static void MapPluggy(this WebApplication app)
     {
-        app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
+        var settings = app.Services.GetRequiredService<BankConnectionSettings>();
+        if (!string.IsNullOrWhiteSpace(app.Services.GetRequiredService<PluggyOptions>().WebhookSecret))
+            app.MapPost("/api/pluggy/webhook", ReceiveAsync).AllowAnonymous()
             .RequireRateLimiting(ApiRequestLimits.Policy)
-            .WithSummary("Recebe um evento do Pluggy Sandbox.")
+            .WithSummary("Recebe um evento assinado do Pluggy.")
             .WithDescription("Requer assinatura X-Pluggy-Signature válida. A entrega solicita uma nova leitura no servidor.")
             .Produces(StatusCodes.Status202Accepted).Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status429TooManyRequests);
-        app.MapGet("/api/pluggy/status", async (AppDbContext database, CancellationToken cancellationToken) =>
-            await database.PluggyConnections.Where(item => item.WorkspaceId == database.WorkspaceId)
-                .OrderBy(item => item.SourceId)
-                .Select(item => new PluggySyncOverview(item.SourceId, item.Status.ToString(), item.LastSuccessAt, item.NextAttemptAt))
-                .ToListAsync(cancellationToken))
+        app.MapGet("/api/pluggy/status", async (AppDbContext database, HttpContext http, CancellationToken token) =>
+        {
+            bool canConnect = settings.UsesWidget || settings.CanLinkPersonal(http.User.Identity?.Name);
+            return await PluggyConnectionQueries.ReadStatusAsync(database, settings.Profile, canConnect, token);
+        })
             .RequireRateLimiting(ApiRequestLimits.Policy)
-            .WithSummary("Consulta o estado da sincronização das conexões Sandbox do espaço atual.");
+            .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
+
+        if (settings.Profile == BankConnectionProfile.MeuPluggy)
+        {
+            app.MapPost("/api/pluggy/personal", async (PersonalBankLink input, HttpContext http,
+                PluggyConnectionService service, CancellationToken token) =>
+            {
+                if (!settings.CanLinkPersonal(http.User.Identity?.Name)) return Results.Forbid();
+                if (input.ItemId == Guid.Empty) throw new BusinessException("Informe um item válido.");
+                return Results.Ok(await service.LinkPersonalAsync(input, token));
+            }).RequireAuthorization().RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync)
+              .WithSummary("Vincula ou renova um item autorizado pelo titular no Meu Pluggy.")
+              .Produces<PluggyLinkResult>().ProducesProblem(400).ProducesProblem(401).ProducesProblem(403)
+              .ProducesProblem(404).ProducesProblem(409).ProducesProblem(413).ProducesProblem(415)
+              .ProducesProblem(429).ProducesProblem(502);
+        }
+        if (!settings.UsesWidget) return;
+        var connect = app.MapGroup("/api/pluggy/connect/attempts").RequireAuthorization()
+            .RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync);
+        connect.MapPost("", async (StartPluggyConnection input, PluggyConnectionService service, HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            if (input.SourceId == Guid.Empty)
+            {
+                throw new BusinessException("Informe uma conexão válida.");
+            }
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await service.StartAsync(input.SourceId, cancellationToken));
+        }).WithSummary("Emite um token temporário para adicionar ou reconectar um banco.")
+            .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces<PluggyConnectSession>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status502BadGateway);
+
+        connect.MapPost("/{attemptId:guid}/complete", async (Guid attemptId, CompletePluggyConnection input,
+            PluggyConnectionService service, CancellationToken cancellationToken) =>
+        {
+            if (attemptId == Guid.Empty || input.ItemId == Guid.Empty)
+            {
+                throw new BusinessException("Informe uma tentativa e um item válidos.");
+            }
+            return Results.Ok(await service.CompleteAsync(attemptId, input.ItemId, cancellationToken, input.InstitutionCode, input.Mappings));
+        }).WithSummary("Valida e vincula o item confirmado pela Pluggy.")
+            .WithDescription("Exige sessão e X-CSRF-Token. No retorno OAuth, o item pode ser recuperado pelo evento assinado.")
+            .Produces<PluggyLinkResult>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+    }
+
+    private static async ValueTask<object?> ProtectConnectAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http);
+        return await next(context);
     }
 
     private static async Task<IResult> ReceiveAsync(HttpRequest request, AppDbContext database, PluggyOptions options,
@@ -64,24 +126,7 @@ internal static class PluggyEndpoints
         {
             return Results.BadRequest();
         }
-        if (PluggyWireValues.TriggersSync(notification.Event))
-        {
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
-                WITH received AS (
-                    INSERT INTO "PluggyEventReceipts" ("ItemId", "EventId", "ReceivedAt")
-                    SELECT "ItemId", {notification.EventId}, {now}
-                    FROM "PluggyConnections"
-                    WHERE "ItemId" = {notification.ItemId}
-                    ON CONFLICT ("ItemId", "EventId") DO NOTHING
-                    RETURNING "ItemId"
-                )
-                UPDATE "PluggyConnections" AS connection
-                SET "LastSignalAt" = greatest(connection."LastSignalAt", {now}),
-                    "NextAttemptAt" = least(connection."NextAttemptAt", {now})
-                FROM received
-                WHERE connection."ItemId" = received."ItemId"
-                """, cancellationToken);
-        }
+        await PluggyConnectionQueries.RecordSignalAsync(database, options.Profile, notification, now, cancellationToken);
         return Results.Accepted();
     }
 
@@ -109,7 +154,40 @@ internal static class PluggyEndpoints
         }
     }
 
-    private sealed record PluggyNotification(string? Event, string? ClientId, Guid ItemId, Guid EventId);
 }
 
-internal sealed record PluggySyncOverview(Guid SourceId, string Status, DateTimeOffset? LastSuccessAt, DateTimeOffset NextAttemptAt);
+internal sealed record PluggyNotification(string? Event, string? ClientId, Guid ItemId, Guid EventId, string? ClientUserId);
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BankConnectionStatus>))]
+internal enum BankConnectionStatus
+{
+    Pending, Ready, Failed, ReauthorizationRequired, AwaitingReconciliation, IdentificationRequired, InactiveProfile
+}
+
+internal sealed record PluggySyncOverview(Guid SourceId, BankConnectionStatus Status, DateTimeOffset? LastSuccessAt,
+    DateTimeOffset NextAttemptAt, string? BankName, bool Sandbox, bool? InstitutionDeclared, bool CanReconnect)
+{
+    internal static PluggySyncOverview From(PluggyConnection item, BankConnectionProfile profile, bool canConnect)
+    {
+        var status = item.Profile switch
+        {
+            null => BankConnectionStatus.IdentificationRequired,
+            var saved when saved != profile => BankConnectionStatus.InactiveProfile,
+            _ when item.InstitutionKey is null => BankConnectionStatus.IdentificationRequired,
+            _ => item.Status switch
+            {
+                PluggySyncStatus.Pending => BankConnectionStatus.Pending,
+                PluggySyncStatus.Ready => BankConnectionStatus.Ready,
+                PluggySyncStatus.Failed => BankConnectionStatus.Failed,
+                PluggySyncStatus.ReauthorizationRequired => BankConnectionStatus.ReauthorizationRequired,
+                PluggySyncStatus.AwaitingReconciliation => BankConnectionStatus.AwaitingReconciliation,
+                _ => throw new InvalidOperationException("Estado de sincronização desconhecido.")
+            }
+        };
+        return new(item.SourceId, status, item.LastSuccessAt, item.NextAttemptAt, item.BankName,
+            item.Profile == BankConnectionProfile.PluggySandbox, item.InstitutionKey is null ? null : item.InstitutionDeclared,
+            canConnect && status != BankConnectionStatus.InactiveProfile);
+    }
+}
+internal sealed record StartPluggyConnection(Guid? SourceId);
+internal sealed record CompletePluggyConnection(Guid? ItemId, string? InstitutionCode = null, PluggyAccountAlias[]? Mappings = null);

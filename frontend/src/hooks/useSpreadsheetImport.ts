@@ -1,7 +1,7 @@
-import { isAxiosError } from 'axios';
 import { useEffect, useState } from 'react';
 
 import { spreadsheetFileSchema, spreadsheetMappingSchema } from '../schemas/spreadsheetImportSchema';
+import { readApiFailure } from '../services/apiFailure';
 import { historyService } from '../services/historyService';
 import { importService } from '../services/importService';
 import type { Account } from '../types/history';
@@ -26,11 +26,9 @@ interface ConfirmablePreview {
 const emptyChoice: AccountChoice = { accountId: '', kind: '' };
 
 function message(error: unknown, fallback: string) {
-  if (isAxiosError<{ detail?: string }>(error)) {
-    if (error.response?.status === 413) return 'O arquivo e o mapeamento excedem o tamanho permitido.';
-    return error.response?.data?.detail || fallback;
-  }
-  return fallback;
+  const failure = readApiFailure(error);
+  if (failure.status === 413) return 'O arquivo e o mapeamento excedem o tamanho permitido.';
+  return failure.detail || fallback;
 }
 
 export function useSpreadsheetImport() {
@@ -142,7 +140,7 @@ export function useSpreadsheetImport() {
     try {
       return await importService.confirmSpreadsheet(file, sheet, preview.mapping, preview.result.previewToken);
     } catch (failure) {
-      if (isAxiosError(failure) && failure.response?.status === 409) setPreview(undefined);
+      if (readApiFailure(failure).status === 409) setPreview(undefined);
       setError(message(failure, 'Não foi possível confirmar a importação. Tente novamente.'));
     } finally {
       setPending(undefined);

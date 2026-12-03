@@ -22,13 +22,64 @@ namespace HouseholdExpenseManager.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnectAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CompletedItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ObservedItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Profile")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid?>("TargetItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.ToTable("PluggyConnectAttempts");
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", b =>
                 {
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BankName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("ConnectorId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("CurrentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("InstitutionDeclared")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("InstitutionKey")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)");
 
                     b.Property<DateTimeOffset?>("LastSignalAt")
                         .HasColumnType("timestamp with time zone");
@@ -44,6 +95,13 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Profile")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("ReferenceMap")
+                        .HasColumnType("text");
 
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
@@ -61,6 +119,11 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasIndex("NextAttemptAt");
 
                     b.HasIndex("SourceId")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "ConnectorId");
+
+                    b.HasIndex("WorkspaceId", "InstitutionKey")
                         .IsUnique();
 
                     b.HasIndex("WorkspaceId", "SourceId");
@@ -84,6 +147,21 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasIndex("ReceivedAt");
 
                     b.ToTable("PluggyEventReceipts", (string)null);
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyItemAlias", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("SourceId");
+
+                    b.ToTable("PluggyItemAlias");
                 });
 
             modelBuilder.Entity("HouseholdExpenseManager.Api.Data.Ingestion.IngestionAccountLink", b =>
@@ -409,7 +487,7 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.ToTable("ImportBatchItems", t =>
                         {
-                            t.HasCheckConstraint("CK_ImportBatchItems_Status", "\"Status\" IN ('Pending', 'Imported', 'AlreadyImported', 'Provisional', 'NeedsReview', 'PossibleDuplicate', 'Invalid', 'Failed')");
+                            t.HasCheckConstraint("CK_ImportBatchItems_Status", "\"Status\" IN ('Pending', 'Imported', 'AlreadyImported', 'Provisional', 'NeedsReview', 'PossibleDuplicate', 'Invalid', 'Failed', 'ReviewedOutsideLedger')");
                         });
                 });
 
@@ -438,6 +516,13 @@ namespace HouseholdExpenseManager.Api.Migrations
 
                     b.Property<int>("LastObservedItemNumber")
                         .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("OperationReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedOperation")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<int?>("TransactionId")
                         .HasColumnType("integer");
@@ -731,6 +816,15 @@ namespace HouseholdExpenseManager.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnectAttempt", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Entities.PersonalWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", b =>
                 {
                     b.HasOne("HouseholdExpenseManager.Api.Data.Ingestion.IngestionSource", null)
@@ -746,6 +840,16 @@ namespace HouseholdExpenseManager.Api.Migrations
                     b.HasOne("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", null)
                         .WithMany()
                         .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyItemAlias", b =>
+                {
+                    b.HasOne("HouseholdExpenseManager.Api.Adapters.Pluggy.PluggyConnection", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .HasPrincipalKey("SourceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

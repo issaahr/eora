@@ -1,3 +1,4 @@
+using Npgsql;
 using HouseholdExpenseManager.Api.DTOs.Ingestion;
 using HouseholdExpenseManager.Api.Entities;
 using HouseholdExpenseManager.Api.Entities.Ingestion;
@@ -29,7 +30,12 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         }
         catch (DbUpdateException exception)
         {
-            throw new ImportWriteException(exception, exception is DbUpdateConcurrencyException);
+            throw new ImportWriteException(exception, exception is DbUpdateConcurrencyException ||
+                exception.InnerException is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: "IX_PluggyConnections_WorkspaceId_InstitutionKey" or "PK_PluggyConnections"
+                });
         }
         finally
         {
@@ -46,6 +52,10 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         await context.ImportBatches.AsNoTracking().Include(batch => batch.Items)
             .SingleOrDefaultAsync(batch => batch.WorkspaceId == WorkspaceId && batch.Id == id, cancellationToken)
         ?? throw new NotFoundException("Lote de importação não encontrado.");
+
+    public Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken) =>
+        context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.ObservationOrder == order)
+            .Select(batch => (Guid?)batch.Id).SingleOrDefaultAsync(cancellationToken);
 
     public Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken) =>
         context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.SpreadsheetKey == key)

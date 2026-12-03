@@ -7,6 +7,7 @@ internal enum PluggyOperation
 {
     Unspecified,
     Unrecognized,
+    Purchase,
     BillPayment,
     Cashback,
     Reversal,
@@ -43,6 +44,7 @@ internal static class PluggyWireValues
     internal static PluggyOperation ParseOperation(string? value) => value switch
     {
         null or "" => PluggyOperation.Unspecified,
+        "PAGAMENTO" => PluggyOperation.Purchase,
         "PAGAMENTO_FATURA" => PluggyOperation.BillPayment,
         "CASHBACK" => PluggyOperation.Cashback,
         "ESTORNO" => PluggyOperation.Reversal,
@@ -58,8 +60,12 @@ internal static class PluggyWireValues
         _ => PluggyItemState.Unavailable
     };
 
+    internal static bool IsBillPaymentCategory(string? value) => value == "Credit card payment";
+
     internal static bool IsInstallmentPayment(string? value) => value is "INSTALLMENT" or "A_PRAZO";
 
     internal static bool TriggersSync(string? value) => value is "item/updated" or "item/created" or "item/error" or
         "transactions/created" or "transactions/updated";
+
+    internal static bool ReportsConnectedItem(string? value) => value is "item/created" or "item/updated";
 }

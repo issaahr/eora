@@ -72,19 +72,54 @@ Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__
 Na demonstração pública, use um banco separado e um espaço fictício por visitante.
 Gere as imagens com `docker build -t eora-api ./backend` e
 `docker build --target production -t eora-web ./frontend`. Aplique as migrations antes de
-liberar tráfego. Configure a API em `Production` com `Demo__Enabled=true`,
+liberar tráfego. Configure a API em `Production` com `BankConnections__Profile=Demo`,
 `Swagger__Enabled=true`, `AllowedHosts` para o domínio publicado, o proxy imediato em
 `Security__TrustedProxies__0` e um volume persistente em `Security__DataProtectionKeyPath`.
 Forneça a conexão do banco pelo gerenciador de segredos. Na borda HTTPS, encaminhe `/api`,
 `/swagger` e `/health` à API e as demais rotas ao frontend na mesma origem. O proxy fornece
 `X-Forwarded-For` e `X-Forwarded-Proto`.
 
-O Pluggy Sandbox pode ser testado localmente com um item fictício, mantendo as portas em
-loopback. O guia cobre a obtenção de cada variável, o vínculo por usuário e a conferência
-do lote. [Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
+O fluxo básico do Sandbox pode ser testado localmente pela interface, mantendo as portas em
+loopback. O guia cobre a configuração do widget, a reconexão e a conferência dos lotes.
+[Guia do Pluggy Sandbox](../docs/pluggy-sandbox.md)
+
+Veja os valores anteriores e atuais, a identificação de origens antigas e a publicação em [Perfis de conexão](../docs/bank-connections.md).
+
+### API de conexões bancárias
+
+Com o Sandbox habilitado, autentique um usuário fictício conforme [Acesso individual](#acesso-individual).
+Use sua sessão, o cabeçalho `X-CSRF-Token` e `Content-Type: application/json` nos dois POSTs.
+
+1. Envie `{}` em `POST /api/pluggy/connect/attempts` e abra o widget com o `token` devolvido.
+2. Ao autorizar o banco no widget, envie `{"itemId":"9ba4634a-2374-4968-bb27-97cecda0d5d1"}` a
+   `POST /api/pluggy/connect/attempts/{attemptId}/complete`. Substitua o UUID de exemplo pelo item
+   retornado pelo widget e use o `attemptId` do primeiro passo. Após um retorno OAuth,
+   a conclusão pode receber `{}` e aguarda o evento assinado quando ainda não souber o item.
+3. Consulte `GET /api/pluggy/status` e use o `sourceId` retornado para reconectar. Envie
+   `{"sourceId":"5725c054-1f9f-4cbb-95e2-f7b500c7e165"}` no primeiro POST usando o ID
+   da sua conexão fictícia. O widget recebe o item existente em `updateItem`. Depois da
+   autorização, repita o segundo passo e confira que o `sourceId` permaneceu igual. A API
+   responde `409` até a Pluggy registrar uma leitura posterior ao início da tentativa de reconexão.
+
+O Swagger descreve os retornos dessas rotas. A homologação do redirecionamento OAuth
+usa a instalação HTTPS configurada no [guia do Sandbox](../docs/pluggy-sandbox.md#homologação-privada-do-retorno-oauth-com-sandbox).
 
 A prova com Meu Pluggy pessoal é feita localmente pelo titular, com registro apenas das
 conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)
+
+### Vínculo pessoal e releitura
+
+Em uma instalação pessoal, entre como titular. `GET /api/session` retorna `personalLinkEnabled`. Em Sandbox e Pluggy regular, `pluggyEnabled` habilita o widget. A sessão da demo expõe `demoEnabled`.
+
+Envie o corpo fictício abaixo em `POST /api/pluggy/personal` com sessão e CSRF. Substitua o ID pelo item autorizado na aplicação. O código COMPE é opcional quando as contas comprovam a instituição. Para renovar, inclua o `sourceId` interno devolvido pelo vínculo anterior. O serviço retorna `409` se outra origem já representar o banco ou se as referências precisarem de reconciliação.
+
+```json
+{"itemId":"aaaa0000-0000-4000-8000-000000000001","institutionCode":"341"}
+```
+
+No lote fictício, consulte `GET /api/imports/{batchId}`. Se um item oferecer `Purchase` em `operationChoices`, envie `{"decision":"Purchase"}` em `POST /api/imports/{batchId}/items/{number}/operation`. A resposta traz `billingMonthReview` quando há um mês a decidir. `CreditCashback` registra uma receita. As opções `RecordBillPayment`, `RecordReversal` e `RecordAdjustment` registram explicitamente a decisão fora do consolidado. O estorno pode exigir corrigir a compra correspondente. A decisão acompanha a referência nos próximos lotes.
+
+Envie `POST /api/imports/{batchId}/retry` duas vezes. Nos lotes Pluggy com cartões pendentes, o servidor consulta a origem e remapeia por conta e movimento. Uma origem em outro perfil, aguardando identificação ou com dois IDs do provedor para a mesma referência retorna `409`. Falha de leitura retorna `502`. Se a origem devolver 18 de 19 movimentos elegíveis, a resposta traz, por exemplo, `"refresh":{"reobserved":18,"missingItems":[19]}`. O número identifica o item no lote. Sua tentativa, histórico e decisões ficam preservados. Confira o ID do lote, os lançamentos e o mês já escolhido. Em revisões substituídas, `currentReviewBatch` aponta para o lote atual. Para compras sem mês, `monthIssue` distingue previsões conflitantes, fatura não recuperada e ausência de um único ciclo histórico. Na renovação, o campo opcional `mappings[].window` registra a conferência dos IDs fora da janela e das novas entradas. O [roteiro de reconexão](../docs/bank-connections.md#conferir-referências-alteradas) mostra como enviar a decisão no widget ou no vínculo pessoal. A consulta de conexões indica a origem da identificação do banco em `institutionDeclared` e informa em `canReconnect` se a sessão pode oferecer a reconexão para aquela origem.
 
 ### Revisão do mês de uma compra de cartão
 

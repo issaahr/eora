@@ -25,9 +25,11 @@
     "@mui/icons-material": "9.2.0",
     "@mui/material": "9.2.0",
     "axios": "1.21.1",
+    "pluggy-js": "0.19.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-hook-form": "7.83.0",
+    "react-pluggy-connect": "2.12.0",
     "react-router-dom": "7.18.7",
     "zod": "4.6.7"
   },

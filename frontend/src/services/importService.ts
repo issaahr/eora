@@ -1,8 +1,12 @@
 import type {
+  BankAccountAlias,
+  BankConnectSession,
   BankSyncStatus,
+  CardOperationDecision,
   ImportBatchDetail,
   ImportBatchPage,
   ImportReviewRequest,
+  PersonalBankLink,
   ReviewCardMonthBatchRequest,
   ReviewCardMonthRequest,
   SpreadsheetInspection,
@@ -27,6 +31,21 @@ export const importService = {
   async getBankSyncStatus(signal: AbortSignal) {
     const { data } = await api.get<BankSyncStatus[]>('/api/pluggy/status', { signal });
     return data;
+  },
+  async startBankConnection(sourceId?: string) {
+    const { data } = await api.post<BankConnectSession>('/api/pluggy/connect/attempts', sourceId ? { sourceId } : {});
+    return data;
+  },
+  async linkPersonal(request: PersonalBankLink) {
+    await api.post('/api/pluggy/personal', request);
+  },
+  async completeBankConnection(
+    attemptId: string,
+    itemId?: string,
+    institutionCode?: string,
+    mappings?: BankAccountAlias[],
+  ) {
+    await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, { itemId, institutionCode, mappings });
   },
   async runDemo(cycle: 1 | 2) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);
@@ -61,6 +80,10 @@ export const importService = {
   },
   async resolve(id: string, item: number, request: ImportReviewRequest) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${item}/resolve`, request);
+    return data;
+  },
+  async reviewOperation(id: string, number: number, decision: CardOperationDecision) {
+    const { data } = await api.post<ImportBatchDetail>(`${base}/${id}/items/${number}/operation`, { decision });
     return data;
   },
   async resolveSourceChange(id: string, item: number, acceptUpdate: boolean, version: number) {

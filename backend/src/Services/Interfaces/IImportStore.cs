@@ -8,12 +8,14 @@ namespace HouseholdExpenseManager.Api.Services.Interfaces;
 internal interface IImportStore
 {
     Guid WorkspaceId { get; }
+    /// <summary>Serializa gravações do espaço em uma transação e libera o rastreamento do EF ao concluir.</summary>
     Task InTransactionAsync(Func<Task> action, CancellationToken cancellationToken);
     Task SaveAsync(CancellationToken cancellationToken);
     void Add(ImportBatch batch);
     void Add(Transaction transaction);
     void Add(CardMonthDecision decision);
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
+    Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken);
     Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
     Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);
     Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken);

@@ -72,6 +72,7 @@ export function App() {
                 element={
                   <ImportsPage
                     demoEnabled={session.result.status === 'ready' && session.result.user.demoEnabled}
+                    personalLinkEnabled={session.result.status === 'ready' && session.result.user.personalLinkEnabled}
                     pluggyEnabled={session.result.status === 'ready' && session.result.user.pluggyEnabled}
                   />
                 }

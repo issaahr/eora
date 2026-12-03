@@ -1,3 +1,4 @@
+using HouseholdExpenseManager.Api.Configuration;
 using System.Security.Cryptography;
 using System.Text.Json;
 using HouseholdExpenseManager.Api.Data;
@@ -45,7 +46,11 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         DateTimeOffset started = clock.GetUtcNow();
         await database.Set<PluggyEventReceipt>().Where(receipt => receipt.ReceivedAt < started.AddDays(-7))
             .ExecuteDeleteAsync(cancellationToken);
-        var eligible = database.PluggyConnections.Where(connection => connection.NextAttemptAt <= started &&
+        var settings = scope.ServiceProvider.GetRequiredService<BankConnectionSettings>();
+        var profile = settings.Profile;
+        string? owner = settings.OwnerUsername?.ToUpperInvariant();
+        var eligible = database.PluggyConnections.Where(connection => connection.Status != PluggySyncStatus.AwaitingReconciliation &&
+            connection.Profile == profile && connection.InstitutionKey != null && connection.NextAttemptAt <= started &&
             (connection.LeaseUntil == null || connection.LeaseUntil <= started));
         var connection = await eligible.AsNoTracking().OrderBy(connection => connection.NextAttemptAt)
             .FirstOrDefaultAsync(cancellationToken);
@@ -53,7 +58,8 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
 
         var lease = Guid.NewGuid();
         var leased = database.PluggyConnections.Where(entry => entry.ItemId == connection.ItemId && entry.LeaseId == lease);
-        if (await eligible.Where(entry => entry.ItemId == connection.ItemId).ExecuteUpdateAsync(update => update
+        if (await eligible.Where(entry => entry.ItemId == connection.ItemId && entry.CurrentItemId == connection.CurrentItemId &&
+                entry.ReferenceMap == connection.ReferenceMap).ExecuteUpdateAsync(update => update
                 .SetProperty(entry => entry.LeaseId, lease)
                 .SetProperty(entry => entry.LeaseUntil, started.Add(LeaseDuration)), cancellationToken) == 0)
         {
@@ -61,7 +67,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         }
 
         bool authorized = await database.Users.AnyAsync(user => user.Workspace.Id == connection.WorkspaceId &&
-            user.IsEnabled, cancellationToken);
+            user.IsEnabled && (profile != BankConnectionProfile.MeuPluggy || user.NormalizedUsername == owner), cancellationToken);
         var status = PluggySyncStatus.Ready;
         TimeSpan delay = SyncInterval;
         int failures = 0;
@@ -72,6 +78,10 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             if (!authorized) throw new PluggyReadException(reauthorizationRequired: true);
             scope.ServiceProvider.GetRequiredService<WorkspaceScope>().SetBackgroundWorkspace(connection.WorkspaceId);
             await ReadConnectionAsync(scope.ServiceProvider, connection, started, attempt.Token);
+        }
+        catch (Exception error) when (error is ContinuityConflict or PluggyMovementAliasConflict)
+        {
+            status = PluggySyncStatus.AwaitingReconciliation;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -90,12 +100,16 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         await leased.ExecuteUpdateAsync(update => update
             .SetProperty(entry => entry.LeaseId, (Guid?)null)
             .SetProperty(entry => entry.LeaseUntil, (DateTimeOffset?)null)
-            .SetProperty(entry => entry.Status, status)
+            .SetProperty(entry => entry.Status, entry => entry.Status == PluggySyncStatus.AwaitingReconciliation
+                ? PluggySyncStatus.AwaitingReconciliation : status)
             .SetProperty(entry => entry.ConsecutiveFailures, failures)
-            .SetProperty(entry => entry.LastSuccessAt, entry => status == PluggySyncStatus.Ready ? started : entry.LastSuccessAt)
+            .SetProperty(entry => entry.LastSuccessAt, entry => status == PluggySyncStatus.Ready && entry.Status != PluggySyncStatus.AwaitingReconciliation
+                ? started : entry.LastSuccessAt)
             .SetProperty(entry => entry.NextAttemptAt, entry => entry.LastSignalAt > started ? completed : next), cancellationToken);
         return true;
     }
+
+    private sealed class ContinuityConflict : Exception;
 
     private static async Task ReadConnectionAsync(IServiceProvider services, PluggyConnection connection,
         DateTimeOffset started, CancellationToken cancellationToken)
@@ -105,39 +119,62 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         var accounts = services.GetRequiredService<IAccountService>();
         var imports = services.GetRequiredService<IImportService>();
         var store = services.GetRequiredService<IImportStore>();
-        var connector = await client.EnsureSandboxItemAsync(connection.ItemId, started, cancellationToken);
+        var connector = (await client.ReadAuthorizedItemAsync(connection.CurrentItemId ?? connection.ItemId, started, cancellationToken)).Connector!;
+        var database = services.GetRequiredService<AppDbContext>();
+        if (connection.ConnectorId != connector.Id) throw new PluggyReadException(reauthorizationRequired: true);
         bool fullRefresh = connection.LastSuccessAt is null || connection.LastSignalAt > connection.LastSuccessAt;
         DateTimeOffset? createdAfter = fullRefresh ? null : connection.LastSuccessAt - WatermarkOverlap;
-        await foreach (var account in client.ReadAccountsAsync(connection.ItemId, cancellationToken))
+        var map = PluggyReferenceMap.Read(connection.ReferenceMap);
+        PluggyReferenceReconciliation.Snapshot? verified = null;
+        var existing = await database.IngestionAccountLinks.Where(a => a.SourceId == connection.SourceId &&
+            a.WorkspaceId == connection.WorkspaceId).ToDictionaryAsync(a => a.ExternalAccountRef, a => a.Kind, cancellationToken);
+        async Task VerifyWindowAsync()
         {
-            if (account.ItemId != connection.ItemId || account.Id == Guid.Empty) throw new PluggyReadException();
+            if (verified != null) return;
+            var reconciliation = services.GetRequiredService<PluggyReferenceReconciliation>();
+            try
+            {
+                verified = await reconciliation.ObserveAsync(connection.CurrentItemId ?? connection.ItemId,
+                    connection.ReferenceMap, null, cancellationToken);
+                await reconciliation.ValidateAsync(connection.SourceId, verified, cancellationToken);
+            }
+            catch (Exceptions.ConflictException) { throw new ContinuityConflict(); }
+        }
+        await foreach (var account in client.ReadAccountsAsync(connection.CurrentItemId ?? connection.ItemId, cancellationToken))
+        {
+            if (account.ItemId != (connection.CurrentItemId ?? connection.ItemId) || account.Id == Guid.Empty) throw new PluggyReadException();
             var kind = PluggyWireValues.ParseAccountKind(account.Type, account.Subtype);
             if (kind == IngestionAccountKind.Unclassified) continue;
-            string externalAccount = account.Id.ToString("D");
+            var canonicalAccount = map.Account(account.Id);
+            string externalAccount = canonicalAccount.ToString("D");
+            if (existing.Count != 0 && (!existing.TryGetValue(externalAccount, out var previousKind) || previousKind != kind))
+                await VerifyWindowAsync();
+            if (verified != null && (!verified.Accounts.TryGetValue(canonicalAccount, out var verifiedKind) || verifiedKind != kind))
+                throw new ContinuityConflict();
             await store.InTransactionAsync(async () =>
             {
                 if (await references.ResolveAccountAsync(connection.SourceId, externalAccount, cancellationToken) is not null) return;
-                var added = await accounts.CreateAsync(new(kind == IngestionAccountKind.CreditCard
-                    ? "Cartão Pluggy" : "Conta Pluggy", kind), cancellationToken);
-                await references.BindAccountAsync(connection.SourceId, externalAccount, added.Id, kind, cancellationToken);
+                int accountId = (await accounts.CreateAsync(new(
+                    kind == IngestionAccountKind.CreditCard ? "Cartão Pluggy" : "Conta Pluggy", kind), cancellationToken)).Id;
+                await references.BindAccountAsync(connection.SourceId, externalAccount, accountId, kind, cancellationToken);
             }, cancellationToken);
 
-            Dictionary<Guid, CardStatementCycle> bills = [];
-            if (kind == IngestionAccountKind.CreditCard)
+            Dictionary<Guid, CardStatementCycle> bills = kind == IngestionAccountKind.CreditCard
+                ? await client.ReadCyclesAsync(account.Id, cancellationToken) : [];
+            await foreach (var page in client.ReadUnambiguousTransactionsAsync(account.Id, createdAfter, map, cancellationToken))
             {
-                await foreach (var bill in client.ReadBillsAsync(account.Id, cancellationToken))
+                if (verified == null && existing.Count != 0)
                 {
-                    if (bill.Id != Guid.Empty && PluggyMovementMapper.CivilDate(bill.DueDate) is DateOnly due &&
-                        due != DateOnly.MinValue)
-                    {
-                        bills[bill.Id] = new(PluggyMovementMapper.CivilDate(bill.BillClosingDate), due);
-                    }
+                    var ids = page.Select(m => map.Movement(account.Id, m.Id).ToString("D")).Distinct().ToArray();
+                    int known = await database.IngestionMovementReferences.CountAsync(r => r.SourceId == connection.SourceId &&
+                        r.WorkspaceId == connection.WorkspaceId && r.ExternalAccountRef == externalAccount &&
+                        ids.Contains(r.ExternalMovementRef), cancellationToken);
+                    if (known != ids.Length) await VerifyWindowAsync();
                 }
-            }
-            await foreach (var page in client.ReadTransactionsAsync(account.Id, createdAfter, cancellationToken))
-            {
-                foreach (var chunk in page.Select(movement => PluggyMovementMapper.Map(connection.SourceId, account, kind,
-                    movement, bills, connector)).Chunk(ImportBatchRules.MaxMovements))
+                if (verified != null && page.Any(m => !verified.Movements[canonicalAccount].Contains(map.Movement(account.Id, m.Id))))
+                    throw new ContinuityConflict();
+                foreach (var chunk in page.Select(movement => map.Translate(account.Id, movement.Id, PluggyMovementMapper.Map(connection.SourceId, account, kind,
+                    movement, bills, connector))).Chunk(ImportBatchRules.MaxMovements))
                 {
                     await ProcessChunkAsync(services, imports, store, connection, chunk, cancellationToken);
                 }

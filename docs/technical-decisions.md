@@ -108,7 +108,11 @@ A conexão bancária ou o lote de planilha determina o espaço pessoal de destin
 
 O [contrato interno de ingestão](ingestion-contract.md) define os campos normalizados, as referências da origem e os estados de confirmação da fatura.
 
-Na homologação, `PluggyConnection` vincula um item Sandbox e uma origem de ingestão ao espaço. O worker abre um escopo novo e resolve o espaço a partir desse vínculo. O webhook assinado guarda apenas os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. Veja o [README do backend](../backend/README.md#publicação-e-pluggy-sandbox).
+A API resolve o perfil uma vez no startup. As capacidades da sessão, o widget, o simulador, o worker e os endpoints usam essa decisão. Uma origem Pluggy guarda o canal e a instituição verificada ou declarada. O PostgreSQL serializa a decisão no espaço e tem índice único por espaço e instituição. Uma tentativa de widget guarda o canal e verifica item, usuário da tentativa e retorno assinado. O token de criação solicita `avoidDuplicates`.
+
+O Sandbox usa a identidade de seu conector fictício. Nos canais reais, o adaptador lê o código COMPE das contas quando os dados convergem e pede confirmação quando falta uma identidade única. O conector pessoal representa o intermediário. A troca do item pessoal conserva a origem interna e o registro dos itens anteriores. Referências ambíguas exigem conferência antes de retomar a leitura. [Migração e autorização](bank-connections.md)
+
+O worker abre um escopo novo e resolve o espaço a partir do vínculo. O webhook assinado guarda os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. [README do backend](../backend/README.md#api-de-conexões-bancárias)
 
 `PluggyWireValues` concentra a tradução dos códigos textuais da API. As decisões de ingestão
 usam os enums do Eora para direção, tipo de conta e liquidação, e os enums do adaptador para

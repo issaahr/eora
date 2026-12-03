@@ -22,6 +22,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public DbSet<ManualEntryReceipt> ManualEntryReceipts => Set<ManualEntryReceipt>();
     internal DbSet<IngestionSource> IngestionSources => Set<IngestionSource>();
     internal DbSet<PluggyConnection> PluggyConnections => Set<PluggyConnection>();
+    internal DbSet<PluggyConnectAttempt> PluggyConnectAttempts => Set<PluggyConnectAttempt>();
     internal DbSet<IngestionAccountLink> IngestionAccountLinks => Set<IngestionAccountLink>();
     internal DbSet<IngestionMovementReference> IngestionMovementReferences => Set<IngestionMovementReference>();
     internal DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();

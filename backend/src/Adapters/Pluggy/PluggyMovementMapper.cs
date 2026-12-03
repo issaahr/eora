@@ -52,7 +52,8 @@ internal static class PluggyMovementMapper
         return new(sourceId, account.Id.ToString("D"), movement.Id.ToString("D"), date ?? DateOnly.MinValue,
             movement.Description ?? "", direction.GetValueOrDefault(), Math.Abs(movement.Amount),
             movement.CurrencyCode ?? account.CurrencyCode ?? "", PluggyWireValues.ParseSettlementStatus(movement.Status),
-            movement.Category, operation, card);
+            movement.Category, operation, card, StatementEvidence: cardAccount && card is null
+                ? MapCard(movement, date, statements) : null);
     }
 
     private static IngestionCardInput MapCard(PluggyTransaction movement, DateOnly? movementDate,
@@ -67,21 +68,30 @@ internal static class PluggyMovementMapper
         }
 
         DateOnly? posting = CivilDate(metadata?.BillPostDate);
-        DateOnly? explicitMonth = ForecastMonth(metadata?.BillForecastDate) ?? ForecastMonth(movement.BillForecastDate);
+        var metadataMonth = ForecastMonth(metadata?.BillForecastDate);
+        var transactionMonth = ForecastMonth(movement.BillForecastDate);
+        DateOnly? explicitMonth = metadataMonth ?? transactionMonth;
         // Uma parcela pode usar a data original da compra, que não identifica o ciclo da cobrança.
         bool useMovementDate = metadata is not { BillId: not null } &&
             metadata is not { InstallmentNumber: > 1 } && metadata is not { TotalInstallments: > 1 } &&
             !PluggyWireValues.IsInstallmentPayment(metadata?.PaymentType);
         DateOnly? inferred = CardStatementCycle.EstimateMonth(statements.Values, posting,
-            explicitMonth is null && useMovementDate ? movementDate : null);
-        DateOnly? forecast = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth
-            ? null : explicitMonth ?? inferred;
+            useMovementDate ? movementDate : null);
+        var forecast = explicitMonth ?? inferred;
+        var earliest = purchase ?? (useMovementDate ? movementDate : null);
+        bool conflict = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth ||
+            metadataMonth.HasValue && transactionMonth.HasValue && metadataMonth != transactionMonth ||
+            earliest.HasValue && forecast < CardStatementCycle.StartOfMonth(earliest.Value);
+        if (conflict) forecast = null;
+        StatementMonthIssue? issue = forecast.HasValue ? null : conflict ? StatementMonthIssue.ConflictingDates :
+            metadata?.BillId != null ? StatementMonthIssue.UnresolvedBill : StatementMonthIssue.HistoricalCycleUnavailable;
 
         BillingForecastEvidence? evidence = forecast is null ? null : explicitMonth.HasValue ? BillingForecastEvidence.ProviderForecast :
             posting.HasValue ? BillingForecastEvidence.StatementPostingDate : BillingForecastEvidence.MovementDate;
         return new(forecast.HasValue ? IngestionBillingStatus.Forecast : IngestionBillingStatus.Unknown,
             purchase, metadata?.InstallmentNumber, metadata?.TotalInstallments, ForecastBillingMonth: forecast,
-            ForecastEvidence: evidence, ForecastRuleVersion: evidence.HasValue ? CardStatementCycle.EstimationRuleVersion : null);
+            ForecastEvidence: evidence, ForecastRuleVersion: evidence.HasValue ? CardStatementCycle.EstimationRuleVersion : null,
+            MonthIssue: issue);
     }
 
     private static DateOnly? ForecastMonth(string? value)
@@ -93,13 +103,17 @@ internal static class PluggyMovementMapper
     private static IngestionOperationHint? ClassifyOperation(PluggyTransaction movement, bool cardAccount,
         IngestionDirection? direction, PluggyOperation operation, PluggyConnector connector)
     {
-        if (operation == PluggyOperation.BillPayment) return IngestionOperationHint.CardBillPayment;
+        if (operation == PluggyOperation.BillPayment ||
+            operation == PluggyOperation.Unspecified && PluggyWireValues.IsBillPaymentCategory(movement.Category) &&
+            (cardAccount ? direction == IngestionDirection.Credit : direction == IngestionDirection.Debit)) return IngestionOperationHint.CardBillPayment;
         if (!cardAccount) return null;
 
         return operation switch
         {
-            PluggyOperation.Cashback or PluggyOperation.Reversal => IngestionOperationHint.CardAdjustment,
-            PluggyOperation.Unspecified or PluggyOperation.Other or PluggyOperation.Fee when direction == IngestionDirection.Debit =>
+            PluggyOperation.Cashback => IngestionOperationHint.CardCashback,
+            PluggyOperation.Reversal => IngestionOperationHint.CardReversal,
+            PluggyOperation.Purchase => IngestionOperationHint.CardCharge,
+            PluggyOperation.Unspecified or PluggyOperation.Fee when direction == IngestionDirection.Debit =>
                 IngestionOperationHint.CardCharge,
             // O Sandbox básico pode enviar parcelas de compra como créditos negativos.
             PluggyOperation.Unspecified when connector is { IsSandbox: true, IsOpenFinance: false } &&

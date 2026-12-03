@@ -27,8 +27,10 @@ function Loading({ label }: { label: string }) {
 export function ImportsPage({
   demoEnabled = false,
   pluggyEnabled = false,
+  personalLinkEnabled = false,
 }: {
   demoEnabled?: boolean;
+  personalLinkEnabled?: boolean;
   pluggyEnabled?: boolean;
 }) {
   const [page, setPage] = useState(1);
@@ -78,7 +80,9 @@ export function ImportsPage({
             Importar planilha
           </Button>
         )}
-        {pluggyEnabled && <BankSyncPanel />}
+        {(pluggyEnabled || personalLinkEnabled) && (
+          <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />
+        )}
         {demoEnabled && (
           <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
             <Typography id="demo-sync-title" component="h2" variant="h3">
@@ -196,12 +200,22 @@ export function ImportsPage({
                   )}
                 </Stack>
                 {imports.busy && !review && <Loading label="Processando lote…" />}
+                {detail.refresh && (
+                  <Alert severity={detail.refresh.missingItems.length ? 'warning' : 'info'}>
+                    Movimentos reobservados: {detail.refresh.reobserved}. Ausentes: {detail.refresh.missingItems.length}
+                    .
+                    {detail.refresh.missingItems.length > 0 &&
+                      ` Itens preservados: ${detail.refresh.missingItems.join(', ')}. Confira as ações de revisão disponíveis em cada item.`}
+                  </Alert>
+                )}
                 <ImportBatchItems
                   items={detail.items}
                   disabled={imports.busy}
                   onResolveSourceChange={(number, accept, version) =>
                     void imports.resolveSourceChange(number, accept, version)
                   }
+                  onOpenBatch={showBatch}
+                  onReviewOperation={imports.reviewOperation}
                   onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
                   onReviewBillingMonth={imports.reviewBillingMonth}
                   onReviewBillingMonths={imports.reviewBillingMonths}

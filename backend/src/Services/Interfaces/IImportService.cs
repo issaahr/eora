@@ -49,7 +49,8 @@ public interface IImportService
     /// <param name="batchId">Identificador do lote previamente registrado.</param>
     /// <param name="cancellationToken">Sinal de cancelamento.</param>
     /// <returns>Resultado atualizado do lote.</returns>
-    Task<ImportBatchDetail> ProcessAsync(Guid batchId, CancellationToken cancellationToken);
+    /// <param name="skipItems">Números dos itens ausentes da releitura que conservam a tentativa anterior.</param>
+    Task<ImportBatchDetail> ProcessAsync(Guid batchId, CancellationToken cancellationToken, IReadOnlySet<int>? skipItems = null);
 
     /// <summary>Lista os lotes do espaço em páginas, dos mais recentes aos mais antigos.</summary>
     /// <param name="page">Número da página, a partir de um.</param>

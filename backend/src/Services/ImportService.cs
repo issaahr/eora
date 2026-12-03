@@ -48,12 +48,13 @@ internal sealed partial class ImportService(
     }
 
     /// <inheritdoc />
-    public async Task<ImportBatchDetail> ProcessAsync(Guid batchId, CancellationToken cancellationToken)
+    public async Task<ImportBatchDetail> ProcessAsync(Guid batchId, CancellationToken cancellationToken, IReadOnlySet<int>? skipItems = null)
     {
         var batch = await store.GetBatchAsync(batchId, cancellationToken);
         await store.MarkAttemptAsync(batchId, DateTimeOffset.UtcNow, cancellationToken);
         foreach (var item in batch.Items.Where(CanRetry).OrderBy(item => item.Number))
         {
+            if (skipItems?.Contains(item.Number) == true) continue;
             int originalAttempts = item.Attempts;
             try
             {

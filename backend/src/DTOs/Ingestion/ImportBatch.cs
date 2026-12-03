@@ -65,7 +65,9 @@ public sealed record ImportItemResult(
     IReadOnlyList<CardOperationDecision>? OperationChoices = null, CardOperationDecision? ReviewedOperation = null,
     DateOnly? SourceStatementMonth = null, Guid? CurrentReviewBatch = null, StatementMonthIssue? MonthIssue = null);
 
-public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
+public sealed record BatchRefreshResult(int Reobserved, IReadOnlyList<int> MissingItems);
+public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items,
+    BatchRefreshResult? Refresh = null);
 
 public sealed record ResolveImportItemRequest(ImportReviewDecision Decision, int? TransactionId);
 public sealed record ConfirmImportBillingDateRequest(DateOnly BillingDueDate);

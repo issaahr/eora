@@ -200,6 +200,14 @@ export function ImportsPage({
                   )}
                 </Stack>
                 {imports.busy && !review && <Loading label="Processando lote…" />}
+                {detail.refresh && (
+                  <Alert severity={detail.refresh.missingItems.length ? 'warning' : 'info'}>
+                    Movimentos reobservados: {detail.refresh.reobserved}. Ausentes: {detail.refresh.missingItems.length}
+                    .
+                    {detail.refresh.missingItems.length > 0 &&
+                      ` Itens preservados: ${detail.refresh.missingItems.join(', ')}.`}
+                  </Alert>
+                )}
                 <ImportBatchItems
                   items={detail.items}
                   disabled={imports.busy}

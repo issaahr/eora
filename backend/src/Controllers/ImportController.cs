@@ -132,16 +132,18 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
     public async Task<ActionResult<ImportBatchDetail>> Retry(Guid batchId, CancellationToken cancellationToken)
     {
+        BatchRefreshResult? refresh;
         try
         {
-            await bankRefresh.RefreshAsync(batchId, cancellationToken);
+            refresh = await bankRefresh.RefreshAsync(batchId, cancellationToken);
         }
         catch (Exception error) when (error is PluggyReadException or HttpRequestException or System.Text.Json.JsonException ||
             error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             return Problem(detail: "A origem não concluiu a releitura. Tente novamente.", statusCode: StatusCodes.Status502BadGateway);
         }
-        return Ok(await service.ProcessAsync(batchId, cancellationToken));
+        var detail = await service.ProcessAsync(batchId, cancellationToken, refresh?.MissingItems.ToHashSet());
+        return Ok(detail with { Refresh = refresh });
     }
 
     /// <summary>Resolve uma possível duplicata sem substituir o lançamento existente.</summary>

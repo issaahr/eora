@@ -144,7 +144,11 @@ export type ImportItem = {
   billingForecastEvidence?: BillingForecastEvidence | null;
 };
 
-export type ImportBatchDetail = { batch: ImportBatch; items: ImportItem[] };
+export type ImportBatchDetail = {
+  batch: ImportBatch;
+  items: ImportItem[];
+  refresh?: { reobserved: number; missingItems: number[] } | null;
+};
 
 export type ImportReviewRequest =
   { decision: 'MatchExisting'; transactionId: number } | { decision: 'KeepSeparate'; transactionId?: never };

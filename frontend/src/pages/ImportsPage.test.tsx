@@ -221,7 +221,9 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
     batch: { ...batch, appliedCount: 1, reviewCount: 0 },
     items: [{ ...detail.items[0], status: 'AlreadyImported', reason: null, matches: [] }, detail.items[1]],
   };
-  vi.mocked(api.post).mockResolvedValueOnce({ data: detail }).mockResolvedValueOnce({ data: resolved });
+  vi.mocked(api.post)
+    .mockResolvedValueOnce({ data: { ...detail, refresh: { reobserved: 18, missingItems: [19] } } })
+    .mockResolvedValueOnce({ data: resolved });
   const user = userEvent.setup();
   renderImports();
   const navigation = await screen.findByRole('navigation', { name: 'Navegação principal' });
@@ -229,6 +231,9 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
   await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
   await user.click(await screen.findByRole('button', { name: 'Reprocessar lote' }));
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/retry');
+  expect(await screen.findByText(/Movimentos reobservados: 18/)).toHaveTextContent(
+    'Ausentes: 1. Itens preservados: 19.',
+  );
   await user.click(await screen.findByRole('button', { name: 'Confirmar correspondência' }));
   const dialog = await screen.findByRole('dialog', { name: 'Confirmar correspondência?' });
   expect(api.post).toHaveBeenCalledTimes(1);

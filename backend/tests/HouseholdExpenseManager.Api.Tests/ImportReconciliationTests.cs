@@ -1023,6 +1023,19 @@ public sealed partial class ImportReconciliationTests
 
         var allBatches = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
         var basic = Assert.Single(allBatches.Items, b => b.ItemCount == 20);
+        sandbox.HideLastCredit = true;
+        var original = await client.GetFromJsonAsync<ImportBatchDetail>($"/api/imports/{basic.Id}");
+        var partial = await RetryAsync(client, basic.Id);
+        Assert.Equal(18, partial.Refresh!.Reobserved);
+        var missing = Assert.Single(partial.Refresh.MissingItems);
+        var saved = original!.Items.Single(i => i.Number == missing);
+        var absent = partial.Items.Single(i => i.Number == missing);
+        Assert.Equal(saved.Attempts, absent.Attempts);
+        Assert.Equal(saved.Status, absent.Status);
+        Assert.Equal(saved.ReviewedOperation, absent.ReviewedOperation);
+        Assert.Equal(saved.TransactionId, absent.TransactionId);
+        Assert.Equal(18, partial.Items.Count(i => i.Attempts > original.Items.Single(o => o.Number == i.Number).Attempts));
+        sandbox.HideLastCredit = false;
         sandbox.ReportPurchase = true;
         var refreshed = await RetryAsync(client, basic.Id);
         var purchase = Assert.Single(refreshed.Items, i => i.Issues.Any(issue => issue.Code == IngestionIssueCode.UnknownBillingMonth));
@@ -1268,6 +1281,7 @@ public sealed partial class ImportReconciliationTests
         internal Guid BasicItem { get; } = Guid.NewGuid();
         internal Guid OpenFinanceItem { get; } = Guid.NewGuid();
         internal int ConnectorId { get; } = Random.Shared.Next(100_000, 200_000);
+        internal bool HideLastCredit { get; set; }
         internal bool ReportPurchase { get; set; }
         internal bool ConfirmForecast { get; set; }
         internal HttpClient Client { get; }
@@ -1315,7 +1329,7 @@ public sealed partial class ImportReconciliationTests
         }
 
         private IEnumerable<object> BasicMovements() =>
-            ambiguousCredits.Select((id, index) => Movement(id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m,
+            ambiguousCredits.Take(ambiguousCredits.Length - (HideLastCredit ? 1 : 0)).Select((id, index) => Movement(id, basicCard, "Crédito sintético sem detalhes", "CREDIT", -23m,
                 operation: ReportPurchase && index == 0 ? "PAGAMENTO" : null))
                 .Append(Movement(basicPurchase, basicCard, "Parcela sintética", "CREDIT", -51.25m,
                     metadata: new { billId = basicBill, installmentNumber = 2, totalInstallments = 3 }));

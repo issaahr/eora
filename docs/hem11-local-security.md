@@ -66,4 +66,4 @@ if ($env:EORA_H11_PROJECT -match '^eora-hem11-[a-f0-9]{32}$' -and
 }
 ```
 
-Após encerrar o ensaio, o titular pode seguir o [roteiro pessoal de conferência da conta e do cartão](hem11-meu-pluggy-read-only.md).
+Após encerrar o ensaio, o titular pode seguir o [roteiro opcional de conferência da conta e do cartão](hem11-conferencia-conta-cartao.md).

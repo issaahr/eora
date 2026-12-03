@@ -1,6 +1,8 @@
-# HEM-11 · Prova local com uma conta e um cartão
+# HEM-11 · Conferência opcional com sua conta e seu cartão
 
-O titular compara duas leituras do Meu Pluggy com o extrato e as faturas do banco. A consulta ao banco é de leitura. Ao conectar o item em **Importar**, o Eora grava a origem, as contas, os lotes e os lançamentos no PostgreSQL da instalação privada. O resultado serve ao aceite da [HEM-11](https://github.com/issaahr/eora/issues/11) e à verificação ponta a ponta da [HEM-13](https://github.com/issaahr/eora/issues/13).
+**Esta conferência é opcional.** O Eora só lê os dados no banco. Ao autorizar a conexão em **Importar**, o Eora grava os lançamentos importados no Histórico da sua instalação local.
+
+O titular compara duas leituras do Meu Pluggy com o extrato e as faturas do banco. O resultado serve ao aceite da HEM-11 e à verificação ponta a ponta da HEM-13. [HEM-11](https://github.com/issaahr/eora/issues/11) · [HEM-13](https://github.com/issaahr/eora/issues/13)
 
 ## Preparar a amostra
 

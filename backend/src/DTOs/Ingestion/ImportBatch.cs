@@ -63,7 +63,7 @@ public sealed record ImportItemResult(
     ImportSourceChange? SourceChange = null, CardMonthReviewOption? BillingMonthReview = null,
     BillingForecastEvidence? BillingForecastEvidence = null,
     IReadOnlyList<CardOperationDecision>? OperationChoices = null, CardOperationDecision? ReviewedOperation = null,
-    DateOnly? SourceStatementMonth = null);
+    DateOnly? SourceStatementMonth = null, Guid? CurrentReviewBatch = null, StatementMonthIssue? MonthIssue = null);
 
 public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items);
 

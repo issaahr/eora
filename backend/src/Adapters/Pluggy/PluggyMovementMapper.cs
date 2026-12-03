@@ -68,23 +68,30 @@ internal static class PluggyMovementMapper
         }
 
         DateOnly? posting = CivilDate(metadata?.BillPostDate);
-        DateOnly? explicitMonth = ForecastMonth(metadata?.BillForecastDate) ?? ForecastMonth(movement.BillForecastDate);
+        var metadataMonth = ForecastMonth(metadata?.BillForecastDate);
+        var transactionMonth = ForecastMonth(movement.BillForecastDate);
+        DateOnly? explicitMonth = metadataMonth ?? transactionMonth;
         // Uma parcela pode usar a data original da compra, que não identifica o ciclo da cobrança.
         bool useMovementDate = metadata is not { BillId: not null } &&
             metadata is not { InstallmentNumber: > 1 } && metadata is not { TotalInstallments: > 1 } &&
             !PluggyWireValues.IsInstallmentPayment(metadata?.PaymentType);
         DateOnly? inferred = CardStatementCycle.EstimateMonth(statements.Values, posting,
             useMovementDate ? movementDate : null);
-        DateOnly? forecast = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth
-            ? null : explicitMonth ?? inferred;
-
-        if (purchase.HasValue && forecast < CardStatementCycle.StartOfMonth(purchase.Value)) forecast = null;
+        var forecast = explicitMonth ?? inferred;
+        var earliest = purchase ?? (useMovementDate ? movementDate : null);
+        bool conflict = inferred.HasValue && explicitMonth.HasValue && inferred != explicitMonth ||
+            metadataMonth.HasValue && transactionMonth.HasValue && metadataMonth != transactionMonth ||
+            earliest.HasValue && forecast < CardStatementCycle.StartOfMonth(earliest.Value);
+        if (conflict) forecast = null;
+        StatementMonthIssue? issue = forecast.HasValue ? null : conflict ? StatementMonthIssue.ConflictingDates :
+            metadata?.BillId != null ? StatementMonthIssue.UnresolvedBill : StatementMonthIssue.HistoricalCycleUnavailable;
 
         BillingForecastEvidence? evidence = forecast is null ? null : explicitMonth.HasValue ? BillingForecastEvidence.ProviderForecast :
             posting.HasValue ? BillingForecastEvidence.StatementPostingDate : BillingForecastEvidence.MovementDate;
         return new(forecast.HasValue ? IngestionBillingStatus.Forecast : IngestionBillingStatus.Unknown,
             purchase, metadata?.InstallmentNumber, metadata?.TotalInstallments, ForecastBillingMonth: forecast,
-            ForecastEvidence: evidence, ForecastRuleVersion: evidence.HasValue ? CardStatementCycle.EstimationRuleVersion : null);
+            ForecastEvidence: evidence, ForecastRuleVersion: evidence.HasValue ? CardStatementCycle.EstimationRuleVersion : null,
+            MonthIssue: issue);
     }
 
     private static DateOnly? ForecastMonth(string? value)

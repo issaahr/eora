@@ -47,6 +47,10 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .SingleOrDefaultAsync(batch => batch.WorkspaceId == WorkspaceId && batch.Id == id, cancellationToken)
         ?? throw new NotFoundException("Lote de importação não encontrado.");
 
+    public Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken) =>
+        context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.ObservationOrder == order)
+            .Select(batch => (Guid?)batch.Id).SingleOrDefaultAsync(cancellationToken);
+
     public Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken) =>
         context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.SpreadsheetKey == key)
             .Select(batch => (Guid?)batch.Id).SingleOrDefaultAsync(cancellationToken);

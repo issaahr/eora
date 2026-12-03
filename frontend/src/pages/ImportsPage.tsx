@@ -206,6 +206,7 @@ export function ImportsPage({
                   onResolveSourceChange={(number, accept, version) =>
                     void imports.resolveSourceChange(number, accept, version)
                   }
+                  onOpenBatch={showBatch}
                   onReviewOperation={imports.reviewOperation}
                   onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
                   onReviewBillingMonth={imports.reviewBillingMonth}

@@ -108,6 +108,22 @@ public sealed class PluggyMovementMapperTests
             CardStatementCycle.EstimateMonth(history, PluggyMovementMapper.CivilDate(posting), null));
     }
 
+    [Fact]
+    public void ConflictingForecastsRequireTheStatementMonth()
+    {
+        var account = CardAccount();
+        var movement = Movement(account, "DEBIT", 10) with
+        {
+            BillForecastDate = "2025-05-02",
+            CreditCardMetadata = new(null, null, null, null, BillForecastDate: "2025-06-01")
+        };
+        var mapped = PluggyMovementMapper.Map(Guid.NewGuid(), account, IngestionAccountKind.CreditCard, movement,
+            new Dictionary<Guid, CardStatementCycle>(), TestConnector(true, false));
+        Assert.Equal(IngestionOperationHint.CardCharge, mapped.OperationHint);
+        Assert.Equal(IngestionBillingStatus.Unknown, mapped.Card?.BillingStatus);
+        Assert.Equal(StatementMonthIssue.ConflictingDates, mapped.Card?.MonthIssue);
+    }
+
     private static PluggyAccount CardAccount() => new(Guid.NewGuid(), Guid.NewGuid(), "CREDIT", "CREDIT_CARD", "BRL");
 
     private static PluggyConnector TestConnector(bool sandbox, bool openFinance) =>

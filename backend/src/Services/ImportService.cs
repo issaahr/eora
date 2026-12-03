@@ -104,12 +104,15 @@ internal sealed partial class ImportService(
                         entry.BillingDueDate is null ? proposed.BillingDueDate : null)));
                 }
             }
-            var reviewReference = await GetSourceChangeReferenceAsync(item, movement, cancellationToken);
+            var choices = OperationChoices(item, movement, issues);
+            var reviewReference = choices.Length > 0 || CanConfirmBillingDate(item, movement, issues)
+                ? await store.GetReferenceAsync(movement, cancellationToken)
+                : await GetSourceChangeReferenceAsync(item, movement, cancellationToken);
             bool superseded = reviewReference is not null && IsSuperseded(item, reviewReference);
-            var change = reviewReference is not null && !superseded
+            var change = item.Reason == ImportItemReason.SourceMovementChanged && !superseded
                 ? await ReadSourceChangeAsync(item, movement, cancellationToken)
                 : null;
-            var choices = OperationChoices(item, movement, issues);
+            Guid? currentBatch = superseded ? await store.FindBatchByOrderAsync(reviewReference!.LastObservedBatchOrder, cancellationToken) : null;
             var reviewedOperation = movement.ReviewedOperation;
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
@@ -119,8 +122,8 @@ internal sealed partial class ImportService(
                 change is { } current
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))
                     : null, await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
-                movement.Card?.ForecastEvidence, choices, reviewedOperation,
-                MonthOf((movement.Card ?? movement.StatementEvidence)?.BillingDueDate)));
+                movement.Card?.ForecastEvidence, superseded ? [] : choices, reviewedOperation,
+                MonthOf((movement.Card ?? movement.StatementEvidence)?.BillingDueDate), currentBatch, movement.Card?.MonthIssue));
         }
         var summary = new ImportBatchSummary(batch.Id, batch.CreatedAt, batch.LastAttemptAt, results.Count,
             results.Count(item => item.Status is ImportItemStatus.Imported or ImportItemStatus.AlreadyImported),
@@ -313,6 +316,11 @@ internal sealed partial class ImportService(
             item.Payload = JsonSerializer.Serialize(movement);
             if (treatment is CardOperationDecision.RecordBillPayment or CardOperationDecision.RecordReversal or CardOperationDecision.RecordAdjustment)
             {
+                if (!IsSuperseded(item, reference))
+                {
+                    reference.LastObservedBatchOrder = item.Batch.ObservationOrder;
+                    reference.LastObservedItemNumber = item.Number;
+                }
                 item.Status = ImportItemStatus.ReviewedOutsideLedger;
                 item.Issues = null;
                 return;

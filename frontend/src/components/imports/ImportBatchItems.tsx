@@ -56,6 +56,12 @@ const messages: Partial<Record<ImportMessageCode, string>> = {
   InvalidMovementDate: 'Corrija a data do movimento na origem.',
 };
 
+const monthIssues: Record<NonNullable<ImportItem['monthIssue']>, string> = {
+  ConflictingDates: 'As datas da origem apontam para meses diferentes. Confira a fatura e escolha o mês.',
+  UnresolvedBill: 'A origem referenciou uma fatura sem vencimento disponível. Escolha o mês dessa fatura.',
+  HistoricalCycleUnavailable: 'Os fechamentos da época não delimitam um único mês para esta compra. Escolha a fatura.',
+};
+
 function messageFor(code: ImportMessageCode) {
   return Object.prototype.hasOwnProperty.call(messages, code)
     ? messages[code]
@@ -252,6 +258,7 @@ export function ImportBatchItems({
   onReview,
   onConfirmBillingDate,
   onReviewOperation,
+  onOpenBatch,
   onReviewBillingMonth,
   onReviewBillingMonths,
   onResolveSourceChange,
@@ -260,6 +267,7 @@ export function ImportBatchItems({
   disabled: boolean;
   onResolveSourceChange: (number: number, acceptUpdate: boolean, version: number) => void;
   onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
+  onOpenBatch: (id: string) => void;
   onReviewOperation: (number: number, decision: CardOperationDecision) => Promise<boolean>;
   onConfirmBillingDate: (number: number, billingDueDate: string) => void;
   onReviewBillingMonth: (number: number, request: ReviewCardMonthRequest) => Promise<boolean>;
@@ -306,9 +314,14 @@ export function ImportBatchItems({
                 <Typography key={`${field}:${code}`} color="text.secondary">
                   {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
                     ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
-                    : messageFor(code)}
+                    : code === 'UnknownBillingMonth' && item.monthIssue
+                      ? (monthIssues[item.monthIssue] ?? messageFor(code))
+                      : messageFor(code)}
                 </Typography>
               ))}
+            {item.currentReviewBatch && (
+              <Button onClick={() => onOpenBatch(item.currentReviewBatch!)}>Abrir revisão mais recente</Button>
+            )}
             {item.sourceStatementMonth && (
               <Typography>
                 Fatura identificada pela origem · {monthLabel(item.sourceStatementMonth.slice(0, 7))}

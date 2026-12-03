@@ -68,19 +68,14 @@ A previsão explícita da origem ou a data de lançamento na fatura dentro de um
 
 Ao confirmar que uma cobrança importada corresponde a um lançamento que ainda não tem vencimento, o Eora aplica o vencimento confirmado ao registro existente. O lançamento conserva o ID, a categoria e a data original da compra. O consolidado passa a usar o mês da fatura.
 
-O adaptador Pluggy interpreta os tipos explícitos de operação antes de classificar pela direção.
-`PAGAMENTO_FATURA` usa a conciliação de pagamentos. `CASHBACK` e `ESTORNO` permanecem em revisão
-como ajustes de cartão, fora do Livro-caixa e do consolidado, até haver um fluxo de conciliação
-para esses ajustes. No Sandbox básico, um crédito negativo sem tipo explícito pode ser
-interpretado como compra quando traz número e total válidos de parcelas. Sem essa evidência,
-o movimento segue para revisão.
+O adaptador interpreta a operação explícita em conjunto com o tipo de conta. No cartão, `PAGAMENTO` indica compra e `PAGAMENTO_FATURA` indica pagamento da fatura. Cashback e estorno conservam suas naturezas na revisão. O titular pode confirmar cashback como receita ou registrar estorno, ajuste ou pagamento fora das despesas. No Sandbox básico, um crédito negativo sem operação explícita exige outra evidência para identificar uma compra, como número e total válidos de parcelas. A pessoa pode resolver a natureza restante em Importar.
 
 O adaptador preserva `purchaseDate` quando disponível e usa o `dueDate` da fatura do mesmo
 cartão vinculada pelo `billId`. Sem vínculo resolvido, traduz `billForecastDate` para um mês
 provisório. Também pode estimar o mês com a data de lançamento na fatura e os fechamentos
 de dois meses consecutivos. Com apenas a data genérica da movimentação, a estimativa exige
 pelo menos três dias de margem em relação aos dois fechamentos e exclui movimentos com
-indicação de parcelamento ou referência de fatura sem vínculo. Uma divergência entre a
+indicação de parcelamento ou referência de fatura sem vínculo. Uma divergência entre campos de previsão ou entre a
 previsão da origem e o ciclo inferido pela data de lançamento na fatura segue para revisão.
 Credenciais, paginação, webhooks e campos do Pluggy ficam no adaptador da HEM-13.
 [Transações do Pluggy](https://docs.pluggy.ai/en/reference/transaction/transactions-retrieve) · [Faturas do Pluggy](https://docs.pluggy.ai/en/reference/bill/bills-retrieve) · [HEM-11](https://github.com/issaahr/eora/issues/11) · [HEM-13](https://github.com/issaahr/eora/issues/13)
@@ -221,3 +216,11 @@ O teste de contrato cadastra uma conta com um lançamento manual fictício e nor
 Ao repetir os movimentos em um novo contexto, a aplicação reconhece cada referência como existente e ainda entrega os candidatos à reconciliação. O Livro-caixa contém o lançamento manual original. A correspondência entre os três candidatos e o lançamento é responsabilidade da HEM-14. O leitor CSV do teste exercita o contrato interno. A HEM-15 oferece upload, prévia e validação por linha na área Importar. [Formato e modelos de planilha](spreadsheet-import.md)
 
 Os demais testes conferem o isolamento entre espaços, valores inválidos, itens em revisão e a transição de uma parcela prevista para confirmada com a mesma referência. Com PostgreSQL, verificam também vínculos e registros de movimento concorrentes.
+
+## Natureza do cartão e releitura
+
+A operação explícita do cartão precede a direção e o sinal. `PAGAMENTO` representa a operação de compra e `PAGAMENTO_FATURA` identifica liquidação de fatura. Cashback, estorno, tarifa e operação desconhecida seguem caminhos distintos no adaptador. Na ausência de operação, a categoria de pagamento da fatura só ajuda quando a direção e a conta são compatíveis. Um crédito negativo com descrição abreviada pode exigir identificação manual. [Contrato de transações da Pluggy](https://docs.pluggy.ai/en/reference/transaction/transactions-retrieve)
+
+A fatura recuperada pelo ID oferece evidência direta de vencimento. Uma previsão do provedor ou um intervalo entre fechamentos históricos pode sugerir um mês provisório. Fechamento isolado, conflito entre evidências e proximidade ambígua do fechamento aguardam a pessoa. A data de postagem oferece evidência mais específica que a data genérica. Compras sem mês ficam em Importar. O Histórico exclui as provisórias do consolidado até a confirmação. A decisão guarda fundamento, versão da regra, mês sugerido e mês selecionado quando disponíveis. [Ciclo da fatura](https://docs.pluggy.ai/en/docs/products/credit-card-bills)
+
+A API devolve as ações elegíveis em `operationChoices`. A decisão manual fica na referência da origem. O reprocessamento manual remapeia os itens de cartão do lote pela conta e pelo ID do movimento, dentro do perfil verificado. Um pagamento sem cobertura pode ser registrado como revisado fora do Livro-caixa, sem criar uma segunda despesa. [Exemplo HTTP](../backend/README.md#vínculo-pessoal-e-releitura)

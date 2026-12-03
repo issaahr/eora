@@ -47,17 +47,15 @@ O Compose lê as chaves do backend em `env/backend/.env`. Use o [modelo](../env/
 
 | Variável | Onde obter ou qual valor usar |
 | --- | --- |
-| `Pluggy__Enabled` | `true` para habilitar o conector local. |
-| `Pluggy__Mode` | `Sandbox`. É o padrão quando omitido. |
+| `BankConnections__Profile` | `PluggySandbox` para a homologação. |
 | `Pluggy__ClientId` | Client ID da aplicação Sandbox no Dashboard. |
 | `Pluggy__ClientSecret` | Segredo da aplicação Sandbox, exibido na geração. |
 | `Pluggy__WebhookSecret` | Segredo de assinatura completo da seção **Webhooks** da mesma aplicação. |
 | `Pluggy__SandboxConnectorId` | Inteiro de `connector.id` obtido no passo 3. |
 | `Pluggy__SandboxConnectorIds__0`, `__1`, … | Lista opcional de IDs fictícios adicionais. A numeração começa por `0`. |
-| `Demo__Enabled` | `false` durante o uso do conector. |
 | `Swagger__Enabled` | Opcional no Compose local, que já habilita o Swagger em `Development`. Use `true` se quiser habilitá-lo em `Production`. |
 
-No Dashboard, cadastre o domínio do frontend local em **Allowed Domains** da aplicação do widget. Use o mesmo host no navegador. Se estiver atualizando a versão do Eora, aplique a migration `PluggyConnectSessions` de acordo com o [guia de migrations](../backend/README.md#migrations) e reconstrua os serviços para obter o backend e o frontend novos. Ao mudar apenas a configuração do Pluggy, recrie só o backend. [Domínios autorizados do widget](https://docs.pluggy.ai/en/docs/security/connect-allowed-domains)
+No Dashboard, cadastre o domínio do frontend local em **Allowed Domains** da aplicação do widget. Use o mesmo host no navegador. Se estiver atualizando a versão do Eora, aplique as migrations disponíveis de acordo com o [guia de migrations](../backend/README.md#migrations) e reconstrua os serviços para obter o backend e o frontend novos. Ao mudar apenas a configuração do Pluggy, recrie só o backend. [Domínios autorizados do widget](https://docs.pluggy.ai/en/docs/security/connect-allowed-domains)
 
 ```powershell
 docker compose up -d --no-deps --force-recreate backend
@@ -100,9 +98,9 @@ O comando confere o conector do item, registra o vínculo no espaço do usuário
 
 - Configure `Pluggy__OAuthRedirectUri` com a URL HTTPS de **Importar** da instalação de homologação, como `https://homologacao.example.test/imports`. O Eora acrescenta o identificador da tentativa. Cadastre o domínio na aplicação da Pluggy e mantenha o acesso do Eora restrito. A Pluggy exige um domínio HTTPS para esse retorno. [Suporte OAuth](https://docs.pluggy.ai/en/docs/connect-widget/oauth-support)
 - No Dashboard, configure a URL HTTPS de `/api/pluggy/webhook` e o segredo de assinatura correspondente. O endpoint precisa estar acessível à Pluggy. Confira a entrega pelo HTTP `202` e use **Concluir conexão** após o redirecionamento. [Requisitos do webhook](https://docs.pluggy.ai/en/reference/webhooks#url-requirements)
-- Mantenha `Pluggy__Mode=Sandbox` nessa homologação e use apenas os itens fictícios do guia.
-- Na demonstração pública, mantenha `Pluggy__Enabled=false` e use o simulador com `Demo__Enabled=true`.
+- Mantenha `BankConnections__Profile=PluggySandbox` nessa homologação e use apenas os itens fictícios do guia.
+- Na demonstração pública, use `BankConnections__Profile=Demo` e um banco fictício próprio.
 
 ## Prova local com contas reais
 
-A prova de leitura de Itaú e Nubank com Meu Pluggy é local e depende do titular. Registre apenas a cobertura encontrada na [HEM-11](https://github.com/issaahr/eora/issues/11). A configuração `Pluggy__Mode=OpenFinance` destina-se aos conectores regulados diretos com lista de IDs explícita e segue pendente de validação com bancos reais.
+A prova de leitura de Itaú e Nubank com Meu Pluggy é local e depende do titular. Registre apenas a cobertura encontrada na [HEM-11](https://github.com/issaahr/eora/issues/11). A configuração `BankConnections__Profile=Pluggy` com `Pluggy__OpenFinanceConnectorIds` destina-se aos conectores regulados diretos com lista de IDs explícita e segue pendente de validação com bancos reais.

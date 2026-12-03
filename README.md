@@ -2,6 +2,8 @@
 
 Gerenciador privado de finanças pessoais.
 
+A instalação escolhe como oferecer conexões bancárias em Importar. Para configurar a demonstração pública, o Sandbox, o Meu Pluggy pessoal ou a integração regular, consulte o [guia de perfis e migração](docs/bank-connections.md).
+
 ## Stack
 
 <p align="center">

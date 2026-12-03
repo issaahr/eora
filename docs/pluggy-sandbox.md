@@ -77,13 +77,13 @@ Quando o fluxo OAuth volta para **Importar** fora do widget, use **Concluir cone
 Se precisar criar um usuário fictício do Eora, execute o comando abaixo e defina a senha no prompt. Pule esse comando se já tiver um usuário para o teste.
 
 ```powershell
-docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --create-user ana-teste
+docker compose exec backend dotnet Eora.Api.dll --create-user ana-teste
 ```
 
 Use o nome do usuário do **Eora** e o UUID copiado em **Connected Items**:
 
 ```powershell
-docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --link-pluggy ana-teste ITEM_SANDBOX
+docker compose exec backend dotnet Eora.Api.dll --link-pluggy ana-teste ITEM_SANDBOX
 ```
 
 O comando confere o conector do item, registra o vínculo no espaço do usuário e agenda a leitura. Entre no Eora com esse usuário, abra **Importar → Conexões bancárias**, clique em **Atualizar estado** e confira o lote. Repetir o vínculo com o mesmo usuário e item agenda outra leitura.

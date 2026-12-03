@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Rules;
+namespace Eora.Api.Rules;
 
 internal static class IngestionMovementRules
 {

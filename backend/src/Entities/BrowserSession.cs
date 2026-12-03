@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Entities;
+namespace Eora.Api.Entities;
 
 /// <summary>Sessão revogável de um navegador, identificada pelo hash de um token aleatório.</summary>
 public sealed class BrowserSession

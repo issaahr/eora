@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Rules;
+namespace Eora.Api.Rules;
 
 internal sealed record CardStatementCycle(DateOnly? ClosingDate, DateOnly DueDate)
 {

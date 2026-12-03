@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace HouseholdExpenseManager.Api.Security;
+namespace Eora.Api.Security;
 
 internal static class PasswordPrompt
 {

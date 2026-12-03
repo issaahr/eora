@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
 
-namespace HouseholdExpenseManager.Api.Middlewares;
+namespace Eora.Api.Middlewares;
 
 internal static class TrustedForwarding
 {

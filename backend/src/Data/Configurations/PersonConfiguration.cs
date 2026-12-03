@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.Entities;
 
-namespace HouseholdExpenseManager.Api.Data.Configurations;
+namespace Eora.Api.Data.Configurations;
 
 /// <summary>
 /// Mapeamento da entidade Person para a tabela do banco.

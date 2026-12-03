@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace HouseholdExpenseManager.Api.Entities;
+namespace Eora.Api.Entities;
 
 public sealed class Category
 {

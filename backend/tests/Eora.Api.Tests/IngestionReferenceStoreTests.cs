@@ -1,18 +1,18 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Ingestion;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services;
-using HouseholdExpenseManager.Api.Services.Interfaces;
-using HouseholdExpenseManager.Api.Validators.Ingestion;
+using Eora.Api.Data;
+using Eora.Api.Data.Ingestion;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Services;
+using Eora.Api.Services.Interfaces;
+using Eora.Api.Validators.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
-using static HouseholdExpenseManager.Api.Tests.Fixtures.IngestionTestDatabase;
+using static Eora.Api.Tests.Fixtures.IngestionTestDatabase;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed class IngestionReferenceStoreTests
 {

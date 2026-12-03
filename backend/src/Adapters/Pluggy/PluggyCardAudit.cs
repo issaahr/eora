@@ -1,10 +1,10 @@
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Data;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Enums;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal static class PluggyCardAudit
 {

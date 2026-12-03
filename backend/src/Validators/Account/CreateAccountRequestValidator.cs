@@ -1,7 +1,7 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Account.Request;
+using Eora.Api.DTOs.Account.Request;
 
-namespace HouseholdExpenseManager.Api.Validators.Account;
+namespace Eora.Api.Validators.Account;
 
 public sealed class CreateAccountRequestValidator : AbstractValidator<CreateAccountRequest>
 {

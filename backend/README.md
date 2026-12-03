@@ -150,7 +150,7 @@ preserva o lançamento. Se outra alteração invalidar a versão consultada, rec
 
 ## Acesso individual
 
-Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet HouseholdExpenseManager.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
+Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet Eora.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
 
 A sessão dura 30 dias a partir do login. O cookie persiste no navegador e o PostgreSQL mantém o registro de sessão. Sair revoga a sessão do navegador que efetuou a operação. O Compose guarda as chaves de proteção em volume próprio. Em outro ambiente, configure `Security__DataProtectionKeyPath` para um diretório persistente e restrinja o acesso à conta da API. Réplicas que atendem à mesma instalação devem usar o mesmo conjunto de chaves.
 
@@ -530,6 +530,6 @@ Para reproduzir o aceite com dados fictícios, aponte a aplicação para um Post
 ```powershell
 dotnet ef database update --project backend/src
 $env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj --filter FullyQualifiedName~ImportReconciliationTests
+dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter FullyQualifiedName~ImportReconciliationTests
 Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
 ```

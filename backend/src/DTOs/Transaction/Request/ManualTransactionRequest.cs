@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace HouseholdExpenseManager.Api.DTOs.Transaction.Request;
+namespace Eora.Api.DTOs.Transaction.Request;
 
 public record ManualTransactionRequest(
     int AccountId,

@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
-using HouseholdExpenseManager.Api.Controllers;
+using Eora.Api.Controllers;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
-namespace HouseholdExpenseManager.Api.Middlewares;
+namespace Eora.Api.Middlewares;
 
 internal sealed class ApiRequestLimits
 {

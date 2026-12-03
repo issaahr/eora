@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace HouseholdExpenseManager.Api.DTOs.CategoryLimit.Request;
+namespace Eora.Api.DTOs.CategoryLimit.Request;
 
 public sealed class CategoryLimitUsageQuery
 {

@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Data.Configurations;
+namespace Eora.Api.Data.Configurations;
 
 /// <summary>
 /// Define o mapeamento das contas no Entity Framework.

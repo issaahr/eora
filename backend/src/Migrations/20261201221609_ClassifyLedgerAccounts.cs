@@ -1,8 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace HouseholdExpenseManager.Api.Migrations
+namespace Eora.Api.Migrations
 {
     /// <inheritdoc />
     public partial class ClassifyLedgerAccounts : Migration

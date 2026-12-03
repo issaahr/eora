@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HouseholdExpenseManager.Api.Controllers;
+namespace Eora.Api.Controllers;
 
 /// <summary>Monitora e reprocessa os lotes registrados por adaptadores do espaço autenticado.</summary>
 [ApiController]

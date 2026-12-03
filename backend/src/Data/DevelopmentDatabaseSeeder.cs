@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Data;
+namespace Eora.Api.Data;
 
 public static class DevelopmentDatabaseSeeder
 {

@@ -1,15 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Services.Interfaces;
-using static HouseholdExpenseManager.Api.Services.ImportLedgerMovement;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Rules;
+using Eora.Api.Services.Interfaces;
+using static Eora.Api.Services.ImportLedgerMovement;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 internal sealed partial class ImportService(

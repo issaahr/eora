@@ -5,10 +5,10 @@ using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
-using HouseholdExpenseManager.Api.Exceptions;
-using static HouseholdExpenseManager.Api.Adapters.Spreadsheets.SpreadsheetReader;
+using Eora.Api.Exceptions;
+using static Eora.Api.Adapters.Spreadsheets.SpreadsheetReader;
 
-namespace HouseholdExpenseManager.Api.Adapters.Spreadsheets;
+namespace Eora.Api.Adapters.Spreadsheets;
 
 internal static class ExcelSpreadsheetReader
 {

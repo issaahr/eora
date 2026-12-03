@@ -1,7 +1,7 @@
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
+using Eora.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Response;
 
-namespace HouseholdExpenseManager.Api.Services.Interfaces;
+namespace Eora.Api.Services.Interfaces;
 
 /// <summary>Consulta o Livro-caixa e os agregados mensais do espaço pessoal.</summary>
 public interface ILedgerReadService

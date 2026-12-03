@@ -43,7 +43,7 @@
 ## Verificação
 
 - Antes de concluir alterações em adaptadores, ingestão ou contratos, revise no diff os `switch`, padrões e comparações com literais textuais. Quando um valor de conjunto fechado decidir um comportamento, confira se há um enum ou tipo reutilizável e se a conversão ocorre na fronteira. Cubra valores conhecidos, ausentes e desconhecidos quando eles produzirem resultados diferentes.
-- Rode `dotnet test backend/tests/HouseholdExpenseManager.Api.Tests/HouseholdExpenseManager.Api.Tests.csproj` a partir da raiz para verificar o backend.
+- Rode `dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj` a partir da raiz para verificar o backend.
 - Em `frontend/`, rode `npm run lint`, `npm run test:run` e `npm run build`.
 - Ao alterar um fluxo que atravessa a interface e a API, verifique o cenário de aceite com dados fictícios. O [README](README.md) explica como subir o ambiente com Docker Compose.
 - Ao alterar migrations, restrições ou consultas que dependem do banco, verifique também no PostgreSQL de desenvolvimento. Os testes de serviço com EF Core InMemory cobrem a lógica da aplicação. A validação do comportamento relacional cabe ao PostgreSQL.

@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Rules;
+namespace Eora.Api.Rules;
 
 /// <summary>Restrições das referências opacas recebidas dos adaptadores.</summary>
 public static class IngestionReferenceRules

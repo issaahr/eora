@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Entities;
+namespace Eora.Api.Entities;
 
 /// <summary>Identidade individual usada para entrar no Eora.</summary>
 public sealed class EoraUser

@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Configuration;
+namespace Eora.Api.Configuration;
 
 public enum BankConnectionProfile { Disabled, Demo, PluggySandbox, MeuPluggy, Pluggy }
 

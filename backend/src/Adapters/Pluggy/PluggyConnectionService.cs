@@ -1,11 +1,11 @@
-using HouseholdExpenseManager.Api.Configuration;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Configuration;
+using Eora.Api.Data;
+using Eora.Api.Enums;
+using Eora.Api.Exceptions;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Adapters.Pluggy;
+namespace Eora.Api.Adapters.Pluggy;
 
 internal sealed class PluggyConnectionService(AppDbContext database, PluggyClient client, PluggyOptions options,
     IImportStore store, IIngestionReferenceStore references, TimeProvider clock, PluggyReferenceReconciliation reconciliation)

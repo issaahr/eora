@@ -1,7 +1,7 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
+using Eora.Api.DTOs.Ingestion;
 
-namespace HouseholdExpenseManager.Api.Validators.Ingestion;
+namespace Eora.Api.Validators.Ingestion;
 
 public sealed class ConfirmImportBillingDateRequestValidator : AbstractValidator<ConfirmImportBillingDateRequest>
 {

@@ -1,11 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using HouseholdExpenseManager.Api.Data.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
-using HouseholdExpenseManager.Api.Security;
-using HouseholdExpenseManager.Api.Adapters.Pluggy;
+using Eora.Api.Data.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
+using Eora.Api.Security;
+using Eora.Api.Adapters.Pluggy;
 
-namespace HouseholdExpenseManager.Api.Data;
+namespace Eora.Api.Data;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, WorkspaceScope workspace) : DbContext(options)
 {

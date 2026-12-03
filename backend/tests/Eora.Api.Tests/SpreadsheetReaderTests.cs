@@ -2,12 +2,12 @@ using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
-using HouseholdExpenseManager.Api.Adapters.Spreadsheets;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Tests.Fixtures;
+using Eora.Api.Adapters.Spreadsheets;
+using Eora.Api.Exceptions;
+using Eora.Api.Tests.Fixtures;
 using Xunit;
 
-namespace HouseholdExpenseManager.Api.Tests;
+namespace Eora.Api.Tests;
 
 public sealed class SpreadsheetReaderTests
 {

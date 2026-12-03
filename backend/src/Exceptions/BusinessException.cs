@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Exceptions;
+namespace Eora.Api.Exceptions;
 
 /// <summary>
 /// Representa um erro de negócio.

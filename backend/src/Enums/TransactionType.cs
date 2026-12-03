@@ -1,4 +1,4 @@
-namespace HouseholdExpenseManager.Api.Enums;
+namespace Eora.Api.Enums;
 
 public enum TransactionType
 {

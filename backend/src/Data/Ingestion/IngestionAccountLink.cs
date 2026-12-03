@@ -1,6 +1,6 @@
-using HouseholdExpenseManager.Api.Enums;
+using Eora.Api.Enums;
 
-namespace HouseholdExpenseManager.Api.Data.Ingestion;
+namespace Eora.Api.Data.Ingestion;
 
 internal sealed class IngestionAccountLink
 {

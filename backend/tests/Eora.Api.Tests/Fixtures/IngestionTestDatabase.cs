@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Security;
+using Eora.Api.Data;
+using Eora.Api.Entities;
+using Eora.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Tests.Fixtures;
+namespace Eora.Api.Tests.Fixtures;
 
 internal static class IngestionTestDatabase
 {

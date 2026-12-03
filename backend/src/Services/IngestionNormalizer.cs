@@ -1,11 +1,11 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Ingestion;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Enums;
+using Eora.Api.Rules;
+using Eora.Api.Services.Interfaces;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 public sealed class IngestionNormalizer(

@@ -1,20 +1,20 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Configurations;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Request;
-using HouseholdExpenseManager.Api.DTOs.Transaction.Response;
-using HouseholdExpenseManager.Api.Enums;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Rules;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.Data.Configurations;
+using Eora.Api.DTOs.Transaction.Request;
+using Eora.Api.DTOs.Transaction.Response;
+using Eora.Api.Enums;
+using Eora.Api.Entities;
+using Eora.Api.Exceptions;
+using Eora.Api.Rules;
+using Eora.Api.Services.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <summary>
 /// Responsável pelos casos de uso relacionados às transações.

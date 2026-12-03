@@ -1,7 +1,7 @@
 using FluentValidation;
-using HouseholdExpenseManager.Api.DTOs.Category.Request;
+using Eora.Api.DTOs.Category.Request;
 
-namespace HouseholdExpenseManager.Api.Validators.Category;
+namespace Eora.Api.Validators.Category;
 
 public sealed class CreateCategoryRequestValidator : AbstractValidator<CreateCategoryRequest>
 {

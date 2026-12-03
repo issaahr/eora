@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Entities.Ingestion;
+using Eora.Api.Entities;
+using Eora.Api.Entities.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Data.Configurations;
+namespace Eora.Api.Data.Configurations;
 
 internal sealed class CardMonthDecisionConfiguration : IEntityTypeConfiguration<CardMonthDecision>
 {

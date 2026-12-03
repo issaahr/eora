@@ -1,14 +1,14 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Data.Configurations;
-using HouseholdExpenseManager.Api.DTOs.Category.Request;
-using HouseholdExpenseManager.Api.DTOs.Category.Response;
-using HouseholdExpenseManager.Api.Entities;
-using HouseholdExpenseManager.Api.Exceptions;
-using HouseholdExpenseManager.Api.Services.Interfaces;
+using Eora.Api.Data;
+using Eora.Api.Data.Configurations;
+using Eora.Api.DTOs.Category.Request;
+using Eora.Api.DTOs.Category.Response;
+using Eora.Api.Entities;
+using Eora.Api.Exceptions;
+using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace HouseholdExpenseManager.Api.Services;
+namespace Eora.Api.Services;
 
 /// <inheritdoc />
 public sealed class CategoryService(AppDbContext context) : ICategoryService

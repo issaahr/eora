@@ -1,9 +1,9 @@
-using HouseholdExpenseManager.Api.Data;
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.Data;
+using Eora.Api.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace HouseholdExpenseManager.Api.Security;
+namespace Eora.Api.Security;
 
 internal static class UserProvisioningCommand
 {

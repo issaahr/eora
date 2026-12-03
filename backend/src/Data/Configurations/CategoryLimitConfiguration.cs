@@ -1,8 +1,8 @@
-using HouseholdExpenseManager.Api.Entities;
+using Eora.Api.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace HouseholdExpenseManager.Api.Data.Configurations;
+namespace Eora.Api.Data.Configurations;
 
 /// <summary>Garante um único teto por categoria e impede vínculos entre espaços.</summary>
 public sealed class CategoryLimitConfiguration : IEntityTypeConfiguration<CategoryLimit>

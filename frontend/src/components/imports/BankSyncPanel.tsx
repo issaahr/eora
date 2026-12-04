@@ -9,6 +9,7 @@ import type { BankSyncStatus } from '../../types/imports';
 import { BankReferenceMappingField } from './BankReferenceMappingField';
 
 const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-connect')).PluggyConnect }));
+const pendingAuthorization = 'USER_AUTHORIZATION_PENDING';
 const resumeKey = 'pluggyAttempt';
 
 const labels: Record<BankSyncStatus['status'], string> = {
@@ -87,8 +88,10 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
   }
 
   async function complete(attemptId: string, itemId?: string) {
-    if (mapping.success && (await connection.complete({ attemptId, itemId }, code || undefined, mappings))) {
-      clearReturn();
+    if (!mapping.success) return;
+    const outcome = await connection.complete({ attemptId, itemId }, code || undefined, mappings);
+    if (outcome === 'expired' || outcome === 'completed') clearReturn();
+    if (outcome === 'completed') {
       setConnected(true);
       refresh();
     }
@@ -110,10 +113,25 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             connectorIds={session.connectorIds.length ? session.connectorIds : undefined}
             includeSandbox={session.sandbox}
             products={['ACCOUNTS', 'CREDIT_CARDS', 'TRANSACTIONS']}
-            forceAskForCredentials={Boolean(session.itemId)}
             onSuccess={({ item }) => complete(session.attemptId, item.id)}
             onClose={connection.dismissWidget}
-            onError={connection.widgetError}
+            onError={({ data }) => {
+              const item = data?.item;
+              if (
+                item &&
+                (item.executionStatus === pendingAuthorization || item.error?.code === pendingAuthorization)
+              ) {
+                connection.awaitBank(session.attemptId, item.id);
+                setParams(
+                  (current) => {
+                    const next = new URLSearchParams(current);
+                    next.set(resumeKey, session.attemptId);
+                    return next;
+                  },
+                  { replace: true },
+                );
+              } else connection.widgetError();
+            }}
             onLoadError={connection.widgetError}
           />
         </Suspense>
@@ -158,7 +176,10 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
         </Stack>
       ) : pending ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {(renewing || resumed.success) && mappingField}
+          {connection.pending?.awaitingBank && (
+            <Alert severity="info">Confirme a autorização no banco e volte para concluir a conexão.</Alert>
+          )}
+          {(renewing || (resumed.success && !connection.pending?.awaitingBank)) && mappingField}
           <TextField
             label="Código COMPE, se solicitado"
             value={code}

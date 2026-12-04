@@ -4,7 +4,7 @@ import { readApiFailure } from '../services/apiFailure';
 import { importService } from '../services/importService';
 import type { BankAccountAlias, BankConnectSession, PersonalBankLink } from '../types/imports';
 
-type PendingConnection = { attemptId: string; itemId?: string };
+type PendingConnection = { attemptId: string; itemId?: string; awaitingBank?: boolean };
 
 export function useBankConnection() {
   const [session, setSession] = useState<BankConnectSession>();
@@ -27,7 +27,7 @@ export function useBankConnection() {
   }
 
   async function complete(attempt: PendingConnection, institutionCode?: string, mappings?: BankAccountAlias[]) {
-    if (busy) return false;
+    if (busy) return;
     setSession(undefined);
     setBusy(true);
     setError(undefined);
@@ -35,12 +35,12 @@ export function useBankConnection() {
     try {
       await importService.completeBankConnection(attempt.attemptId, attempt.itemId, institutionCode, mappings);
       setPending(undefined);
-      return true;
+      return 'completed';
     } catch (error) {
       const failure = readApiFailure(error);
       if (failure.status === 404) setPending(undefined);
       setError(failure.detail || failureMessage(failure.status));
-      return false;
+      return failure.status === 404 ? 'expired' : 'retry';
     } finally {
       setBusy(false);
     }
@@ -67,6 +67,11 @@ export function useBankConnection() {
     error,
     start,
     complete,
+    awaitBank(attemptId: string, itemId: string) {
+      setSession(undefined);
+      setError(undefined);
+      setPending({ attemptId, itemId, awaitingBank: true });
+    },
     dismissWidget: () => setSession(undefined),
     dismissAttempt: () => {
       setPending(undefined);

@@ -16,6 +16,8 @@ Defina `BankConnections__Profile` no ambiente da API. Cada pessoa conserva seu e
 2. Confira `/health`, entre em **Importar** e confirme as ações da tabela. Se reutilizar um banco com origens anteriores, confira o diagnóstico abaixo antes de reconectar.
 3. Para o portfólio, use `Demo`, banco e volumes dedicados e usuários fictícios. O [README do backend](../backend/README.md#publicação-e-pluggy-sandbox) descreve a publicação.
 
+Se o widget pedir confirmação no aplicativo do banco, conclua a autorização lá e volte a **Importar → Concluir conexão**. O Eora consulta o estado do item no servidor. Na reconexão, o widget solicita credenciais conforme a exigência da instituição. [Renovação pelo widget](https://docs.pluggy.ai/en/docs/connect-widget/updating-item)
+
 ### Habilitar conectores regulares adicionais
 
 No perfil `Pluggy`, selecione no Dashboard os bancos que o widget deve oferecer. A seleção é da equipe Pluggy. Configure a URI de retorno HTTPS ao oferecer Open Finance. Sem listas locais, a API aceita itens autorizados dessa aplicação com canal regular identificado pelo provedor e exige retorno configurado para Open Finance. O filtro visual do Dashboard e as verificações do servidor têm funções distintas.

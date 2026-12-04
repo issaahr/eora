@@ -102,10 +102,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
 
   const session = connection.session;
   return (
-    <Stack component="section" aria-labelledby="bank-sync-title" spacing={2}>
-      <Typography id="bank-sync-title" component="h2" variant="h3">
-        Conexões bancárias
-      </Typography>
+    <Stack component="div" spacing={2}>
       {connection.error && !disconnecting && <Alert severity="error">{connection.error}</Alert>}
       {disconnecting && (
         <ConfirmDialog
@@ -226,25 +223,14 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             Dispensar
           </Button>
         </Stack>
-      ) : (
-        <Button
-          variant="outlined"
-          disabled={disabled}
-          sx={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            start();
-          }}
-        >
-          {result.status === 'ready' && result.data.length > 0 ? 'Conectar outro banco' : 'Conectar banco'}
-        </Button>
-      )}
+      ) : null}
       {result.status === 'loading' && <Typography role="status">Consultando sincronização…</Typography>}
       {result.status === 'error' && <Alert severity="error">Não foi possível consultar a sincronização.</Alert>}
       {result.status === 'ready' &&
         (result.data.length === 0 ? (
           <Typography>Nenhum banco conectado.</Typography>
         ) : (
-          <Stack component="ul" spacing={2} sx={{ m: 0, pl: 4 }}>
+          <Stack component="ul" spacing={2} sx={{ m: 0, pl: 0 }}>
             {result.data.map((bank) => (
               <Stack component="li" key={bank.sourceId}>
                 <Typography variant="subtitle1">
@@ -268,42 +254,56 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                     Última leitura em {dateTime.format(new Date(bank.lastSuccessAt))}
                   </Typography>
                 )}
-                <Button
-                  size="small"
-                  disabled={
-                    disabled ||
-                    Boolean(pending) ||
-                    !bank.canReconnect ||
-                    !Object.prototype.hasOwnProperty.call(labels, bank.status)
-                  }
-                  sx={{ alignSelf: 'flex-start' }}
-                  onClick={() => {
-                    start(bank.sourceId);
-                  }}
-                >
-                  Reconectar {bank.bankName ?? 'banco'}
-                </Button>
-                {bank.canReconnect &&
-                  bank.status !== 'Disconnected' &&
-                  bank.status !== 'IdentificationRequired' &&
-                  bank.status !== 'InactiveProfile' &&
-                  Object.prototype.hasOwnProperty.call(labels, bank.status) && (
-                    <Button
-                      size="small"
-                      disabled={disabled || Boolean(pending)}
-                      sx={{ alignSelf: 'flex-start' }}
-                      onClick={() => {
-                        connection.dismissAttempt();
-                        setDisconnecting(bank);
-                      }}
-                    >
-                      Desconectar {bank.bankName ?? 'banco'}
-                    </Button>
-                  )}
+                <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                  <Button
+                    size="small"
+                    disabled={
+                      disabled ||
+                      Boolean(pending) ||
+                      !bank.canReconnect ||
+                      !Object.prototype.hasOwnProperty.call(labels, bank.status)
+                    }
+                    sx={{ alignSelf: 'flex-start' }}
+                    onClick={() => {
+                      start(bank.sourceId);
+                    }}
+                  >
+                    Reconectar {bank.bankName ?? 'banco'}
+                  </Button>
+                  {bank.canReconnect &&
+                    bank.status !== 'Disconnected' &&
+                    bank.status !== 'IdentificationRequired' &&
+                    bank.status !== 'InactiveProfile' &&
+                    Object.prototype.hasOwnProperty.call(labels, bank.status) && (
+                      <Button
+                        size="small"
+                        disabled={disabled || Boolean(pending)}
+                        sx={{ alignSelf: 'flex-start' }}
+                        onClick={() => {
+                          connection.dismissAttempt();
+                          setDisconnecting(bank);
+                        }}
+                      >
+                        Desconectar {bank.bankName ?? 'banco'}
+                      </Button>
+                    )}
+                </Stack>
               </Stack>
             ))}
           </Stack>
         ))}
+      {!pending && !linkForm && (
+        <Button
+          variant="outlined"
+          disabled={disabled}
+          sx={{ alignSelf: 'flex-start' }}
+          onClick={() => {
+            start();
+          }}
+        >
+          {result.status === 'ready' && result.data.length > 0 ? 'Conectar outro banco' : 'Conectar banco'}
+        </Button>
+      )}
       <Button onClick={refresh} disabled={result.status === 'loading'} sx={{ alignSelf: 'flex-start' }}>
         Atualizar estado
       </Button>

@@ -1,4 +1,5 @@
-import { Alert, Button, CircularProgress, Divider, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Divider, Stack, Typography } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -8,6 +9,8 @@ import { ImportBatchItems } from '../components/imports/ImportBatchItems';
 import { SpreadsheetImportForm } from '../components/imports/SpreadsheetImportForm';
 import { useImports } from '../hooks/useImports';
 import type { ImportReviewRequest } from '../types/imports';
+
+const panelTitle = { pb: 2, borderBottom: '3px double', borderColor: 'text.primary' };
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
@@ -37,7 +40,7 @@ export function ImportsPage({
 }) {
   const [page, setPage] = useState(1);
   const [batchId, setBatchId] = useState<string>();
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadRevision, setUploadRevision] = useState(0);
   const [importRevision, setImportRevision] = useState(0);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const [review, setReview] = useState<{ number: number; request: ImportReviewRequest; matchLabel?: string }>();
@@ -56,7 +59,6 @@ export function ImportsPage({
   }, [importRevision]);
 
   function showBatch(id: string) {
-    setUploadOpen(false);
     setPage(1);
     setBatchId(id);
     setImportRevision((revision) => revision + 1);
@@ -70,116 +72,167 @@ export function ImportsPage({
   }
 
   return (
-    <FramedPanel labelledBy="imports-title">
-      <Stack spacing={4}>
-        <Typography id="imports-title" component="h1" variant="h1">
-          Importar
-        </Typography>
-        {uploadOpen ? (
-          <SpreadsheetImportForm onClose={() => setUploadOpen(false)} onImported={({ batch }) => showBatch(batch.id)} />
-        ) : (
-          <Button variant="contained" sx={{ alignSelf: { sm: 'flex-start' } }} onClick={() => setUploadOpen(true)}>
-            Importar planilha
-          </Button>
-        )}
-        {bankConfigurationUnavailable && (
-          <Alert severity="warning">
-            Conexão bancária indisponível. Peça ao administrador para conferir a configuração da API.
-          </Alert>
-        )}
-        {(pluggyEnabled || personalLinkEnabled) && (
-          <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />
-        )}
-        {demoEnabled && (
-          <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
-            <Typography id="demo-sync-title" component="h2" variant="h3">
-              Sincronização simulada
-            </Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <Button variant="outlined" disabled={imports.busy} onClick={() => void runDemo(1)}>
-                Simular primeira sincronização
-              </Button>
-              <Button variant="outlined" disabled={imports.busy} onClick={() => void runDemo(2)}>
-                Simular atualização
-              </Button>
-            </Stack>
-            {imports.demoError && (
-              <Alert severity="error">Não foi possível simular a sincronização. Tente novamente.</Alert>
-            )}
-          </Stack>
-        )}
-        {imports.list.status === 'loading' && <Loading label="Carregando lotes…" />}
-        {imports.list.status === 'error' && (
-          <Alert severity="error" action={<Button onClick={imports.refreshList}>Tentar novamente</Button>}>
-            Não foi possível carregar as importações.
-          </Alert>
-        )}
-        {list &&
-          (list.items.length === 0 ? (
-            <Typography role="status">{page === 1 ? 'Nenhuma importação registrada.' : 'Página sem lotes.'}</Typography>
-          ) : (
-            <Stack
-              component="ul"
-              divider={<Divider component="li" />}
-              spacing={2}
-              sx={{ listStyle: 'none', p: 0, m: 0 }}
-            >
-              {list.items.map((batch) => (
-                <Stack
-                  component="li"
-                  key={batch.id}
-                  direction={{ xs: 'column', sm: 'row' }}
-                  sx={{ gap: 2, justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
-                >
-                  <Stack>
-                    <Typography>Lote de {dateTime.format(new Date(batch.createdAt))}</Typography>
-                    <Typography color="text.secondary">
-                      {batch.appliedCount}/{batch.itemCount} aplicados · {batch.pendingCount} a processar ·{' '}
-                      {batch.reviewCount} em revisão · {batch.failureCount} falhas
+    <Stack spacing={6}>
+      <Typography component="h1" sx={visuallyHidden}>
+        Importar
+      </Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 57fr) minmax(0, 43fr)' },
+          gap: 6,
+        }}
+      >
+        <Stack spacing={6} sx={{ minWidth: 0 }}>
+          {(bankConfigurationUnavailable || pluggyEnabled || personalLinkEnabled || demoEnabled) && (
+            <FramedPanel labelledBy="bank-panel-title">
+              <Stack spacing={3}>
+                <Typography component="h2" id="bank-panel-title" variant="button" sx={panelTitle}>
+                  Conexão bancária
+                </Typography>
+                {bankConfigurationUnavailable && (
+                  <Alert severity="warning">
+                    Conexão bancária indisponível. Peça ao administrador para conferir a configuração da API.
+                  </Alert>
+                )}
+                {(pluggyEnabled || personalLinkEnabled) && (
+                  <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />
+                )}
+                {demoEnabled && (
+                  <Stack spacing={2} component="section" aria-labelledby="demo-sync-title">
+                    <Typography id="demo-sync-title" component="h2" variant="h3">
+                      Sincronização simulada
                     </Typography>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <Button variant="outlined" disabled={imports.busy} onClick={() => void runDemo(1)}>
+                        Simular primeira sincronização
+                      </Button>
+                      <Button variant="outlined" disabled={imports.busy} onClick={() => void runDemo(2)}>
+                        Simular atualização
+                      </Button>
+                    </Stack>
+                    {imports.demoError && (
+                      <Alert severity="error">Não foi possível simular a sincronização. Tente novamente.</Alert>
+                    )}
                   </Stack>
-                  <Button
-                    disabled={imports.busy}
-                    variant="outlined"
-                    aria-pressed={batchId === batch.id}
-                    onClick={() => setBatchId(batchId === batch.id ? undefined : batch.id)}
-                  >
-                    {batchId === batch.id ? 'Fechar lote' : 'Ver lote'}
-                  </Button>
+                )}
+              </Stack>
+            </FramedPanel>
+          )}
+          <FramedPanel labelledBy="spreadsheet-panel-title">
+            <Stack spacing={3}>
+              <Typography component="h2" id="spreadsheet-panel-title" variant="button" sx={panelTitle}>
+                Importar planilha
+              </Typography>
+              <SpreadsheetImportForm
+                key={uploadRevision}
+                onImported={({ batch }) => {
+                  setUploadRevision((value) => value + 1);
+                  showBatch(batch.id);
+                }}
+              />
+            </Stack>
+          </FramedPanel>
+        </Stack>
+        <FramedPanel labelledBy="recent-batches-title">
+          <Stack spacing={3}>
+            <Typography component="h2" id="recent-batches-title" variant="button" sx={panelTitle}>
+              Lotes recentes
+            </Typography>
+            {imports.list.status === 'loading' && <Loading label="Carregando lotes…" />}
+            {imports.list.status === 'error' && (
+              <Alert severity="error" action={<Button onClick={imports.refreshList}>Tentar novamente</Button>}>
+                Não foi possível carregar as importações.
+              </Alert>
+            )}
+            {list &&
+              (list.items.length === 0 ? (
+                <Typography role="status">
+                  {page === 1 ? 'Nenhuma importação registrada.' : 'Página sem lotes.'}
+                </Typography>
+              ) : (
+                <Stack
+                  component="ul"
+                  divider={<Divider component="li" />}
+                  spacing={2}
+                  sx={{ listStyle: 'none', p: 0, m: 0 }}
+                >
+                  {list.items.map((batch) => (
+                    <Stack component="li" key={batch.id} spacing={2}>
+                      <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
+                        <Typography>Lote de {dateTime.format(new Date(batch.createdAt))}</Typography>
+                        <Button
+                          disabled={imports.busy}
+                          sx={{ flexShrink: 0 }}
+                          aria-pressed={batchId === batch.id}
+                          onClick={() => {
+                            setBatchId(batchId === batch.id ? undefined : batch.id);
+                            setImportRevision((value) => value + 1);
+                          }}
+                        >
+                          {batchId === batch.id ? 'Fechar lote' : 'Ver lote'}
+                        </Button>
+                      </Stack>
+                      <Typography
+                        sx={{
+                          px: 2,
+                          py: 1,
+                          border: '1px solid',
+                          overflowWrap: 'anywhere',
+                          color: batch.failureCount
+                            ? 'error.main'
+                            : batch.reviewCount || batch.pendingCount
+                              ? 'warning.main'
+                              : 'success.main',
+                        }}
+                      >
+                        {[
+                          batch.failureCount > 0 && `${batch.failureCount} com falha`,
+                          batch.reviewCount > 0 && `${batch.reviewCount} em revisão`,
+                          batch.pendingCount > 0 && `${batch.pendingCount} a processar`,
+                          `${batch.appliedCount} de ${batch.itemCount} aplicados`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Typography>
+                    </Stack>
+                  ))}
                 </Stack>
               ))}
-            </Stack>
-          ))}
-        {list && (page > 1 || list.hasNext) && (
-          <Stack
-            component="nav"
-            aria-label="Páginas de lotes"
-            direction="row"
-            spacing={2}
-            sx={{ alignItems: 'center' }}
-          >
-            <Button
-              disabled={imports.busy || page === 1}
-              onClick={() => {
-                setBatchId(undefined);
-                setPage(page - 1);
-              }}
-            >
-              Anterior
-            </Button>
-            <Typography>Página {page}</Typography>
-            <Button
-              disabled={imports.busy || !list.hasNext}
-              onClick={() => {
-                setBatchId(undefined);
-                setPage(page + 1);
-              }}
-            >
-              Próxima
-            </Button>
+            {list && (page > 1 || list.hasNext) && (
+              <Stack
+                component="nav"
+                aria-label="Páginas de lotes"
+                direction="row"
+                spacing={2}
+                sx={{ alignItems: 'center' }}
+              >
+                <Button
+                  disabled={imports.busy || page === 1}
+                  onClick={() => {
+                    setBatchId(undefined);
+                    setPage(page - 1);
+                  }}
+                >
+                  Anterior
+                </Button>
+                <Typography>Página {page}</Typography>
+                <Button
+                  disabled={imports.busy || !list.hasNext}
+                  onClick={() => {
+                    setBatchId(undefined);
+                    setPage(page + 1);
+                  }}
+                >
+                  Próxima
+                </Button>
+              </Stack>
+            )}
           </Stack>
-        )}
-        {batchId && (
+        </FramedPanel>
+      </Box>
+      {batchId && (
+        <FramedPanel labelledBy="import-batch-title">
           <Stack component="section" aria-labelledby="import-batch-title" spacing={3}>
             <Divider />
             <Typography id="import-batch-title" component="h2" variant="h2" ref={resultHeading} tabIndex={-1}>
@@ -231,8 +284,8 @@ export function ImportsPage({
               </>
             )}
           </Stack>
-        )}
-      </Stack>
+        </FramedPanel>
+      )}
       <ConfirmDialog
         open={review !== undefined}
         title={matching ? 'Confirmar correspondência?' : 'Manter lançamento distinto?'}
@@ -248,6 +301,6 @@ export function ImportsPage({
           if (review) void imports.resolve(review.number, review.request).then(() => setReview(undefined));
         }}
       />
-    </FramedPanel>
+    </Stack>
   );
 }

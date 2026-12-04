@@ -117,7 +117,7 @@ it('mantém a importação de planilha disponível quando falta configuração b
     vi.mocked(api.get).mockResolvedValue({ data: { page: 1, items: [], hasNext: false } });
     renderImports();
     expect(await screen.findByText(/Conexão bancária indisponível/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Importar planilha' })).toBeEnabled();
+    expect(screen.getByLabelText('Arquivo CSV ou XLSX')).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Conectar banco' })).toBeNull();
   } finally {
     session.mockRestore();
@@ -322,7 +322,7 @@ it('escolhe a aba, valida a prévia e envia a confirmação antes de abrir o res
   const user = userEvent.setup();
   renderImports();
 
-  await user.click(await screen.findByRole('button', { name: 'Importar planilha' }));
+  await screen.findByRole('heading', { name: 'Importar planilha' });
   const file = new File(['fictício'], 'modelo.xlsx');
   await user.upload(screen.getByLabelText('Arquivo CSV ou XLSX'), file);
   await user.click(screen.getByRole('button', { name: 'Ler arquivo' }));

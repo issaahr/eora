@@ -1,5 +1,5 @@
 import { Alert, Box, Button, CircularProgress, Divider, Stack, TextField, Typography } from '@mui/material';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { type AccountChoice, useSpreadsheetImport } from '../../hooks/useSpreadsheetImport';
@@ -115,14 +115,9 @@ function PreviewRows({ rows }: { rows: SpreadsheetRowPreview[] }) {
   );
 }
 
-export function SpreadsheetImportForm({
-  onClose,
-  onImported,
-}: {
-  onClose: () => void;
-  onImported: (batch: ImportBatchDetail) => void;
-}) {
+export function SpreadsheetImportForm({ onImported }: { onImported: (batch: ImportBatchDetail) => void }) {
   const flow = useSpreadsheetImport();
+  const fileInput = useRef<HTMLInputElement>(null);
   const id = useId();
   const busy = flow.pending !== undefined;
   const accounts = Array.isArray(flow.accounts) ? flow.accounts : undefined;
@@ -131,22 +126,6 @@ export function SpreadsheetImportForm({
 
   return (
     <Stack component="section" id="spreadsheet-import" spacing={3} aria-label="Importar planilha" aria-busy={busy}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-        <Button variant="outlined" disabled={busy} onClick={onClose}>
-          Fechar importação de planilha
-        </Button>
-        <Button component="a" href={`${import.meta.env.BASE_URL}modelo-importacao.xlsx`} download>
-          Baixar modelo Excel
-        </Button>
-        <Button component="a" href={`${import.meta.env.BASE_URL}modelo-importacao.csv`} download>
-          Baixar modelo CSV
-        </Button>
-      </Stack>
-      <Typography color="text.secondary">
-        Marque pagamentos de fatura como pagamento_fatura na coluna operacao. Exclua transferências entre contas
-        próprias.
-      </Typography>
-
       <Stack component="fieldset" disabled={busy} spacing={2} sx={{ border: 0, minWidth: 0, p: 0, m: 0 }}>
         <Typography component="label" htmlFor={`${id}-file`}>
           Arquivo CSV ou XLSX
@@ -154,11 +133,39 @@ export function SpreadsheetImportForm({
         <Box
           component="input"
           id={`${id}-file`}
+          ref={fileInput}
           type="file"
           accept=".csv,.xlsx"
           onChange={(event) => flow.chooseFile(event.currentTarget.files?.[0])}
           sx={{ maxWidth: '100%' }}
         />
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <Button component="a" href={`${import.meta.env.BASE_URL}modelo-importacao.xlsx`} download>
+            Baixar modelo Excel
+          </Button>
+          <Button component="a" href={`${import.meta.env.BASE_URL}modelo-importacao.csv`} download>
+            Baixar modelo CSV
+          </Button>
+        </Stack>
+        <Typography color="text.secondary">
+          Marque pagamentos de fatura como pagamento_fatura na coluna operacao. Exclua transferências entre contas
+          próprias.
+        </Typography>
+
+        {flow.file && (
+          <Button
+            sx={{ alignSelf: 'flex-start' }}
+            onClick={() => {
+              if (fileInput.current) {
+                fileInput.current.value = '';
+                fileInput.current.focus();
+              }
+              flow.chooseFile(undefined);
+            }}
+          >
+            Limpar arquivo
+          </Button>
+        )}
         {flow.file && !flow.inspection && (
           <Button sx={{ alignSelf: { sm: 'flex-start' } }} variant="outlined" onClick={() => void flow.inspect()}>
             Ler arquivo

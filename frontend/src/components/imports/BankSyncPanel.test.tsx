@@ -10,11 +10,22 @@ import { BankSyncPanel } from './BankSyncPanel';
 const widget = vi.hoisted(() => ({ opened: vi.fn(), item: '' }));
 vi.mock('../../services/api', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('react-pluggy-connect', () => ({
-  PluggyConnect: (props: { onSuccess: (data: { item: { id: string } }) => void; onClose: () => void }) => {
+  PluggyConnect: (props: {
+    onSuccess: (data: { item: { id: string } }) => void;
+    onError: (data: { data: { item: { id: string; executionStatus: string } } }) => void;
+    onClose: () => void;
+  }) => {
     widget.opened(props);
     return (
       <div role="dialog" aria-label="Pluggy Connect">
         <button onClick={() => props.onSuccess({ item: { id: widget.item } })}>Autorizar no banco</button>
+        <button
+          onClick={() =>
+            props.onError({ data: { item: { id: widget.item, executionStatus: 'USER_AUTHORIZATION_PENDING' } } })
+          }
+        >
+          Aguardar autorização
+        </button>
         <button onClick={props.onClose}>Fechar widget</button>
       </div>
     );
@@ -102,9 +113,8 @@ it('vincula um novo banco e direciona a reconexão para o banco selecionado', as
   await user.click(screen.getByRole('button', { name: 'Reconectar Banco fictício A' }));
   const renewal = await screen.findByRole('dialog', { name: 'Pluggy Connect' });
   expect(api.post).toHaveBeenNthCalledWith(3, path, { sourceId: first.sourceId });
-  expect(widget.opened).toHaveBeenLastCalledWith(
-    expect.objectContaining({ updateItem: reconnectSession.itemId, forceAskForCredentials: true }),
-  );
+  expect(widget.opened).toHaveBeenLastCalledWith(expect.objectContaining({ updateItem: reconnectSession.itemId }));
+  expect(widget.opened.mock.lastCall?.[0].forceAskForCredentials).toBeFalsy();
   widget.item = reconnectSession.itemId!;
   await user.click(within(renewal).getByRole('button', { name: 'Autorizar no banco' }));
   expect(api.post).toHaveBeenNthCalledWith(4, `${path}/${reconnectSession.attemptId}/complete`, {
@@ -193,4 +203,38 @@ it('exibe uma mensagem genérica quando a API envia um estado desconhecido', asy
     </MemoryRouter>,
   );
   expect(await screen.findByText('Estado da conexão indisponível.')).toBeInTheDocument();
+});
+
+it('mantém a tentativa pendente até o banco confirmar', async () => {
+  const attempt = session();
+  widget.item = crypto.randomUUID();
+  vi.mocked(api.get).mockResolvedValue({ data: [] });
+  vi.mocked(api.post)
+    .mockResolvedValueOnce({ data: attempt })
+    .mockResolvedValueOnce({ data: { sourceId: crypto.randomUUID() } });
+  render(
+    <MemoryRouter>
+      <BankSyncPanel />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Conectar banco' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Aguardar autorização' }));
+  expect(await screen.findByText('Confirme a autorização no banco e volte para concluir a conexão.')).toBeVisible();
+  expect(api.post).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Concluir conexão' }));
+  expect(api.post).toHaveBeenLastCalledWith(path + '/' + attempt.attemptId + '/complete', { itemId: widget.item });
+  expect(await screen.findByText('Vínculo concluído. A leitura será feita automaticamente.')).toBeVisible();
+});
+
+it('libera uma nova conexão quando a tentativa de retorno expirou', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [] });
+  vi.mocked(api.post).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  render(
+    <MemoryRouter initialEntries={['/imports?pluggyAttempt=' + crypto.randomUUID()]}>
+      <BankSyncPanel />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Concluir conexão' }));
+  expect(await screen.findByRole('button', { name: 'Conectar banco' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Concluir conexão' })).not.toBeInTheDocument();
 });

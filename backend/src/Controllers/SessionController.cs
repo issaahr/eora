@@ -3,6 +3,7 @@ using Eora.Api.Adapters.Pluggy;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Eora.Api.Entities;
+using Eora.Api.Data;
 using Eora.Api.DTOs.Session.Request;
 using Eora.Api.DTOs.Session.Response;
 using Eora.Api.Middlewares;
@@ -20,7 +21,7 @@ namespace Eora.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
-public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery, BankConnectionSettings settings) : ControllerBase
+public sealed class SessionController(BrowserSessions sessions, IAntiforgery antiforgery, BankConnectionSettings settings, AppDbContext database) : ControllerBase
 {
     /// <summary>Emite o token que acompanha a próxima gravação da sessão atual.</summary>
     /// <returns>Token para enviar no cabeçalho X-CSRF-Token.</returns>
@@ -67,7 +68,7 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
             new AuthenticationProperties { ExpiresUtc = expiresAt, IsPersistent = true });
-        return Ok(CreateResponse(user.Username, expiresAt));
+        return Ok(await CreateResponseAsync(user.Username, user.Workspace.Id, expiresAt));
     }
 
     /// <summary>Consulta a identidade da sessão atual.</summary>
@@ -81,13 +82,13 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     {
         AuthenticateResult ticket = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return ticket.Properties?.ExpiresUtc is { } expiration && User.Identity?.Name is { } username
-            ? Ok(CreateResponse(username, expiration))
+            ? Ok(await CreateResponseAsync(username, database.WorkspaceId, expiration))
             : Unauthorized();
     }
 
-    private SessionResponse CreateResponse(string username, DateTimeOffset expiration) =>
+    private async Task<SessionResponse> CreateResponseAsync(string username, Guid workspaceId, DateTimeOffset expiration) =>
         new(username, expiration, settings.Profile == BankConnectionProfile.Demo, settings.UsesWidget,
-            settings.CanLinkPersonal(username), settings.ConfigurationUnavailable);
+            await PluggyPersonalAccess.AllowsAsync(database, settings, workspaceId, HttpContext.RequestAborted), settings.ConfigurationUnavailable);
 
     /// <summary>Encerra a sessão atual e revoga seu identificador.</summary>
     /// <returns>Resposta sem conteúdo após remover o cookie.</returns>

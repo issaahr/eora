@@ -7,7 +7,7 @@ Defina `BankConnections__Profile` no ambiente da API. Cada pessoa conserva seu e
 | Disabled | Padrão sem configuração. Livro-caixa, lançamentos manuais e planilhas continuam disponíveis. |
 | Demo | Simulador com banco de dados, volumes, usuários e configuração próprios. Usa as duas ações de simulação em Importar. |
 | PluggySandbox | Credenciais de aplicação Sandbox, segredo de webhook e IDs permitidos. Fluxo básico e Open Finance fictício podem coexistir. |
-| MeuPluggy | Aplicação pessoal, `Pluggy__ClientId`, `Pluggy__ClientSecret` e `Pluggy__OwnerUsername` com o login local do titular. O segredo de webhook é opcional para leitura local. |
+| MeuPluggy | Aplicação pessoal, `Pluggy__ClientId`, `Pluggy__ClientSecret` e vínculo administrativo com o espaço pessoal. O segredo de webhook é opcional para leitura local. |
 | Pluggy | Widget limitado aos conectores liberados pela aplicação e pela configuração da instalação privada. |
 
 ## Preparar a instalação
@@ -24,11 +24,19 @@ Para restringir também no servidor, configure `Pluggy__OpenFinanceConnectorIds_
 
 ## Autorizar e renovar no Meu Pluggy
 
+Depois de aplicar as migrations e provisionar um usuário, o operador associa o espaço uma vez. Exemplo com login fictício:
+
+```sh
+docker compose exec backend dotnet Eora.Api.dll --assign-personal-workspace ana-teste
+```
+
+Ao atualizar uma instalação existente, execute o comando para o titular anterior antes de retomar as leituras. Até a associação, login e Livro-caixa continuam disponíveis e as leituras pessoais ficam bloqueadas. O comando confere o login legado em `Pluggy__OwnerUsername`, se presente, e o espaço de todas as origens pessoais existentes. Repetir para o mesmo espaço preserva o vínculo. Uma tentativa de transferi-lo para outro espaço é recusada. Após a associação, o operador pode remover a variável legada.
+
 Para o aceite da HEM-11, o titular pode seguir o [roteiro opcional de conferência da conta e do cartão em duas leituras](hem11-conferencia-conta-cartao.md).
 
 1. No Meu Pluggy, entre na sua conta, conecte um banco e faça o consentimento com a instituição. Repita para o segundo banco. A oferta pessoal consultada permite até cinco conexões. O limite pertence ao provedor. [Guia oficial](https://meu.pluggy.ai/api-guide)
 2. No Dashboard da Pluggy, abra **Aplicações → sua aplicação → Demo → Conectar conta**. Se tiver personalizado os conectores, habilite **MeuPluggy** no grupo pessoal de conectores diretos. Escolha **MeuPluggy**, entre e autorize o compartilhamento do primeiro banco com essa aplicação. Repita para o segundo banco.
-3. Em **Itens conectados**, abra cada item e copie seu ID em privado. No Eora, entre com o login configurado em `Pluggy__OwnerUsername`, abra **Importar → Conectar banco** e cole o ID correspondente. Se solicitado, confirme o código COMPE de três dígitos do banco. O servidor consulta o item conhecido e suas contas. A informação do titular fica distinguível da evidência devolvida pela conta. [Dados da conta e COMPE](https://docs.pluggy.ai/en/docs/products/accounts)
+3. Em **Itens conectados**, abra cada item e copie seu ID em privado. No Eora, entre com o login associado ao espaço, abra **Importar → Conectar banco** e cole o ID correspondente. Se solicitado, confirme o código COMPE de três dígitos do banco. O servidor consulta o item conhecido e suas contas. A informação do titular fica distinguível da evidência devolvida pela conta. [Dados da conta e COMPE](https://docs.pluggy.ai/en/docs/products/accounts)
 4. Confira duas origens, cada uma com suas contas e cartões. Repita o primeiro vínculo para verificar a proteção contra duplicidade. Para renovar, faça o novo consentimento no Meu Pluggy, confira no Dashboard qual item agora contém os dados e use **Reconectar** no vínculo daquele banco. O proxy reflete a atualização do original, normalmente diária. A leitura do Eora usa GET. [Renovação e atualização pessoal](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use)
 5. Confira que a origem e as contas internas permanecem iguais e que a revisão de mês sobreviveu. Se IDs antigos e novos não puderem ser conciliados, preserve a origem em revisão e confira as referências com o titular. Mantenha CPF, senha, IDs pessoais e extratos fora de issues e logs.
 

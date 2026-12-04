@@ -48,10 +48,11 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             .ExecuteDeleteAsync(cancellationToken);
         var settings = scope.ServiceProvider.GetRequiredService<BankConnectionSettings>();
         var profile = settings.Profile;
-        string? owner = settings.OwnerUsername?.ToUpperInvariant();
         var eligible = database.PluggyConnections.Where(connection => connection.Status != PluggySyncStatus.AwaitingReconciliation &&
             connection.Profile == profile && connection.InstitutionKey != null && connection.NextAttemptAt <= started &&
             (connection.LeaseUntil == null || connection.LeaseUntil <= started));
+        if (profile == BankConnectionProfile.MeuPluggy)
+            eligible = eligible.Where(connection => database.Set<PluggyPersonalAssignment>().Any(entry => entry.WorkspaceId == connection.WorkspaceId));
         var connection = await eligible.AsNoTracking().OrderBy(connection => connection.NextAttemptAt)
             .FirstOrDefaultAsync(cancellationToken);
         if (connection is null) return false;
@@ -66,8 +67,9 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             return true;
         }
 
-        bool authorized = await database.Users.AnyAsync(user => user.Workspace.Id == connection.WorkspaceId &&
-            user.IsEnabled && (profile != BankConnectionProfile.MeuPluggy || user.NormalizedUsername == owner), cancellationToken);
+        bool authorized = profile == BankConnectionProfile.MeuPluggy
+            ? await PluggyPersonalAccess.AllowsAsync(database, settings, connection.WorkspaceId, cancellationToken)
+            : await database.Users.AnyAsync(user => user.Workspace.Id == connection.WorkspaceId && user.IsEnabled, cancellationToken);
         var status = PluggySyncStatus.Ready;
         TimeSpan delay = SyncInterval;
         int failures = 0;

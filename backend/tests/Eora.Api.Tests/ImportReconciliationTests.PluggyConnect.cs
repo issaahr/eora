@@ -1,3 +1,4 @@
+using Eora.Api.Configuration;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -218,7 +219,6 @@ public sealed partial class ImportReconciliationTests
         await using var factory = CreateFactory().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("BankConnections:Profile", "MeuPluggy");
-            builder.UseSetting("Pluggy:OwnerUsername", username);
             builder.UseSetting("Pluggy:ClientId", Guid.NewGuid().ToString());
             builder.UseSetting("Pluggy:ClientSecret", Guid.NewGuid().ToString());
             builder.ConfigureServices(services =>
@@ -231,8 +231,15 @@ public sealed partial class ImportReconciliationTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.Users.Add(TestSession.CreateUser(username));
+            var owner = TestSession.CreateUser(username);
+            db.Users.Add(owner);
             await db.SaveChangesAsync();
+            var settings = scope.ServiceProvider.GetRequiredService<BankConnectionSettings>();
+            Assert.False(await PluggyPersonalAccess.AllowsAsync(db, settings, owner.Workspace.Id, default));
+            Assert.Equal(1, await PluggyPersonalAccess.AssignAsync(db, settings with { OwnerUsername = username }, stranger.Username));
+            Assert.Equal(0, await PluggyPersonalAccess.AssignAsync(db, settings, username));
+            Assert.Equal(0, await PluggyPersonalAccess.AssignAsync(db, settings, username));
+            Assert.Equal(1, await PluggyPersonalAccess.AssignAsync(db, settings, stranger.Username));
         }
         using var browser = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
         using var other = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
@@ -369,6 +376,13 @@ public sealed partial class ImportReconciliationTests
         provider.NewMovement = Guid.NewGuid();
         Assert.Equal(PluggySyncStatus.AwaitingReconciliation, await RunScheduledReadAsync());
         Assert.Equal(4, await after.IngestionMovementReferences.CountAsync(r => r.SourceId == source));
+        var workspaceId = await after.Users.Where(u => u.Username == username).Select(u => u.Workspace.Id).SingleAsync();
+        await after.Set<PluggyPersonalAssignment>().Where(entry => entry.WorkspaceId == workspaceId).ExecuteDeleteAsync();
+        var personalSettings = factory.Services.GetRequiredService<BankConnectionSettings>();
+        Assert.Equal(1, await PluggyPersonalAccess.AssignAsync(after, personalSettings, stranger.Username));
+        Assert.Equal(0, await PluggyPersonalAccess.AssignAsync(after, personalSettings, username));
+        await after.PluggyConnections.Where(c => c.WorkspaceId == workspaceId).ExecuteDeleteAsync();
+        await after.Set<PluggyPersonalAssignment>().Where(entry => entry.WorkspaceId == workspaceId).ExecuteDeleteAsync();
     }
 
     private sealed class ConnectProviderFixture(bool sandbox = true) : HttpMessageHandler

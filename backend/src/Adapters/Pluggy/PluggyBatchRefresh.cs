@@ -23,8 +23,7 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         if (source.Status == PluggySyncStatus.AwaitingReconciliation || source.Profile != options.Profile || source.InstitutionKey == null || client == null)
             throw new ConflictException("Identifique a origem e habilite seu perfil antes de reler o lote.");
         if (settings.Profile == BankConnectionProfile.MeuPluggy &&
-            !settings.CanLinkPersonal(await db.Users.Where(user => user.Workspace.Id == db.WorkspaceId && user.IsEnabled)
-                .Select(user => user.Username).SingleOrDefaultAsync(token)))
+            !await PluggyPersonalAccess.AllowsAsync(db, settings, db.WorkspaceId, token))
             throw new ConflictException("A releitura pessoal exige o espaço do titular.");
         var cards = (await db.IngestionAccountLinks.Where(a => a.WorkspaceId == db.WorkspaceId &&
             a.SourceId == source.SourceId && a.Kind == IngestionAccountKind.CreditCard)

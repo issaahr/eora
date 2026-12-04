@@ -38,8 +38,6 @@ internal sealed class PluggyOptions
     {
         var profile = settings.Profile;
         if (!settings.UsesPluggy) return new() { Profile = profile };
-        if (profile == BankConnectionProfile.MeuPluggy && string.IsNullOrWhiteSpace(settings.OwnerUsername))
-            throw new BankConfigurationException("Configure Pluggy__OwnerUsername com o usuário titular desta instalação.");
         var section = configuration.GetSection("Pluggy");
         int ParseId(string? value, string key) => int.TryParse(value, out int id) ? id :
             throw new BankConfigurationException($"Configure um ID numérico em Pluggy__{key}.");

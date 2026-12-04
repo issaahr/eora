@@ -123,7 +123,7 @@ conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)
 
 ### Vínculo pessoal e releitura
 
-Em uma instalação pessoal, entre como titular. `GET /api/session` retorna `personalLinkEnabled`. Em Sandbox e Pluggy regular, `pluggyEnabled` habilita o widget. A sessão da demo expõe `demoEnabled`.
+Em uma instalação pessoal, associe o usuário provisionado com `docker compose exec backend dotnet Eora.Api.dll --assign-personal-workspace ana-teste` (login fictício). Depois, entre como titular. `GET /api/session` retorna `personalLinkEnabled`. Em Sandbox e Pluggy regular, `pluggyEnabled` habilita o widget. A sessão da demo expõe `demoEnabled`.
 
 Envie o corpo fictício abaixo em `POST /api/pluggy/personal` com sessão e CSRF. Substitua o ID pelo item autorizado na aplicação. O código COMPE é opcional quando as contas comprovam a instituição. Para renovar, inclua o `sourceId` interno devolvido pelo vínculo anterior. O serviço retorna `409` se outra origem já representar o banco ou se as referências precisarem de reconciliação.
 

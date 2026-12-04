@@ -45,6 +45,7 @@ export function useSpreadsheetImport() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
+    if (!inspection?.rowCount) return;
     const controller = new AbortController();
     void historyService.getAccounts(controller.signal).then(
       (result) => {
@@ -55,7 +56,7 @@ export function useSpreadsheetImport() {
       },
     );
     return () => controller.abort();
-  }, [accountsRevision]);
+  }, [accountsRevision, inspection?.rowCount]);
 
   function invalidatePreview() {
     setPreview(undefined);

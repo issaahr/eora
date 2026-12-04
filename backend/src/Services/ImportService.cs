@@ -121,7 +121,11 @@ internal sealed partial class ImportService(
                 superseded ? ImportItemReason.SourceChangeSuperseded : item.Reason,
                 issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
                 change is { } current
-                    ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed))
+                    ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed) with
+                    {
+                        AmountDecimal = FormatAmount(ReviewedAmount(current.Entry, current.Proposed, reviewReference!)),
+                        Date = ReviewedDate(current.Entry, current.Proposed, reviewReference!)
+                    })
                     : null, await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
                 movement.Card?.ForecastEvidence, superseded ? [] : choices, reviewedOperation,
                 MonthOf((movement.Card ?? movement.StatementEvidence)?.BillingDueDate), currentBatch, movement.Card?.MonthIssue));
@@ -226,8 +230,8 @@ internal sealed partial class ImportService(
                 }
                 if (request.AcceptUpdate == true)
                 {
-                    current.Entry.Amount = current.Proposed.Amount;
-                    current.Entry.TransactionDate = current.Proposed.TransactionDate;
+                    current.Entry.Amount = ReviewedAmount(current.Entry, current.Proposed, reference);
+                    current.Entry.TransactionDate = ReviewedDate(current.Entry, current.Proposed, reference);
                     current.Entry.BillingDueDate = current.Proposed.BillingDueDate;
                     if (current.Entry.ReviewedBillingMonth is DateOnly reviewed &&
                         MonthOf(current.Proposed.BillingDueDate) is DateOnly originMonth && originMonth != reviewed)
@@ -243,6 +247,8 @@ internal sealed partial class ImportService(
                         await store.MarkProvisionalItemsReviewedAsync(current.Entry.Id, cancellationToken);
                     }
                 }
+                reference.ReviewedSourceAmount = current.Proposed.Amount;
+                reference.ReviewedSourceDate = current.Proposed.TransactionDate;
                 var status = current.Entry is
                     { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null }
                     ? ImportItemStatus.Provisional : ImportItemStatus.AlreadyImported;
@@ -285,6 +291,12 @@ internal sealed partial class ImportService(
     private static bool IsSuperseded(ImportBatchItem item, IngestionMovementReference reference) =>
         (item.Batch.ObservationOrder, item.Number).CompareTo(
             (reference.LastObservedBatchOrder, reference.LastObservedItemNumber)) < 0;
+
+    private static decimal ReviewedAmount(Transaction entry, Transaction proposed, IngestionMovementReference reference) =>
+        reference.ReviewedSourceAmount == proposed.Amount ? entry.Amount : proposed.Amount;
+
+    private static DateOnly? ReviewedDate(Transaction entry, Transaction proposed, IngestionMovementReference reference) =>
+        reference.ReviewedSourceDate == proposed.TransactionDate ? entry.TransactionDate : proposed.TransactionDate;
 
     private static ImportFinancialValues FinancialValues(Transaction entry) =>
         new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate, entry.ReviewedBillingMonth,

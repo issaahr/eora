@@ -744,6 +744,17 @@ public sealed partial class ImportReconciliationTests
         Guid replay = await RecordAsync(factory, workspace, changed);
         Assert.Equal(ImportItemStatus.AlreadyImported, Assert.Single((await RetryAsync(client, replay)).Items).Status);
 
+        var dateOnly = changed with { MovementDate = October.AddDays(1) };
+        Guid dateBatch = await RecordAsync(factory, workspace, dateOnly);
+        var dateChange = Assert.Single((await RetryAsync(client, dateBatch)).Items).SourceChange!;
+        Assert.Equal("18.22", dateChange.Proposed.AmountDecimal);
+        using var acceptDate = await PostAsync(client, $"/api/imports/{dateBatch}/items/1/source-change",
+            new ResolveImportSourceChangeRequest(true, dateChange.Version));
+        acceptDate.EnsureSuccessStatusCode();
+        var afterDate = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-10-01"))!;
+        Assert.Equal("18.22", afterDate.ExpenseDecimal);
+        Assert.Equal(dateOnly.MovementDate, Assert.Single(afterDate.Items).TransactionDate);
+
         Guid olderVersion = await RecordAsync(factory, workspace, changed with { Amount = 28m });
         var older = Assert.IsType<ImportSourceChange>(Assert.Single((await RetryAsync(client, olderVersion)).Items).SourceChange);
         Guid newVersion = await RecordAsync(factory, workspace, changed with { Amount = 23.45m });

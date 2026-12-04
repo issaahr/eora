@@ -84,7 +84,8 @@ internal static class LedgerQueries
                 transaction.Type == TransactionType.Expense && transaction.Account.Kind == IngestionAccountKind.CreditCard,
                 transaction.BillingForecastEvidence,
                 context.IngestionMovementReferences.Any(r => r.WorkspaceId == context.WorkspaceId && r.TransactionId == transaction.Id),
-                transaction.IsStricken
+                transaction.IsStricken,
+                context.BankLinkedEntryIds.Contains(transaction.Id)
             ));
     }
 }

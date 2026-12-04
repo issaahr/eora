@@ -227,11 +227,20 @@ public sealed class TransactionService(AppDbContext context)
     private async Task<AccountTransactionResponse> UpdateManualTransactionAsync(
         int id, ManualTransactionRequest request, TransactionType type, Account? destination, CancellationToken cancellationToken, uint? version)
     {
+        await using var write = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (write is not null) await context.LockWorkspaceAsync(cancellationToken);
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
         EnsureVersion(transaction, version);
+        bool bankLinked = await context.BankLinkedEntryIds.ContainsAsync(id, cancellationToken);
+        if (bankLinked && transaction.Amount != request.Amount)
+            throw new ConflictException("O valor deste lançamento vem do banco. Confira as alterações pela revisão da origem.");
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
         await SaveExistingTransactionAsync(cancellationToken);
-        return MapAccountTransaction(transaction);
+        var response = await LedgerQueries.ProjectHistory(context, context.PersonalTransactions.Where(entry => entry.Id == id))
+            .SingleAsync(cancellationToken);
+        if (write is not null) await write.CommitAsync(cancellationToken);
+        return response;
     }
 
     private async Task DeleteManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken, uint? version)

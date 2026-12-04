@@ -81,6 +81,7 @@ export interface AccountTransaction {
   isManualExpense: boolean;
   isStricken?: boolean;
   isImported?: boolean;
+  isBankLinked?: boolean;
   billingDueDate?: string;
   isBillingPending?: boolean;
   billingForecastMonth?: string;

@@ -143,6 +143,8 @@ Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de sol
 
 Riscar um lançamento importado mantém o registro e os vínculos de ingestão no espaço. O histórico ativo, os limites e o resumo usam apenas lançamentos visíveis. O PostgreSQL impede vincular aportes a transferências riscadas e impede riscar uma transferência enquanto existir aporte vinculado. A restauração reutiliza o registro e sua classificação.
 
+A confirmação do vínculo com uma origem bancária torna o valor somente para leitura na edição manual. Uma sugestão de duplicidade ainda permite editar o valor. A API serializa a edição manual com a conciliação no espaço para que operações simultâneas respeitem a confirmação.
+
 Cada referência aplicada preserva a identidade e as correções do lançamento. Alterações de valor, data, conta, tipo ou vencimento na origem seguem para revisão. Alterações de descrição e sugestão da origem preservam os dados já gravados. Uma referência associada a um lançamento excluído permanece registrada para evitar recriação automática. Referências distintas que podem apontar para a mesma operação aguardam decisão explícita.
 
 Na mesma conexão bancária, uma referência nova pode abrir revisão por coincidência da descrição

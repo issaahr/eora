@@ -24,10 +24,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            // Serialize import decisions in this workspace, including different sources of the same movement.
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"""SELECT "Id" FROM "PersonalWorkspaces" WHERE "Id" = {WorkspaceId} FOR NO KEY UPDATE""",
-                cancellationToken);
+            await context.LockWorkspaceAsync(cancellationToken);
             if (VerifyBankReadAsync is not null) await VerifyBankReadAsync(cancellationToken);
             await action();
             await transaction.CommitAsync(cancellationToken);

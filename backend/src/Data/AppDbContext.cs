@@ -40,6 +40,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public IQueryable<Transaction> PersonalTransactions => WorkspaceTransactions.Where(t => !t.IsStricken);
     public IQueryable<ManualEntryReceipt> PersonalReceipts => ManualEntryReceipts.Where(receipt => receipt.WorkspaceId == WorkspaceId);
 
+    internal IQueryable<int?> BankLinkedEntryIds =>
+        from reference in IngestionMovementReferences
+        join source in IngestionSources on new { reference.WorkspaceId, Id = reference.SourceId } equals new { source.WorkspaceId, source.Id }
+        where reference.WorkspaceId == WorkspaceId && source.Kind == Enums.IngestionSourceKind.BankConnection
+        select reference.TransactionId;
+
+    // A conciliação e a alteração manual consultam os vínculos sob o mesmo bloqueio.
+    internal Task LockWorkspaceAsync(CancellationToken token) =>
+        Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT "Id" FROM "PersonalWorkspaces" WHERE "Id" = {WorkspaceId} FOR NO KEY UPDATE""", token);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

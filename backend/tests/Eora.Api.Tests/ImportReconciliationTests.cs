@@ -1784,6 +1784,17 @@ public sealed partial class ImportReconciliationTests
         var entryInBill = Assert.Single(november.Items);
         Assert.Equal((entryId, categoryId, charge.MovementDate, charge.Card.BillingDueDate),
             (entryInBill.Id, entryInBill.CategoryId!.Value, entryInBill.TransactionDate, entryInBill.BillingDueDate));
+        Assert.False(Assert.Single(pending.Items).IsBankLinked);
+        Assert.True(entryInBill.IsBankLinked);
+        using var edit = new HttpRequestMessage(HttpMethod.Put, $"/api/transaction/manual-expense/{entryId}")
+        {
+            Content = JsonContent.Create(new ManualTransactionRequest(entryInBill.AccountId, entryInBill.Description,
+                49.99m, entryInBill.TransactionDate, entryInBill.BillingDueDate))
+        };
+        edit.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        edit.Headers.Add("X-Transaction-Version", entryInBill.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var rejected = await client.SendAsync(edit);
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
         Assert.True(entryInBill.CategoryManuallySet);
         var summary = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-11-01"))!;
         var limit = (await client.GetFromJsonAsync<CategoryLimitUsageResponse>("/api/category-limits/usage?month=2026-11-01"))!;

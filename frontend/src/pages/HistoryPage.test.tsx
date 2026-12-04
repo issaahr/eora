@@ -65,6 +65,35 @@ function setDesktop(desktop: boolean) {
   );
 }
 
+it('exibe o valor bancário somente para leitura após conciliar uma despesa manual', async () => {
+  setDesktop(true);
+  const entry: AccountTransaction = {
+    ...noCategory,
+    id: 7,
+    accountId: 1,
+    accountName: 'Conta fictícia',
+    description: 'Mercado',
+    amount: 50.25,
+    amountDecimal: '50.25',
+    transactionDate: '2026-10-01',
+    type: TransactionType.Expense,
+    isManualExpense: true,
+    isManualIncome: false,
+    isImported: true,
+    isBankLinked: true,
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/account') return { data: [{ id: 1, name: entry.accountName }] };
+    if (url === '/api/category') return { data: [] };
+    return { data: historyPage([entry]) };
+  });
+  render(<HistoryPage initialFilters={{ month: '2026-10' }} />);
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Editar Mercado' }));
+  const amount = screen.getByLabelText('Valor (R$)');
+  expect(amount).toHaveValue('50,25');
+  expect(amount).toHaveAttribute('readonly');
+});
+
 it('corrige o mês estimado no Histórico e carrega o mês escolhido', async () => {
   setDesktop(true);
   const entry: AccountTransaction = {

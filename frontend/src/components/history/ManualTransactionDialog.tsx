@@ -217,11 +217,11 @@ export function ManualTransactionDialog({
         <TextField
           label="Valor (R$)"
           disabled={isSubmitting}
-          slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          slotProps={{ htmlInput: { inputMode: 'decimal', readOnly: transaction?.isBankLinked } }}
           {...amountField}
           inputRef={amountRef}
           error={!!errors.amount}
-          helperText={errors.amount?.message}
+          helperText={errors.amount?.message ?? (transaction?.isBankLinked ? 'Valor informado pelo banco.' : undefined)}
           fullWidth
         />
       </Stack>

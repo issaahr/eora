@@ -62,7 +62,7 @@ internal static class PluggyEndpoints
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(await service.StartAsync(input.SourceId, cancellationToken));
         }).WithSummary("Emite um token temporário para adicionar ou reconectar um banco.")
-            .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço.")
+            .WithDescription("Exige sessão e X-CSRF-Token. Use sourceId apenas para renovar uma conexão do espaço. No perfil regular, connectorIds vazio indica seleção pelo catálogo do widget.")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces<PluggyConnectSession>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)

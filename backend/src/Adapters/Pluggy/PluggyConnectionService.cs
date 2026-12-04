@@ -131,7 +131,7 @@ internal sealed class PluggyConnectionService(AppDbContext database, PluggyClien
     private async Task<Institution> IdentifyAsync(PluggyItem item, string? confirmedCode, CancellationToken token)
     {
         var connector = item.Connector!;
-        if (connector.IsSandbox) return new(SandboxInstitutionKey(connector.Id), DisplayName(connector), false);
+        if (connector.IsSandbox is true) return new(SandboxInstitutionKey(connector.Id), DisplayName(connector), false);
         HashSet<string> codes = [];
         await foreach (var account in client.ReadAccountsAsync(item.Id, token))
         {

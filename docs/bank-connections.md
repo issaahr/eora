@@ -18,7 +18,9 @@ Defina `BankConnections__Profile` no ambiente da API. Cada pessoa conserva seu e
 
 ### Habilitar conectores regulares adicionais
 
-Use `Pluggy__OpenFinanceConnectorIds__N` para exigir Open Finance fora do Sandbox e configure a URI de retorno HTTPS. Para um conector direto, habilite-o primeiro na aplicação Pluggy, escolha explicitamente o perfil `Pluggy` e acrescente seu ID em `Pluggy__RegularConnectorIds__N`. Numere cada lista a partir de zero e mantenha os IDs das duas listas distintos. O conector intermediário pessoal tem perfil próprio. [Configuração no Dashboard](https://docs.pluggy.ai/pt/docs/guides/dashboard-connectors)
+No perfil `Pluggy`, selecione no Dashboard os bancos que o widget deve oferecer. A seleção é da equipe Pluggy. Configure a URI de retorno HTTPS ao oferecer Open Finance. Sem listas locais, a API aceita itens autorizados dessa aplicação com canal regular identificado pelo provedor e exige retorno configurado para Open Finance. O filtro visual do Dashboard e as verificações do servidor têm funções distintas.
+
+Para restringir também no servidor, configure `Pluggy__OpenFinanceConnectorIds__N` e/ou `Pluggy__RegularConnectorIds__N`. A partir do primeiro ID configurado, somente os IDs das listas são aceitos no respectivo canal. Numere cada lista a partir de zero. Sandbox e conector pessoal continuam em seus perfis próprios. [Configuração no Dashboard](https://docs.pluggy.ai/pt/docs/guides/dashboard-connectors)
 
 ## Autorizar e renovar no Meu Pluggy
 

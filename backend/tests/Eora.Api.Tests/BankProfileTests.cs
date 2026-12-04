@@ -8,6 +8,26 @@ namespace Eora.Api.Tests;
 public sealed class BankProfileTests
 {
     [Fact]
+    public void RegularCatalogRequiresVerifiedChannelAndRedirectForOpenFinance()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        config["BankConnections:Profile"] = "Pluggy";
+        foreach (var key in new[] { "ClientId", "ClientSecret", "WebhookSecret" })
+            config["Pluggy:" + key] = Guid.NewGuid().ToString("N");
+        var settings = BankConnectionSettings.Read(config);
+        var catalog = PluggyOptions.Read(config, settings);
+        Assert.Empty(catalog.ConnectorIds);
+        Assert.True(catalog.Allows(new(901, false, false)));
+        Assert.False(catalog.Allows(new(901, true, false)));
+        Assert.False(catalog.Allows(new(901, null, false)));
+        Assert.False(catalog.Allows(new(901, false, null)));
+        Assert.False(catalog.Allows(new(PluggyOptions.PersonalConnectorId, false, false)));
+        Assert.False(catalog.Allows(new(901, false, true)));
+        config["Pluggy:OAuthRedirectUri"] = "https://fixture.example.test/imports";
+        Assert.True(PluggyOptions.Read(config, settings).Allows(new(901, false, true)));
+    }
+
+    [Fact]
     public void RegulatedAllowlistRequiresHttpsAndRejectsOtherRealAndSandboxConnectors()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();

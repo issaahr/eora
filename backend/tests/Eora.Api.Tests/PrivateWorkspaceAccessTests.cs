@@ -33,6 +33,7 @@ public sealed class PrivateWorkspaceAccessTests
             builder.UseSetting("Pluggy:SandboxConnectorId", "901");
             foreach (string key in new[] { "ClientId", "ClientSecret", "WebhookSecret" })
                 builder.UseSetting("Pluggy:" + key, Guid.NewGuid().ToString("N"));
+            if (unavailable) builder.UseSetting("Pluggy:ClientId", "");
         });
         using HttpClient client = CreateClient(factory);
         using var login = await TestSession.LoginAsync(client);

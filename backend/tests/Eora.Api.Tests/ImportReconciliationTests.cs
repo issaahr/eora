@@ -2173,6 +2173,11 @@ public sealed partial class ImportReconciliationTests
         deleteAfterCancellation.Headers.Add("X-Transaction-Version", transfer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         using var deleted = await client.SendAsync(deleteAfterCancellation);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var stricken = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01&stricken=true"))!;
+        var preservedTransfer = Assert.Single(stricken.Items);
+        Assert.Equal(transfer.Id, preservedTransfer.Id);
+        using var restored = await SetStrickenAsync(client, transfer.Id, preservedTransfer.Version, false);
+        restored.EnsureSuccessStatusCode();
     }
 
     private static async Task AssertOwnTransferConstraintAsync(

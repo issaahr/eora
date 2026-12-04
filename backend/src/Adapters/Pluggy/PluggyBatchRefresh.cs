@@ -1,6 +1,7 @@
 using Eora.Api.Configuration;
 using System.Text.Json;
 using Eora.Api.Data;
+using Eora.Api.Data.Ingestion;
 using Eora.Api.DTOs.Ingestion;
 using Eora.Api.Entities.Ingestion;
 using Eora.Api.Enums;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Eora.Api.Adapters.Pluggy;
 
-internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, PluggyOptions options,
+internal sealed class PluggyBatchRefresh(AppDbContext db, EfImportStore store, PluggyOptions options,
     BankConnectionSettings settings, TimeProvider clock, PluggyClient? client = null) : IBankBatchRefresh
 {
     /// <inheritdoc />
@@ -20,11 +21,18 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         var source = await db.PluggyConnections.AsNoTracking().SingleOrDefaultAsync(c =>
             c.WorkspaceId == db.WorkspaceId && c.SourceId == batch.SourceId, token);
         if (source == null) return null;
-        if (source.Status == PluggySyncStatus.AwaitingReconciliation || source.Profile != options.Profile || source.InstitutionKey == null || client == null)
+        if (source.Status is PluggySyncStatus.Disconnected or PluggySyncStatus.AwaitingReconciliation || source.Profile != options.Profile || source.InstitutionKey == null || client == null)
             throw new ConflictException("Identifique a origem e habilite seu perfil antes de reler o lote.");
         if (settings.Profile == BankConnectionProfile.MeuPluggy &&
             !await PluggyPersonalAccess.AllowsAsync(db, settings, db.WorkspaceId, token))
             throw new ConflictException("A releitura pessoal exige o espaço do titular.");
+        // A mesma autorização protege a releitura e o processamento posterior dos itens nesta requisição.
+        store.VerifyBankReadAsync = async cancellation =>
+        {
+            if (!await db.PluggyConnections.AnyAsync(c => c.SourceId == source.SourceId && c.WorkspaceId == db.WorkspaceId &&
+                c.DisconnectVersion == source.DisconnectVersion && c.Status != PluggySyncStatus.Disconnected, cancellation))
+                throw new ConflictException("A conexão mudou durante a releitura.");
+        };
         var cards = (await db.IngestionAccountLinks.Where(a => a.WorkspaceId == db.WorkspaceId &&
             a.SourceId == source.SourceId && a.Kind == IngestionAccountKind.CreditCard)
             .Select(a => a.ExternalAccountRef).ToListAsync(token)).ToHashSet();
@@ -60,7 +68,8 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         catch (PluggyMovementAliasConflict)
         {
             await db.PluggyConnections.Where(c => c.WorkspaceId == db.WorkspaceId && c.SourceId == source.SourceId &&
-                c.CurrentItemId == source.CurrentItemId && c.ReferenceMap == source.ReferenceMap && c.Profile == source.Profile)
+                c.CurrentItemId == source.CurrentItemId && c.ReferenceMap == source.ReferenceMap && c.Profile == source.Profile &&
+                c.DisconnectVersion == source.DisconnectVersion && c.Status != PluggySyncStatus.Disconnected)
                 .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, PluggySyncStatus.AwaitingReconciliation), token);
             throw new ConflictException("A origem devolveu referências conflitantes. Confira os IDs em Reconectar antes de reler.");
         }
@@ -70,7 +79,8 @@ internal sealed class PluggyBatchRefresh(AppDbContext db, IImportStore store, Pl
         {
             if (!await db.PluggyConnections.AnyAsync(c => c.SourceId == source.SourceId && c.WorkspaceId == db.WorkspaceId &&
                 c.CurrentItemId == source.CurrentItemId && c.ReferenceMap == source.ReferenceMap &&
-                c.Status != PluggySyncStatus.AwaitingReconciliation && c.InstitutionKey == source.InstitutionKey && c.Profile == options.Profile, token))
+                c.Status != PluggySyncStatus.AwaitingReconciliation && c.Status != PluggySyncStatus.Disconnected &&
+                c.DisconnectVersion == source.DisconnectVersion && c.InstitutionKey == source.InstitutionKey && c.Profile == options.Profile, token))
                 throw new ConflictException("O vínculo mudou durante a releitura.");
             foreach (var (previous, old) in eligible)
             {

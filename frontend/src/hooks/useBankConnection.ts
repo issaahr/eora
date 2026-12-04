@@ -47,6 +47,20 @@ export function useBankConnection() {
   }
 
   return {
+    async disconnect(sourceId: string) {
+      if (busy) return false;
+      setBusy(true);
+      setError(undefined);
+      try {
+        await importService.disconnectBank(sourceId);
+        return true;
+      } catch (error) {
+        setError(readApiFailure(error).detail || 'Não foi possível desconectar o banco. Tente novamente.');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
     async linkPersonal(request: PersonalBankLink) {
       if (busy) return false;
       setBusy(true);

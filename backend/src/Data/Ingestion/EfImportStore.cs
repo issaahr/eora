@@ -14,6 +14,9 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     private const int BatchPageSize = 50;
     private const int MatchLimit = 20;
 
+    // Cada leitura bancária vincula suas transações à autorização que a iniciou.
+    internal Func<CancellationToken, Task>? VerifyBankReadAsync { private get; set; }
+
     public Guid WorkspaceId => context.WorkspaceId;
 
     public async Task InTransactionAsync(Func<Task> action, CancellationToken cancellationToken)
@@ -25,6 +28,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"""SELECT "Id" FROM "PersonalWorkspaces" WHERE "Id" = {WorkspaceId} FOR NO KEY UPDATE""",
                 cancellationToken);
+            if (VerifyBankReadAsync is not null) await VerifyBankReadAsync(cancellationToken);
             await action();
             await transaction.CommitAsync(cancellationToken);
         }

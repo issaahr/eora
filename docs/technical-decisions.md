@@ -116,6 +116,8 @@ a corrigir. O worker e as rotas Pluggy só são registrados para uma configuraç
 
 O Sandbox usa a identidade de seu conector fictício. Nos canais reais, o adaptador lê o código COMPE das contas quando os dados convergem e pede confirmação quando falta uma identidade única. O conector pessoal representa o intermediário. A troca do item pessoal conserva a origem interna e o registro dos itens anteriores. Referências ambíguas exigem conferência antes de retomar a leitura. [Migração e autorização](bank-connections.md)
 
+Desconectar uma origem interrompe as leituras locais e preserva as contas, os lançamentos e as referências externas. A desconexão e as decisões de ingestão usam a mesma trava do espaço no PostgreSQL. Cada transação da leitura confere a concessão do worker ou a versão do vínculo antes de gravar. Uma resposta tardia do provedor perde o direito de alterar o Livro-caixa. Uma reconexão explícita verifica a continuidade da origem.
+
 O worker abre um escopo novo e resolve o espaço a partir do vínculo. O webhook assinado guarda os identificadores necessários para deduplicação e agenda nova leitura. Eventos repetidos reaproveitam o agendamento existente. A carga inicial e os sinais de atualização releem a janela disponível. Entre sinais, a leitura incremental usa a data de criação no provedor e uma sobreposição. Uma tentativa só avança o marcador após concluir as páginas e seus lotes. [README do backend](../backend/README.md#api-de-conexões-bancárias)
 
 `PluggyWireValues` concentra a tradução dos códigos textuais da API. As decisões de ingestão

@@ -123,6 +123,8 @@ conclusões de cobertura. [HEM-11](https://github.com/issaahr/eora/issues/11)
 
 ### Vínculo pessoal e releitura
 
+Para interromper as leituras de uma origem, consulte `GET /api/pluggy/status` e use o `sourceId` do próprio espaço. Por exemplo, envie `POST /api/pluggy/connections/00000000-0000-4000-8000-000000000001/disconnect` com a sessão e o cabeçalho `X-CSRF-Token` (substitua o UUID fictício pelo da origem de teste). O sucesso retorna `204` e o estado passa a `Disconnected`. Em **Importar**, a ação **Reconectar** retoma a mesma origem. A revogação do consentimento no provedor é independente.
+
 Em uma instalação pessoal, associe o usuário provisionado com `docker compose exec backend dotnet Eora.Api.dll --assign-personal-workspace ana-teste` (login fictício). Depois, entre como titular. `GET /api/session` retorna `personalLinkEnabled`. Em Sandbox e Pluggy regular, `pluggyEnabled` habilita o widget. A sessão da demo expõe `demoEnabled`.
 
 Envie o corpo fictício abaixo em `POST /api/pluggy/personal` com sessão e CSRF. Substitua o ID pelo item autorizado na aplicação. O código COMPE é opcional quando as contas comprovam a instituição. Para renovar, inclua o `sourceId` interno devolvido pelo vínculo anterior. O serviço retorna `409` se outra origem já representar o banco ou se as referências precisarem de reconciliação.

@@ -131,6 +131,13 @@ public sealed partial class ImportReconciliationTests
         Assert.True(await worker.ProcessNextAsync(default));
         Assert.Equal(BankConnectionStatus.Ready, (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!
             .Single(c => c.SourceId == firstSource).Status);
+        var oldAttempt = await StartAsync(firstSource);
+        using var disconnected = await PostAsync(browser, $"/api/pluggy/connections/{firstSource}/disconnect", new { });
+        Assert.Equal(HttpStatusCode.NoContent, disconnected.StatusCode);
+        using var staleAttempt = await CompleteAsync(browser, oldAttempt, firstItem);
+        Assert.Equal(HttpStatusCode.NotFound, staleAttempt.StatusCode);
+        var previousEntries = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
+            services.GetRequiredService<AppDbContext>().PersonalTransactions.OrderBy(t => t.Id).Select(t => t.Id).ToArrayAsync());
         provider.State[firstItem] = "LOGIN_ERROR";
         var renewal = await StartAsync(firstSource);
         Assert.Equal(firstItem, renewal.ItemId);
@@ -155,6 +162,9 @@ public sealed partial class ImportReconciliationTests
         var accounts = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
             services.GetRequiredService<AppDbContext>().PersonalAccounts.CountAsync());
         Assert.Equal(2, accounts);
+        var restoredEntries = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
+            services.GetRequiredService<AppDbContext>().PersonalTransactions.OrderBy(t => t.Id).Select(t => t.Id).ToArrayAsync());
+        Assert.Equal(previousEntries, restoredEntries);
     }
 
     [PostgresFact]

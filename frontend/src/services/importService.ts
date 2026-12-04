@@ -32,6 +32,9 @@ export const importService = {
     const { data } = await api.get<BankSyncStatus[]>('/api/pluggy/status', { signal });
     return data;
   },
+  async disconnectBank(sourceId: string) {
+    await api.post(`/api/pluggy/connections/${sourceId}/disconnect`);
+  },
   async startBankConnection(sourceId?: string) {
     const { data } = await api.post<BankConnectSession>('/api/pluggy/connect/attempts', sourceId ? { sourceId } : {});
     return data;

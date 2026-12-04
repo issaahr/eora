@@ -21,9 +21,21 @@ bool auditSandbox = args is ["--audit-sandbox-cards"];
 bool provisionUser = args is ["--create-user", _];
 bool linkPluggy = args is ["--link-pluggy", _, _];
 WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy || auditSandbox ? [] : args);
-var bankSettings = BankConnectionSettings.Read(builder.Configuration);
+BankConnectionSettings bankSettings;
+PluggyOptions pluggy;
+string? bankDiagnostic = null;
+try
+{
+    bankSettings = BankConnectionSettings.Read(builder.Configuration);
+    pluggy = PluggyOptions.Read(builder.Configuration, bankSettings);
+}
+catch (BankConfigurationException error)
+{
+    bankDiagnostic = error.Message;
+    bankSettings = new(BankConnectionProfile.Disabled, ConfigurationUnavailable: true);
+    pluggy = new() { Profile = bankSettings.Profile };
+}
 builder.Services.AddSingleton(bankSettings);
-PluggyOptions pluggy = PluggyOptions.Read(builder.Configuration, bankSettings);
 builder.Services.AddSingleton(pluggy);
 if (bankSettings.UsesPluggy)
 {
@@ -226,6 +238,8 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
 WebApplication app = builder.Build();
+if (bankDiagnostic is not null)
+    app.Logger.LogWarning("Integração bancária indisponível. {Diagnostico}", bankDiagnostic);
 if (auditSandbox)
 {
     if (bankSettings.Profile != BankConnectionProfile.PluggySandbox)

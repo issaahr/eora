@@ -2,7 +2,7 @@ namespace Eora.Api.Configuration;
 
 public enum BankConnectionProfile { Disabled, Demo, PluggySandbox, MeuPluggy, Pluggy }
 
-public sealed record BankConnectionSettings(BankConnectionProfile Profile, string? OwnerUsername = null)
+public sealed record BankConnectionSettings(BankConnectionProfile Profile, string? OwnerUsername = null, bool ConfigurationUnavailable = false)
 {
     public bool UsesWidget => Profile is BankConnectionProfile.PluggySandbox or BankConnectionProfile.Pluggy;
     public bool UsesPluggy => UsesWidget || Profile == BankConnectionProfile.MeuPluggy;
@@ -15,7 +15,7 @@ public sealed record BankConnectionSettings(BankConnectionProfile Profile, strin
         var configured = configuration["BankConnections:Profile"];
         if (configured is null) return new(BankConnectionProfile.Disabled);
         if (!Enum.GetNames<BankConnectionProfile>().Contains(configured, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException("BankConnections__Profile desconhecido.");
+            throw new BankConfigurationException("BankConnections__Profile desconhecido.");
         var profile = Enum.Parse<BankConnectionProfile>(configured, true);
         var owner = profile == BankConnectionProfile.MeuPluggy ? configuration["Pluggy:OwnerUsername"]?.Trim() : null;
         return new(profile, owner);

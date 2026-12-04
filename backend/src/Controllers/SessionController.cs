@@ -86,7 +86,8 @@ public sealed class SessionController(BrowserSessions sessions, IAntiforgery ant
     }
 
     private SessionResponse CreateResponse(string username, DateTimeOffset expiration) =>
-        new(username, expiration, settings.Profile == BankConnectionProfile.Demo, settings.UsesWidget, settings.CanLinkPersonal(username));
+        new(username, expiration, settings.Profile == BankConnectionProfile.Demo, settings.UsesWidget,
+            settings.CanLinkPersonal(username), settings.ConfigurationUnavailable);
 
     /// <summary>Encerra a sessão atual e revoga seu identificador.</summary>
     /// <returns>Resposta sem conteúdo após remover o cookie.</returns>

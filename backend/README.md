@@ -87,6 +87,15 @@ Veja os valores anteriores e atuais, a identificação de origens antigas e a pu
 
 ### API de conexões bancárias
 
+Para reproduzir uma configuração incompleta em uma instalação de teste, selecione
+`BankConnections__Profile=Pluggy` e deixe as listas de conectores regulares e de
+Open Finance vazias. Reinicie a API, consulte `/health` e entre com um usuário
+fictício. O login e `GET /api/session` retornam `bankConfigurationUnavailable: true`.
+Em **Importar**, o aviso de indisponibilidade acompanha as operações de planilha.
+O Livro-caixa continua aceitando lançamentos manuais. O operador encontra o diagnóstico
+no log de inicialização e reinicia a API depois de corrigir a configuração.
+Um perfil explicitamente desabilitado devolve o indicador como `false`.
+
 Com o Sandbox habilitado, autentique um usuário fictício conforme [Acesso individual](#acesso-individual).
 Use sua sessão, o cabeçalho `X-CSRF-Token` e `Content-Type: application/json` nos dois POSTs.
 

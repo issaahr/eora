@@ -4,6 +4,7 @@ export interface UserSession {
   demoEnabled?: boolean;
   personalLinkEnabled?: boolean;
   pluggyEnabled?: boolean;
+  bankConfigurationUnavailable?: boolean;
 }
 
 export interface LoginRequest {

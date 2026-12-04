@@ -16,7 +16,7 @@ public sealed class BankProfileTests
             config["Pluggy:" + key] = Guid.NewGuid().ToString("N");
         config["Pluggy:OpenFinanceConnectorIds:0"] = "901";
         var settings = BankConnectionSettings.Read(config);
-        Assert.Throws<InvalidOperationException>(() => PluggyOptions.Read(config, settings));
+        Assert.Throws<BankConfigurationException>(() => PluggyOptions.Read(config, settings));
         config["Pluggy:OAuthRedirectUri"] = "https://fixture.example.test/imports";
         var regulated = PluggyOptions.Read(config, settings);
         Assert.True(regulated.Allows(new(901, false, true)));
@@ -41,6 +41,6 @@ public sealed class BankProfileTests
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
         if (profile is not null) config["BankConnections:Profile"] = profile;
         if (expected.HasValue) Assert.Equal(expected.Value, BankConnectionSettings.Read(config).Profile);
-        else Assert.Throws<InvalidOperationException>(() => BankConnectionSettings.Read(config));
+        else Assert.Throws<BankConfigurationException>(() => BankConnectionSettings.Read(config));
     }
 }

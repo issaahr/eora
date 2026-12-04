@@ -27,11 +27,13 @@ function Loading({ label }: { label: string }) {
 export function ImportsPage({
   demoEnabled = false,
   pluggyEnabled = false,
+  bankConfigurationUnavailable = false,
   personalLinkEnabled = false,
 }: {
   demoEnabled?: boolean;
   personalLinkEnabled?: boolean;
   pluggyEnabled?: boolean;
+  bankConfigurationUnavailable?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const [batchId, setBatchId] = useState<string>();
@@ -79,6 +81,11 @@ export function ImportsPage({
           <Button variant="contained" sx={{ alignSelf: { sm: 'flex-start' } }} onClick={() => setUploadOpen(true)}>
             Importar planilha
           </Button>
+        )}
+        {bankConfigurationUnavailable && (
+          <Alert severity="warning">
+            Conexão bancária indisponível. Peça ao administrador para conferir a configuração da API.
+          </Alert>
         )}
         {(pluggyEnabled || personalLinkEnabled) && (
           <BankSyncPanel personal={personalLinkEnabled} onRead={imports.refreshList} />

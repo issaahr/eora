@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
+import { sessionService } from '../services/sessionService';
 import type { ImportBatchDetail } from '../types/imports';
 
 vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), postForm: vi.fn() } }));
@@ -105,6 +106,23 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
 });
 
 beforeEach(() => vi.resetAllMocks());
+
+it('mantém a importação de planilha disponível quando falta configuração bancária', async () => {
+  const session = vi.spyOn(sessionService, 'get').mockResolvedValue({
+    username: 'titular fictício',
+    expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    bankConfigurationUnavailable: true,
+  });
+  try {
+    vi.mocked(api.get).mockResolvedValue({ data: { page: 1, items: [], hasNext: false } });
+    renderImports();
+    expect(await screen.findByText(/Conexão bancária indisponível/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Importar planilha' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Conectar banco' })).toBeNull();
+  } finally {
+    session.mockRestore();
+  }
+});
 
 it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async () => {
   const item = {

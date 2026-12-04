@@ -22,6 +22,38 @@ namespace Eora.Api.Tests;
 public sealed class PrivateWorkspaceAccessTests
 {
     [Theory]
+    [InlineData("Disabled", false, false)]
+    [InlineData("Pluggy", true, false)]
+    [InlineData("PluggySandbox", false, true)]
+    public async Task LocalLedgerWorksAcrossBankConfigurations(string profile, bool unavailable, bool widget)
+    {
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+        {
+            builder.UseSetting("BankConnections:Profile", profile);
+            builder.UseSetting("Pluggy:SandboxConnectorId", "901");
+            foreach (string key in new[] { "ClientId", "ClientSecret", "WebhookSecret" })
+                builder.UseSetting("Pluggy:" + key, Guid.NewGuid().ToString("N"));
+        });
+        using HttpClient client = CreateClient(factory);
+        using var login = await TestSession.LoginAsync(client);
+        var session = await client.GetFromJsonAsync<SessionResponse>("/api/session");
+        Assert.Equal(unavailable, session!.BankConfigurationUnavailable);
+        Assert.Equal(widget, session.PluggyEnabled);
+        using var health = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        int account = await CreateAsync(client, "/api/account", new { name = "Carteira fictícia" });
+        await CreateAsync(client, "/api/transaction/manual-expense", new
+        {
+            accountId = account, description = "Despesa fictícia", amount = "2.50", transactionDate = "2026-11-01"
+        });
+        if (!widget)
+        {
+            using var token = await SendMutationAsync(client, HttpMethod.Post, "/api/pluggy/connect/attempts", new { });
+            Assert.Equal(HttpStatusCode.NotFound, token.StatusCode);
+        }
+    }
+
+    [Theory]
     [InlineData("/api/Account")]
     [InlineData("/api/Category")]
     [InlineData("/api/category-limits")]

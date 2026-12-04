@@ -116,7 +116,7 @@ internal static class PluggyMovementMapper
             PluggyOperation.Unspecified or PluggyOperation.Fee when direction == IngestionDirection.Debit =>
                 IngestionOperationHint.CardCharge,
             // O Sandbox básico pode enviar parcelas de compra como créditos negativos.
-            PluggyOperation.Unspecified when connector is { IsSandbox: true, IsOpenFinance: false } &&
+            PluggyOperation.Unspecified when connector is { IsSandbox: true, IsOpenFinance: not true } &&
                 direction == IngestionDirection.Credit && movement.Amount < 0 &&
                 movement.CreditCardMetadata is { InstallmentNumber: > 0 and var number, TotalInstallments: > 1 and var total } &&
                 number <= total => IngestionOperationHint.CardCharge,

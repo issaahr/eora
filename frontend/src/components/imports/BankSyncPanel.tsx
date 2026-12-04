@@ -107,7 +107,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
           <PluggyConnect
             connectToken={session.token}
             updateItem={session.itemId ?? undefined}
-            connectorIds={session.connectorIds}
+            connectorIds={session.connectorIds.length ? session.connectorIds : undefined}
             includeSandbox={session.sandbox}
             products={['ACCOUNTS', 'CREDIT_CARDS', 'TRANSACTIONS']}
             forceAskForCredentials={Boolean(session.itemId)}

@@ -48,6 +48,21 @@ function bank(bankName: string, status: BankSyncStatus['status'] = 'Ready'): Ban
 
 beforeEach(() => vi.resetAllMocks());
 
+it('abre o catálogo regular configurado na Pluggy quando a API devolve a lista vazia', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [] });
+  vi.mocked(api.post).mockResolvedValue({ data: { ...session(), sandbox: false, connectorIds: [] } });
+  render(
+    <MemoryRouter>
+      <BankSyncPanel />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Conectar banco' }));
+  await screen.findByRole('dialog');
+  expect(widget.opened).toHaveBeenLastCalledWith(
+    expect.objectContaining({ connectorIds: undefined, includeSandbox: false }),
+  );
+});
+
 it('vincula um novo banco e direciona a reconexão para o banco selecionado', async () => {
   const user = userEvent.setup();
   const first = bank('Banco fictício A', 'ReauthorizationRequired');

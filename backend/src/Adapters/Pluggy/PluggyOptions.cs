@@ -15,14 +15,24 @@ internal sealed class PluggyOptions
     internal int[] ConnectorIds { get; init; } = [];
     private int[] DirectConnectorIds { get; init; } = [];
 
-    internal bool Allows(PluggyConnector connector) => ConnectorIds.Contains(connector.Id) && Profile switch
+    internal bool Allows(PluggyConnector connector) => Profile switch
     {
-        BankConnectionProfile.PluggySandbox => connector.IsSandbox,
-        BankConnectionProfile.MeuPluggy => !connector.IsSandbox && connector.Id == PersonalConnectorId,
-        BankConnectionProfile.Pluggy => !connector.IsSandbox && connector.Id != PersonalConnectorId &&
-            (connector.IsOpenFinance ? ConfiguredRedirectUri != null : DirectConnectorIds.Contains(connector.Id)),
+        BankConnectionProfile.PluggySandbox => connector.IsSandbox is true && ConnectorIds.Contains(connector.Id),
+        BankConnectionProfile.MeuPluggy => connector.IsSandbox is false && connector.Id == PersonalConnectorId,
+        BankConnectionProfile.Pluggy => connector.IsSandbox is false && connector.Id > 0 && connector.Id != PersonalConnectorId
+            && AllowsRegular(connector),
         _ => false
     };
+
+    private bool AllowsRegular(PluggyConnector connector)
+    {
+        if (ConnectorIds.Length == 0)
+            return connector.IsOpenFinance is false || (connector.IsOpenFinance is true && ConfiguredRedirectUri != null);
+        if (connector.IsOpenFinance is true)
+            return ConfiguredRedirectUri != null && ConnectorIds.Contains(connector.Id) && !DirectConnectorIds.Contains(connector.Id);
+        // A lista direta explícita também identifica conectores antigos que omitem isOpenFinance.
+        return DirectConnectorIds.Contains(connector.Id);
+    }
 
     internal static PluggyOptions Read(IConfiguration configuration, BankConnectionSettings settings)
     {
@@ -45,10 +55,8 @@ internal sealed class PluggyOptions
             BankConnectionProfile.Pluggy => [.. openFinance, .. direct],
             _ => [PersonalConnectorId]
         };
-        if (ids.Length == 0)
-            throw new BankConfigurationException(profile == BankConnectionProfile.PluggySandbox
-                ? "Configure Pluggy__SandboxConnectorIds ou Pluggy__SandboxConnectorId."
-                : "Configure Pluggy__RegularConnectorIds ou Pluggy__OpenFinanceConnectorIds.");
+        if (profile == BankConnectionProfile.PluggySandbox && ids.Length == 0)
+            throw new BankConfigurationException("Configure Pluggy__SandboxConnectorIds ou Pluggy__SandboxConnectorId.");
         if (ids.Any(id => id <= 0))
             throw new BankConfigurationException("Os IDs de conectores do perfil devem ser positivos.");
         if (direct.Intersect(openFinance).Any())

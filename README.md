@@ -80,6 +80,38 @@ Serviços disponíveis:
 | Swagger | http://localhost:8080/swagger |
 | Health Check | http://localhost:8080/health |
 
+### Uso privado com HTTPS no Windows
+
+Na instalação privada, o Compose publica apenas [https://localhost:8443](https://localhost:8443).
+O Caddy serve o frontend compilado e encaminha a API em Production. O projeto `eora`
+reutiliza os volumes existentes do PostgreSQL e das chaves de sessão. Antes de atualizar
+um banco existente, faça backup e aplique as migrations da versão com `dotnet ef database update`.
+
+Na raiz do checkout, com PowerShell 7.4 ou posterior, inicialize o certificado local e
+ative o override. O primeiro comando gera um certificado de servidor para `localhost`
+com validade de um ano, guarda a chave em um volume privado do Docker e adiciona o
+certificado público ao repositório de confiança do usuário Windows. O volume externo
+`eora_private-tls` acompanha o projeto `eora`. A rede do proxy usa `172.29.83.0/28`.
+
+```powershell
+./scripts/private-local/Initialize-LocalTls.ps1
+Copy-Item -LiteralPath docker-compose.private.yml -Destination docker-compose.override.yml
+docker compose -p eora config --quiet
+docker compose -p eora up -d --build
+```
+
+O Compose carrega essa cópia local automaticamente nas próximas inicializações. Se atualizar
+o arquivo privado do repositório, atualize também a cópia. Para repetir o aceite com Node 24,
+execute `node --use-system-ca scripts/hem11-local/verify.mjs --private-local`. Cada execução
+cria duas identidades e dois lançamentos fictícios no banco da instalação.
+
+Para publicar frontend e API em origens diferentes, passe a origem HTTPS da API ao build
+do frontend com `--build-arg VITE_API_URL=https://api.example.com` e autorize a origem
+exata do frontend na API com `Security__AllowedOrigins__0=https://app.example.com`.
+Os cookies de sessão e CSRF usam `SameSite=Lax`. Subdomínios HTTPS do mesmo domínio
+registrável atendem a essa configuração. Domínios registráveis distintos exigem uma
+decisão sobre o fluxo de autenticação antes da publicação.
+
 ## Executando manualmente
 
 Consulte os guias específicos:

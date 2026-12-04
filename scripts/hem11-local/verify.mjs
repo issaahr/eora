@@ -4,10 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const project = process.env.EORA_H11_PROJECT;
-assert.match(project, /^eora-hem11-[a-f0-9]{32}$/, 'Use o projeto descartável criado pelo roteiro.');
-const composeArgs = ['compose', '--env-file', join(process.env.EORA_H11_ENV_DIR, 'frontend', '.env'),
-  '-p', project, '-f', 'scripts/hem11-local/compose.yml'];
+const privateLocal = process.argv[2] === '--private-local';
+const project = privateLocal ? 'eora' : process.env.EORA_H11_PROJECT;
+if (!privateLocal) assert.match(project, /^eora-hem11-[a-f0-9]{32}$/, 'Use o projeto descartável criado pelo roteiro.');
+const composeArgs = privateLocal ? ['compose', '-p', project] :
+  ['compose', '--env-file', join(process.env.EORA_H11_ENV_DIR, 'frontend', '.env'),
+    '-p', project, '-f', 'scripts/hem11-local/compose.yml'];
+const proxyService = privateLocal ? 'frontend' : 'proxy';
+const apiService = privateLocal ? 'backend' : 'api';
+const startedAt = new Date().toISOString();
 
 function docker(args, input) {
   const result = spawnSync('docker', args, { encoding: 'utf8', input, timeout: 30_000 });
@@ -25,13 +30,13 @@ function portBindings(service) {
   return JSON.parse(docker(['inspect', '--format', '{{json .HostConfig.PortBindings}}', container]));
 }
 
-const endpoint = compose(['port', 'proxy', '8443']);
+const endpoint = compose(['port', proxyService, '8443']);
 assert.match(endpoint, /^127\.0\.0\.1:\d+$/, 'O proxy deve publicar HTTPS em loopback.');
 const base = 'https://localhost:' + endpoint.split(':')[1];
-const proxyBindings = portBindings('proxy');
+const proxyBindings = portBindings(proxyService);
 assert.deepEqual(Object.keys(proxyBindings), ['8443/tcp']);
 assert.deepEqual(proxyBindings['8443/tcp'].map(({ HostIp }) => HostIp), ['127.0.0.1']);
-for (const service of ['api', 'postgres']) {
+for (const service of [apiService, 'postgres']) {
   assert.deepEqual(portBindings(service) ?? {}, {}, 'Somente o proxy pode publicar uma porta.');
 }
 
@@ -110,7 +115,7 @@ const users = [];
 for (const [label, amount] of [['a', amountA], ['b', amountB]]) {
   const username = 'hem11-' + label + '-' + fixture;
   const password = randomUUID();
-  compose(['exec', '-T', 'api', 'dotnet', 'Eora.Api.dll', '--create-user', username], password + '\n');
+  compose(['exec', '-T', apiService, 'dotnet', 'Eora.Api.dll', '--create-user', username], password + '\n');
   const session = await createSession(username, password);
   const name = 'Conta fictícia ' + label + ' ' + fixture;
   const description = 'Lançamento fictício ' + label + ' ' + fixture;
@@ -146,7 +151,7 @@ for (const user of users) {
     401, 'Sessão anterior ao logout');
 }
 
-const logs = compose(['logs', '--no-color', '--no-log-prefix', 'proxy', 'api', 'postgres']);
+const logs = compose(['logs', '--since', startedAt, '--no-color', '--no-log-prefix', proxyService, apiService, 'postgres']);
 assert.ok(![fixture, ...users.flatMap(({ scrub }) => scrub)].some((marker) => logs.includes(marker)),
   'Um marcador fictício apareceu nos logs.');
 const accessLogs = logs.split(/\r?\n/).flatMap((line) => {

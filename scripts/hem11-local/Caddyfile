@@ -15,7 +15,7 @@
 }
 
 https://localhost:8443 {
-	tls internal
+	tls {$EORA_LOCAL_TLS:internal}
 
 	log {
 		output stdout

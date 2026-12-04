@@ -133,3 +133,33 @@ O projeto utiliza Husky e lint-staged para validações automáticas durante o d
 ```bash
 npm run build
 ```
+
+## Publicando na Vercel com a API no Render
+
+Na Vercel, selecione `frontend` como **Root Directory** e **Vite** como preset.
+Use `npm run build` como comando de build e `dist` como diretório de saída.
+Deixe `VITE_API_URL` sem valor no ambiente de build da Vercel para que o navegador
+chame `/api` pela origem `*.vercel.app`.
+
+Depois de criar o serviço no Render, abra [vercel.json](vercel.json) e substitua
+**`https://render.example.invalid`** pela URL pública HTTPS do serviço, sem barra
+final. Mantenha o sufixo `/api/:path*` no destino. Por exemplo, para o serviço
+`eora-api-exemplo.onrender.com`, o destino fica
+`https://eora-api-exemplo.onrender.com/api/:path*`. A primeira regra encaminha
+as chamadas da API. A regra seguinte permite abrir e atualizar rotas do React
+como `/history` e `/login` diretamente no navegador.
+
+As chamadas pela origem da Vercel permitem usar os cookies de sessão e CSRF atuais.
+No Render, confira que a API responde por HTTPS sem ciclo de redirecionamento.
+O Render termina o TLS na borda, e a API em Production precisa reconhecer o
+protocolo original conforme a [configuração de rede do backend](../backend/README.md#configuração-de-rede).
+
+### Aceite da publicação
+
+1. Abra `/history` em uma janela sem sessão. Confira que a interface abre o login.
+2. Confira que `GET /api/account` na origem da Vercel retorna `401` com
+   `Cache-Control: no-store`.
+3. Entre com um usuário fictício, crie um lançamento e atualize o Livro-caixa.
+   Confira que as chamadas da aplicação usam `*.vercel.app/api/...`, que a sessão
+   persiste e que a gravação passa pela validação CSRF.
+4. Saia e confira que `GET /api/account` volta a retornar `401`.

@@ -1,0 +1,44 @@
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+
+  backend:
+    ports: !reset []
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AllowedHosts: localhost
+      Security__AllowedOrigins__0: https://localhost:8443
+      Security__AllowedOrigins__1: https://localhost:8443
+      Security__TrustedProxies__0: 172.29.83.2
+    networks:
+      default: {}
+      private-proxy:
+        ipv4_address: 172.29.83.3
+        aliases: [api]
+
+  frontend:
+    build:
+      target: private-local
+    restart: unless-stopped
+    environment:
+      EORA_LOCAL_TLS: /run/eora-tls/localhost.crt /run/eora-tls/localhost.key
+    ports: !override
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./scripts/hem11-local/Caddyfile:/etc/caddy/Caddyfile:ro
+      - private-tls:/run/eora-tls:ro
+    networks: !override
+      private-proxy:
+        ipv4_address: 172.29.83.2
+
+networks:
+  private-proxy:
+    ipam:
+      config:
+        - subnet: 172.29.83.0/28
+
+volumes:
+  private-tls:
+    external: true
+    name: eora_private-tls

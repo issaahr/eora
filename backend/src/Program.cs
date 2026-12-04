@@ -19,8 +19,9 @@ using Microsoft.OpenApi;
 
 bool auditSandbox = args is ["--audit-sandbox-cards"];
 bool provisionUser = args is ["--create-user", _];
+bool assignPersonal = args is ["--assign-personal-workspace", _];
 bool linkPluggy = args is ["--link-pluggy", _, _];
-WebApplicationBuilder builder = WebApplication.CreateBuilder(provisionUser || linkPluggy || auditSandbox ? [] : args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(assignPersonal || provisionUser || linkPluggy || auditSandbox ? [] : args);
 BankConnectionSettings bankSettings;
 PluggyOptions pluggy;
 string? bankDiagnostic = null;
@@ -250,6 +251,12 @@ if (auditSandbox)
     }
     await using var scope = app.Services.CreateAsyncScope();
     await PluggyCardAudit.RunAsync(scope.ServiceProvider);
+    return;
+}
+if (assignPersonal)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await PluggyPersonalAccess.AssignAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), bankSettings, args[1]);
     return;
 }
 if (linkPluggy)

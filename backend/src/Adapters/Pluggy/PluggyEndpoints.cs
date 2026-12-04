@@ -27,9 +27,9 @@ internal static class PluggyEndpoints
             .Produces(StatusCodes.Status202Accepted).Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status429TooManyRequests);
-        app.MapGet("/api/pluggy/status", async (AppDbContext database, HttpContext http, CancellationToken token) =>
+        app.MapGet("/api/pluggy/status", async (AppDbContext database, CancellationToken token) =>
         {
-            bool canConnect = settings.UsesWidget || settings.CanLinkPersonal(http.User.Identity?.Name);
+            bool canConnect = settings.UsesWidget || await PluggyPersonalAccess.AllowsAsync(database, settings, database.WorkspaceId, token);
             return await PluggyConnectionQueries.ReadStatusAsync(database, settings.Profile, canConnect, token);
         })
             .RequireRateLimiting(ApiRequestLimits.Policy)
@@ -37,10 +37,10 @@ internal static class PluggyEndpoints
 
         if (settings.Profile == BankConnectionProfile.MeuPluggy)
         {
-            app.MapPost("/api/pluggy/personal", async (PersonalBankLink input, HttpContext http,
+            app.MapPost("/api/pluggy/personal", async (PersonalBankLink input, AppDbContext database,
                 PluggyConnectionService service, CancellationToken token) =>
             {
-                if (!settings.CanLinkPersonal(http.User.Identity?.Name)) return Results.Forbid();
+                if (!await PluggyPersonalAccess.AllowsAsync(database, settings, database.WorkspaceId, token)) return Results.Forbid();
                 if (input.ItemId == Guid.Empty) throw new BusinessException("Informe um item válido.");
                 return Results.Ok(await service.LinkPersonalAsync(input, token));
             }).RequireAuthorization().RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync)

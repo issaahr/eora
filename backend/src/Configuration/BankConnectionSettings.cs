@@ -7,9 +7,6 @@ public sealed record BankConnectionSettings(BankConnectionProfile Profile, strin
     public bool UsesWidget => Profile is BankConnectionProfile.PluggySandbox or BankConnectionProfile.Pluggy;
     public bool UsesPluggy => UsesWidget || Profile == BankConnectionProfile.MeuPluggy;
 
-    public bool CanLinkPersonal(string? username) => Profile == BankConnectionProfile.MeuPluggy &&
-        !string.IsNullOrEmpty(OwnerUsername) && string.Equals(OwnerUsername, username, StringComparison.OrdinalIgnoreCase);
-
     internal static BankConnectionSettings Read(IConfiguration configuration)
     {
         var configured = configuration["BankConnections:Profile"];

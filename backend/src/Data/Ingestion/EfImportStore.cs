@@ -116,6 +116,10 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             reference.ExternalAccountRef == movement.ExternalAccountRef &&
             reference.ExternalMovementRef == movement.ExternalMovementRef, cancellationToken);
 
+    public Task<bool> HasDescriptionEditAsync(int id, CancellationToken cancellationToken) =>
+        context.IngestionMovementReferences.AnyAsync(r => r.WorkspaceId == WorkspaceId && r.TransactionId == id &&
+            r.EditedSourceDescription != null, cancellationToken);
+
     public Task<bool> IsStrickenAsync(int id, CancellationToken cancellationToken) =>
         context.WorkspaceTransactions.AnyAsync(t => t.Id == id && t.IsStricken, cancellationToken);
 
@@ -150,17 +154,24 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             source.WorkspaceId == workspaceId && source.Id == sourceId && source.Kind == IngestionSourceKind.BankConnection,
             cancellationToken);
         string normalizedDescription = proposed.Description.Trim().ToUpperInvariant();
-        return await context.WorkspaceTransactions.AsNoTracking().Where(entry =>
-            entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&
-            entry.Amount == proposed.Amount && entry.Type == proposed.Type &&
-            (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||
-                (entry.BillingDueDate == null || proposed.BillingDueDate == null) && entry.TransactionDate == proposed.TransactionDate) &&
-            (bankConnection && entry.Description.Trim().ToUpper() == normalizedDescription &&
-                !context.ImportBatchItems.Any(item => item.WorkspaceId == workspaceId && item.BatchId == batchId &&
-                    item.TransactionId == entry.Id) ||
-                !context.IngestionMovementReferences.Any(reference => reference.WorkspaceId == workspaceId &&
-                    reference.SourceId == sourceId && reference.TransactionId == entry.Id)))
-            .OrderBy(entry => entry.Id).Take(MatchLimit).ToListAsync(cancellationToken);
+        var sourceLinks = context.IngestionMovementReferences.Where(r => r.WorkspaceId == workspaceId && r.SourceId == sourceId);
+        var candidates = from entry in context.WorkspaceTransactions.AsNoTracking()
+            where entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&
+                entry.Type == proposed.Type
+            let sameSourceCandidate = bankConnection && entry.Amount == proposed.Amount && !context.ImportBatchItems.Any(i => i.WorkspaceId == workspaceId &&
+                i.BatchId == batchId && i.TransactionId == entry.Id)
+            let matchesLedger = entry.Amount == proposed.Amount &&
+                (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||
+                    (entry.BillingDueDate == null || proposed.BillingDueDate == null) && entry.TransactionDate == proposed.TransactionDate)
+            let matchesReviewedSource = entry.BillingDueDate == proposed.BillingDueDate &&
+                context.IngestionMovementReferences.Any(r => r.WorkspaceId == workspaceId && r.TransactionId == entry.Id && r.ReviewedSourceAmount == proposed.Amount && r.ReviewedSourceDate == proposed.TransactionDate &&
+                    (r.EditedSourceDescription ?? entry.Description).Trim().ToUpper() == normalizedDescription)
+            where (matchesLedger || matchesReviewedSource && (!bankConnection || entry.Amount == proposed.Amount)) &&
+                !sourceLinks.Any(r => r.TransactionId == entry.Id) || sameSourceCandidate &&
+                (matchesLedger && entry.Description.Trim().ToUpper() == normalizedDescription || matchesReviewedSource)
+            orderby entry.Id
+            select entry;
+        return await candidates.Take(MatchLimit).ToListAsync(cancellationToken);
     }
 
     public async Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,

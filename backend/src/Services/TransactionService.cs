@@ -232,9 +232,8 @@ public sealed class TransactionService(AppDbContext context)
         if (write is not null) await context.LockWorkspaceAsync(cancellationToken);
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
         EnsureVersion(transaction, version);
-        bool bankLinked = await context.BankLinkedEntryIds.ContainsAsync(id, cancellationToken);
-        if (bankLinked && transaction.Amount != request.Amount)
-            throw new ConflictException("O valor deste lançamento vem do banco. Confira as alterações pela revisão da origem.");
+        if (await context.IngestionMovementReferences.AnyAsync(r => r.WorkspaceId == context.WorkspaceId && r.TransactionId == id, cancellationToken))
+            throw new ConflictException("Use a edição de lançamento importado para preservar a conciliação.");
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
         await SaveExistingTransactionAsync(cancellationToken);
         var response = await LedgerQueries.ProjectHistory(context, context.PersonalTransactions.Where(entry => entry.Id == id))

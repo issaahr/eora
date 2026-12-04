@@ -65,7 +65,7 @@ function setDesktop(desktop: boolean) {
   );
 }
 
-it('exibe o valor bancário somente para leitura após conciliar uma despesa manual', async () => {
+it.each([true, false])('edita os campos do importado conforme o vínculo bancário (%s)', async (bankLinked) => {
   setDesktop(true);
   const entry: AccountTransaction = {
     ...noCategory,
@@ -80,7 +80,7 @@ it('exibe o valor bancário somente para leitura após conciliar uma despesa man
     isManualExpense: true,
     isManualIncome: false,
     isImported: true,
-    isBankLinked: true,
+    isBankLinked: bankLinked,
   };
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/account') return { data: [{ id: 1, name: entry.accountName }] };
@@ -91,7 +91,24 @@ it('exibe o valor bancário somente para leitura após conciliar uma despesa man
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Editar Mercado' }));
   const amount = screen.getByLabelText('Valor (R$)');
   expect(amount).toHaveValue('50,25');
-  expect(amount).toHaveAttribute('readonly');
+  expect((amount as HTMLInputElement).readOnly).toBe(bankLinked);
+  const user = userEvent.setup();
+  if (!bankLinked) {
+    await user.clear(amount);
+    await user.type(amount, '48,19');
+  }
+  const description = screen.getByLabelText('Descrição');
+  await user.clear(description);
+  await user.type(description, 'Compra revisada');
+  fireEvent.change(screen.getByLabelText('Data da movimentação'), { target: { value: '2026-10-02' } });
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/transaction/7/imported',
+      { description: 'Compra revisada', transactionDate: '2026-10-02', amount: bankLinked ? '50.25' : '48.19' },
+      { headers: { 'X-Transaction-Version': entry.version } },
+    ),
+  );
 });
 
 it('corrige o mês estimado no Histórico e carrega o mês escolhido', async () => {

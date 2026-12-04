@@ -41,7 +41,22 @@ export function ManualTransactionDialog({
     unknown,
     z.output<typeof manualTransactionSchema>
   >({
-    resolver: zodResolver(manualTransactionSchema),
+    resolver: zodResolver(
+      manualTransactionSchema.superRefine((entry, context) => {
+        if (
+          transaction?.isImported &&
+          ((transaction.billingDueDate && entry.transactionDate > transaction.billingDueDate) ||
+            (transaction.reviewedBillingMonth &&
+              entry.transactionDate.slice(0, 7) > transaction.reviewedBillingMonth.slice(0, 7)))
+        ) {
+          context.addIssue({
+            code: 'custom',
+            path: ['transactionDate'],
+            message: 'Confira a data da compra e o mês da fatura.',
+          });
+        }
+      }),
+    ),
     defaultValues: {
       kind: transaction ? manualKindByType[transaction.type] : 'expense',
       accountId: String(transaction?.accountId ?? defaultAccountId ?? ''),
@@ -49,7 +64,7 @@ export function ManualTransactionDialog({
       description: transaction?.description ?? '',
       amount: transaction?.amountDecimal.replace('.', ',') ?? '',
       transactionDate: transaction?.transactionDate ?? defaultDate,
-      billingDueDate: transaction?.billingDueDate ?? '',
+      billingDueDate: transaction?.isImported ? '' : (transaction?.billingDueDate ?? ''),
     },
   });
   const { errors, isSubmitting } = formState;
@@ -156,7 +171,7 @@ export function ManualTransactionDialog({
             inputRef={ref}
             select
             label={isTransfer ? 'Conta de origem' : 'Conta'}
-            disabled={needsAccounts || isSubmitting}
+            disabled={needsAccounts || isSubmitting || transaction?.isImported}
             error={!!errors.accountId}
             helperText={errors.accountId?.message}
           >
@@ -179,7 +194,7 @@ export function ManualTransactionDialog({
               inputRef={ref}
               select
               label="Conta de destino"
-              disabled={needsAccounts || isSubmitting}
+              disabled={needsAccounts || isSubmitting || transaction?.isImported}
               error={!!destinationError}
               helperText={destinationError?.message}
             >
@@ -225,7 +240,7 @@ export function ManualTransactionDialog({
           fullWidth
         />
       </Stack>
-      {isCardExpense && (
+      {isCardExpense && !transaction?.isImported && (
         <TextField
           label="Vencimento da fatura"
           type="date"

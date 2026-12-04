@@ -481,6 +481,12 @@ Quando um item importado sinalizar `SourceMovementChanged` e retornar `sourceCha
 `{"acceptUpdate":true,"version":123}` para aplicar valor, data e vencimento. Use `false` para manter o
 lançamento e reconhecer essa versão da origem. Substitua `123` pela versão da consulta. Uma versão
 desatualizada retorna `409`. A revisão mantém o ID e a categoria do lançamento.
+Para corrigir um lançamento de planilha, consulte o histórico, copie seu ID e sua versão e envie
+`PUT /api/transaction/{id}/imported` com o cookie de sessão, `X-CSRF-Token`, `X-Transaction-Version`
+e o corpo `{"description":"Mercado do sábado","transactionDate":"2026-10-03","amount":"48.19"}`.
+A API retorna `204`. Uma edição concorrente ou alteração manual de valor bancário retorna `409`.
+Uma leitura que muda uma descrição corrigida pode ser revisada no mesmo fluxo de mudança da origem.
+
 Uma correspondência bancária confirmada marca o lançamento com `isBankLinked`. Por exemplo, após vincular uma despesa manual de R$ 50,25 à compra do cartão, tentar gravar R$ 49,99 pela edição manual retorna `409`. Uma sugestão pendente permite continuar editando.
 
 Por exemplo, ao manter R$ 18,22 depois de a origem enviar R$ 21,53, a revisão de uma

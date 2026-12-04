@@ -23,6 +23,7 @@ internal interface IImportStore
     Task MarkAttemptAsync(Guid batchId, DateTimeOffset time, CancellationToken cancellationToken);
     Task<ImportBatchPage> ListAsync(int page, CancellationToken cancellationToken);
     Task<IngestionMovementReference> GetReferenceAsync(IngestionMovementInput movement, CancellationToken cancellationToken);
+    Task<bool> HasDescriptionEditAsync(int id, CancellationToken cancellationToken);
     Task<bool> IsStrickenAsync(int id, CancellationToken cancellationToken);
     Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken);
     Task MarkProvisionalItemsReviewedAsync(int transactionId, CancellationToken cancellationToken);

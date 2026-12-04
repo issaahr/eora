@@ -115,7 +115,7 @@ function EntryActions({ transaction, editDisabled, onEdit, onDelete, onReviewBil
           Alterar ou confirmar mês
         </Button>
       )}
-      {manual && (
+      {(manual || transaction.isImported) && (
         <>
           <Button
             size="small"

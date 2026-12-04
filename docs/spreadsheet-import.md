@@ -20,6 +20,8 @@ O limite é de 100 linhas de movimentação, 60 KiB por arquivo e 250 caracteres
 
 As amostras fictícias incluem uma receita, uma despesa com centavos e duas compras no cartão. A compra com vencimento em 10/11/2026 entra em novembro. A outra fica em revisão. [Modelo CSV](../frontend/public/modelo-importacao.csv) · [Modelo Excel](../frontend/public/modelo-importacao.xlsx)
 
+Editar descrição, data ou valor de um lançamento pelo Livro-caixa preserva o vínculo com o lote original. Um arquivo modificado gera uma nova importação. Confira as possíveis duplicatas e escolha entre vincular ao lançamento existente e manter os dois. Se as informações diferirem o suficiente, a linha pode entrar como uma compra nova.
+
 Reenviar o mesmo arquivo com a mesma aba e os mesmos destinos efetivos no mesmo espaço reutiliza o lote. O servidor reconhece lotes legados quando consegue reconstruir sua chave com os destinos do arquivo reenviado, inclusive entre os modos de conta única e coluna de conta. Se as linhas que ainda podem ser aplicadas divergem da prévia, o resultado indica um conflito antes de gravar lançamentos. A conta de destino deve manter a classificação que já foi confirmada pelos vínculos de ingestão. Possíveis correspondências com outra origem aparecem no resultado para revisão. Para uma compra que ficou pendente, use **Confirmar vencimento** no próprio lote quando a data estiver confirmada. Consulte o [contrato de ingestão](ingestion-contract.md) para as regras de conciliação.
 
 ## Conferir o fluxo com dados fictícios

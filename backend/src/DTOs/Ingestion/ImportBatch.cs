@@ -53,7 +53,7 @@ public sealed record ImportMatch(
     int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply, bool IsStricken = false);
 
 public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate,
-    DateOnly? ReviewedBillingMonth = null, DateOnly? BillingForecastMonth = null);
+    DateOnly? ReviewedBillingMonth = null, DateOnly? BillingForecastMonth = null, string? Description = null);
 public sealed record ImportSourceChange(uint Version, ImportFinancialValues Current, ImportFinancialValues Proposed);
 
 public sealed record ImportItemResult(

@@ -6,6 +6,7 @@ O Eora é um gerenciador privado de finanças pessoais para uma pessoa com vári
 
 - Sincronização automática pelo Meu Pluggy, importação de planilha e lançamento manual alimentam o mesmo histórico e usam as mesmas categorias internas.
 - O importador de planilha apresenta uma prévia e identifica erros por linha. O histórico permite revisar sugestões de categoria e corrigir classificações. Novas importações preservam as correções manuais.
+- O titular pode riscar um lançamento importado, mantê-lo fora dos totais e restaurá-lo com a mesma identidade. Para riscar uma transferência com aporte vinculado, primeiro é preciso desvincular o aporte.
 - Quando uma entrada pode duplicar uma transação existente, ela fica em revisão até a reconciliação. Reprocessar a mesma origem preserva o registro e seus vínculos.
 - O ambiente com dados reais exige proteção de credenciais e controle de acesso. A demonstração usa dados fictícios.
 

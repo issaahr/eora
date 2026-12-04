@@ -51,6 +51,7 @@ export const historyService = {
       params: {
         month: `${query.month}-01`,
         page: query.page,
+        ...(query.stricken && { stricken: true }),
         accountId: query.accountId,
         ...(query.pendingCategoryReview
           ? { pendingCategoryReview: true }
@@ -81,6 +82,10 @@ export const historyService = {
     version: number,
   ): Promise<void> {
     await api.put(`/api/transaction/manual-${kind}/${id}`, entry, versionHeader(version));
+  },
+
+  async setStricken(transactionId: number, isStricken: boolean, version: number) {
+    await api.put(`/api/transaction/${transactionId}/stricken`, { isStricken }, versionHeader(version));
   },
 
   async deleteEntry(kind: ManualTransactionKind, id: number, version: number): Promise<void> {

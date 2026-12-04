@@ -6,6 +6,9 @@ namespace Eora.Api.DTOs.Transaction.Request;
 
 public sealed class HistoryQuery
 {
+    /// <summary>Consulta somente lançamentos riscados para permitir a restauração.</summary>
+    public bool Stricken { get; init; }
+
     [BindRequired]
     public DateOnly Month { get; init; }
 

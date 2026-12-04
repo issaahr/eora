@@ -139,7 +139,7 @@ public sealed class SavingsContributionService(AppDbContext context, TimeProvide
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: SavingsContributionConfiguration.TransferForeignKeyName
-                or SavingsContributionConfiguration.OwnTransferForeignKeyName })
+                or SavingsContributionConfiguration.OwnTransferForeignKeyName or SavingsContributionConfiguration.VisibleTransferForeignKey })
         {
             throw new NotFoundException("Transferência própria não encontrada.");
         }

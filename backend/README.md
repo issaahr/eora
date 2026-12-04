@@ -549,3 +549,16 @@ $env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
 dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter FullyQualifiedName~ImportReconciliationTests
 Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
 ```
+
+## Lançamentos importados riscados
+
+Em um espaço de teste, importe duas compras fictícias e consulte o Livro-caixa do mês. Use o ID e a versão de uma linha com `isImported: true`. Envie as gravações com a sessão autenticada, o cabeçalho `X-CSRF-Token` e `X-Transaction-Version` devolvido no campo `version`.
+
+| Operação | Requisição de exemplo |
+| --- | --- |
+| Consultar outubro | `GET /api/transaction/history/paged?month=2026-10-01` |
+| Riscar a linha com ID fictício 42 | `PUT /api/transaction/42/stricken` com `{"isStricken":true}` |
+| Localizar a linha riscada e sua versão atual | `GET /api/transaction/history/paged?month=2026-10-01&stricken=true` |
+| Restaurar a mesma linha | `PUT /api/transaction/42/stricken` com `{"isStricken":false}` |
+
+O sucesso retorna 204. Uma versão desatualizada que alteraria o estado retorna 409. Uma transferência vinculada a um aporte exige desvinculação antes de riscar. Na releitura, uma referência já identificada conserva a decisão. Uma possível correspondência com um lançamento riscado aparece na revisão de importação para confirmação. A restauração preserva a categoria e a identidade originais.

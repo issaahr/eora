@@ -104,6 +104,7 @@ export type ImportMatch = {
   amountDecimal: string;
   date: string | null;
   billingDueDateToApply: string | null;
+  isStricken?: boolean;
 };
 
 type ImportFinancialValues = {

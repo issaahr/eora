@@ -50,7 +50,7 @@ public sealed record ImportBatchSummary(
 public sealed record ImportBatchPage(int Page, IReadOnlyList<ImportBatchSummary> Items, bool HasNext);
 
 public sealed record ImportMatch(
-    int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply);
+    int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply, bool IsStricken = false);
 
 public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate,
     DateOnly? ReviewedBillingMonth = null, DateOnly? BillingForecastMonth = null);

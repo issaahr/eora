@@ -92,7 +92,7 @@ public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService
         await using var snapshot = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
             : null;
-        IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId);
+        IQueryable<Transaction> history = QueryHistory(query.Month, query.AccountId, query.Stricken);
         if (query.PendingCategoryReview)
         {
             history = history.Where(transaction => transaction.Type == TransactionType.Expense &&
@@ -134,7 +134,7 @@ public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService
         int count = totals?.Count ?? 0;
         int lastPage = count == 0 ? 1 : (count - 1) / query.PageSize + 1;
         int page = Math.Min(query.Page, lastPage);
-        List<AccountTransactionResponse> items = await LedgerQueries.ProjectHistory(
+        List<AccountTransactionResponse> items = await LedgerQueries.ProjectHistory(context,
             OrderHistory(history).Skip((page - 1) * query.PageSize).Take(query.PageSize))
             .ToListAsync(cancellationToken);
         if (snapshot is not null)
@@ -142,6 +142,7 @@ public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService
             await snapshot.CommitAsync(cancellationToken);
         }
 
+        if (query.Stricken) return new(items, page, query.PageSize, count, "0.00", "0.00", "0.00");
         decimal income = totals?.Income ?? 0m;
         decimal expense = totals?.Expense ?? 0m;
         decimal netMovement = income - expense + (totals?.Transfers ?? 0m);
@@ -156,15 +157,15 @@ public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService
         DateOnly month, CancellationToken cancellationToken, TransactionPageQuery? query = null)
     {
         query ??= new();
-        return await LedgerQueries.ProjectHistory(OrderHistory(QueryHistory(month, null))
+        return await LedgerQueries.ProjectHistory(context, OrderHistory(QueryHistory(month, null))
             .Skip(query.GetOffset())
             .Take(query.PageSize))
             .ToListAsync(cancellationToken);
     }
 
-    private IQueryable<Transaction> QueryHistory(DateOnly month, int? accountId)
+    private IQueryable<Transaction> QueryHistory(DateOnly month, int? accountId, bool stricken = false)
     {
-        IQueryable<Transaction> history = LedgerQueries.ForMonths(context, month, month);
+        IQueryable<Transaction> history = LedgerQueries.ForMonths(context, month, month, stricken);
         return accountId.HasValue
             ? history.Where(transaction => transaction.AccountId == accountId || transaction.DestinationAccountId == accountId)
             : history;

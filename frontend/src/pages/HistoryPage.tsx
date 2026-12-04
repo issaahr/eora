@@ -77,6 +77,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
   const pendingDelete = dialog?.type === 'delete-entry' ? dialog.entry : null;
   const entryToDelete = pendingDelete ? manualTransactionLabels[manualKindByType[pendingDelete.type]] : '';
+  const visibilityAction = pendingDelete?.isImported ? (pendingDelete.isStricken ? 'Restaurar' : 'Riscar') : undefined;
   const { result } = history;
   const historyReady = history.historyStatus === 'ready' && result !== null;
   const pageCount = result ? Math.ceil(result.totalCount / result.pageSize) : 0;
@@ -165,7 +166,8 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     setIsDeleting(true);
     try {
       const kind = manualKindByType[pendingDelete.type];
-      await changeEntry(history.deleteEntry(kind, pendingDelete), kind === 'transfer');
+      if (pendingDelete.isImported) await changeEntry(history.setStricken(pendingDelete), true);
+      else await changeEntry(history.deleteEntry(kind, pendingDelete), kind === 'transfer');
     } catch {
       setDeleteError(true);
     } finally {
@@ -194,6 +196,13 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           Livro-caixa
         </Typography>
         <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          <Button
+            variant={history.query.stricken ? 'contained' : 'outlined'}
+            aria-pressed={!!history.query.stricken}
+            onClick={() => history.setStrickenFilter(!history.query.stricken)}
+          >
+            Lançamentos riscados
+          </Button>
           <Button
             variant={reviewingCategories ? 'contained' : 'outlined'}
             aria-pressed={reviewingCategories}
@@ -253,7 +262,11 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
 
       <Stack spacing={2} component="section" aria-labelledby="history-title">
         <Typography variant="h6" component="h2" id="history-title" tabIndex={-1} ref={historyHeading}>
-          {reviewingCategories ? 'Revisão de classificações' : 'Histórico do mês'}
+          {reviewingCategories
+            ? 'Revisão de classificações'
+            : history.query.stricken
+              ? 'Riscados no mês'
+              : 'Histórico do mês'}
         </Typography>
         <Box
           sx={{
@@ -327,7 +340,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               />
             )}
           </Box>
-          {historyReady && !reviewingCategories && (
+          {historyReady && !reviewingCategories && !history.query.stricken && (
             <Box sx={{ gridArea: 'totals' }}>
               <HistoryTotals
                 incomeDecimal={result.incomeDecimal}
@@ -437,10 +450,17 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
       {pendingDelete && (
         <ConfirmDialog
           open
-          title={'Excluir ' + entryToDelete}
-          message={'Excluir a ' + entryToDelete + ' “' + pendingDelete.description + '” do histórico?'}
-          error={deleteError ? 'Não foi possível excluir a ' + entryToDelete + '. Tente novamente.' : undefined}
-          confirmLabel="Excluir"
+          title={visibilityAction ? visibilityAction + ' lançamento?' : 'Excluir ' + entryToDelete}
+          message={
+            visibilityAction
+              ? pendingDelete.isStricken
+                ? `“${pendingDelete.description}” volta ao Livro-caixa e aos totais.`
+                : `“${pendingDelete.description}” sai do Livro-caixa e dos totais. Você pode restaurar o lançamento em Lançamentos riscados.`
+              : 'Excluir a ' + entryToDelete + ' “' + pendingDelete.description + '” do histórico?'
+          }
+          error={deleteError ? 'Não foi possível concluir a ação. Tente novamente.' : undefined}
+          confirmLabel={visibilityAction ?? 'Excluir'}
+          confirmColor={pendingDelete.isStricken ? 'primary' : 'error'}
           isConfirming={isDeleting}
           onConfirm={() => void confirmDelete()}
           onCancel={closeDialog}

@@ -36,7 +36,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public IQueryable<SavingsGoal> PersonalSavingsGoals => SavingsGoals.Where(goal => goal.WorkspaceId == WorkspaceId);
     public IQueryable<SavingsContribution> PersonalSavingsContributions =>
         SavingsContributions.Where(contribution => contribution.WorkspaceId == WorkspaceId);
-    public IQueryable<Transaction> PersonalTransactions => Transactions.Where(transaction => transaction.WorkspaceId == WorkspaceId);
+    internal IQueryable<Transaction> WorkspaceTransactions => Transactions.Where(t => t.WorkspaceId == WorkspaceId);
+    public IQueryable<Transaction> PersonalTransactions => WorkspaceTransactions.Where(t => !t.IsStricken);
     public IQueryable<ManualEntryReceipt> PersonalReceipts => ManualEntryReceipts.Where(receipt => receipt.WorkspaceId == WorkspaceId);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

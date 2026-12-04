@@ -204,6 +204,7 @@ builder.Services.AddScoped<IIngestionNormalizer, IngestionNormalizer>();
 builder.Services.AddScoped<EfImportStore>();
 builder.Services.AddScoped<IImportStore>(services => services.GetRequiredService<EfImportStore>());
 builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddScoped<IImportedEntryService, ImportedEntryService>();
 builder.Services.AddScoped<IBankBatchRefresh, PluggyBatchRefresh>();
 builder.Services.AddScoped<BillPaymentReconciler>();
 builder.Services.AddScoped<DemoBankSync>();

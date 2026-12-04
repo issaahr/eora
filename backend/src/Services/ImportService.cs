@@ -102,7 +102,7 @@ internal sealed partial class ImportService(
                     var candidates = await store.FindMatchesAsync(movement.SourceRef, batchId, proposed, cancellationToken);
                     matches.AddRange(candidates.Select(entry => new ImportMatch(
                         entry.Id, entry.Description, FormatAmount(entry.Amount), entry.BillingDueDate ?? entry.TransactionDate,
-                        entry.BillingDueDate is null ? proposed.BillingDueDate : null)));
+                        !entry.IsStricken && entry.BillingDueDate is null ? proposed.BillingDueDate : null, entry.IsStricken)));
                 }
             }
             var choices = OperationChoices(item, movement, issues);
@@ -311,6 +311,13 @@ internal sealed partial class ImportService(
 
         var movement = candidate.Movement;
         var reference = candidate.AccountId.HasValue ? await store.GetReferenceAsync(movement, cancellationToken) : null;
+        if (reference?.TransactionId is int linkedId && await store.IsStrickenAsync(linkedId, cancellationToken))
+        {
+            item.TransactionId = linkedId;
+            item.Status = ImportItemStatus.ReviewedOutsideLedger;
+            item.Issues = null;
+            return;
+        }
         if (reference?.ReviewedOperation is { } treatment)
         {
             movement = ApplyDecision(input, treatment);
@@ -469,6 +476,12 @@ internal sealed partial class ImportService(
         {
             var match = matches.SingleOrDefault(entry => entry.Id == decision.TransactionId)
                 ?? throw new ConflictException("O lançamento selecionado mudou. Consulte as correspondências atuais.");
+            if (match.IsStricken)
+            {
+                Link(item, reference, match.Id, fingerprint, ImportItemStatus.ReviewedOutsideLedger);
+                LinkPayer(payer, match.Id);
+                return;
+            }
             if ((match.BillingDueDate is null && proposed.BillingDueDate is not null) || item.ReviewedBillingMonth.HasValue)
             {
                 var current = await store.FindTransactionAsync(match.Id, cancellationToken);

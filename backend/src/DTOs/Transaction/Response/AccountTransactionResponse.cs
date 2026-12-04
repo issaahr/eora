@@ -26,7 +26,9 @@ public sealed record AccountTransactionResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BillingForecastMonth = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReviewedBillingMonth = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CanReviewBillingMonth = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BillingForecastEvidence? BillingForecastEvidence = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BillingForecastEvidence? BillingForecastEvidence = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsImported = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsStricken = false
 )
 {
     /// <summary>

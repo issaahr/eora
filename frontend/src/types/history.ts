@@ -55,6 +55,7 @@ export interface HistoryQuery {
   type: TransactionType | null;
   category: CategoryFilter;
   pendingCategoryReview: boolean;
+  stricken?: boolean;
 }
 
 export interface MonthlyHistory {
@@ -78,6 +79,8 @@ export interface AccountTransaction {
   type: TransactionType;
   transactionDate: string;
   isManualExpense: boolean;
+  isStricken?: boolean;
+  isImported?: boolean;
   billingDueDate?: string;
   isBillingPending?: boolean;
   billingForecastMonth?: string;

@@ -648,6 +648,11 @@ namespace Eora.Api.Migrations
                     b.Property<int?>("TransferId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("TransferIsStricken")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("TransferType")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -676,6 +681,8 @@ namespace Eora.Api.Migrations
                             t.HasCheckConstraint("CK_SavingsContributions_PositiveAmount", " \"Amount\" > 0 AND \"Amount\" <> 'NaN'::numeric ");
 
                             t.HasCheckConstraint("CK_SavingsContributions_TransferType", " \"TransferType\" = 'Transfer' ");
+
+                            t.HasCheckConstraint("CK_SavingsContributions_VisibleTransfer", "NOT \"TransferIsStricken\" ");
                         });
                 });
 
@@ -771,6 +778,11 @@ namespace Eora.Api.Migrations
                     b.Property<int?>("DestinationAccountId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsStricken")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Origin")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -801,6 +813,9 @@ namespace Eora.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PersonId");
+
+                    b.HasIndex("Id", "IsStricken")
+                        .IsUnique();
 
                     b.HasIndex("WorkspaceId", "AccountId");
 

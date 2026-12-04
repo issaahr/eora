@@ -857,3 +857,49 @@ it.each([
   },
   20000,
 );
+
+it('risca e restaura o mesmo lançamento importado pelo histórico', async () => {
+  setDesktop(true);
+  const entry: AccountTransaction = {
+    ...noCategory,
+    id: 84,
+    accountId: 1,
+    accountName: 'Conta de teste',
+    description: 'Compra do teste',
+    transactionDate: '2026-10-10',
+    amount: 35,
+    amountDecimal: '35.00',
+    type: TransactionType.Expense,
+    isManualExpense: false,
+    isManualIncome: false,
+    isImported: true,
+  };
+  let stricken = false;
+  vi.mocked(api.get).mockImplementation(async (url, config) => ({
+    data:
+      url === '/api/transaction/history/paged'
+        ? historyPage(
+            Boolean((config?.params as { stricken?: boolean } | undefined)?.stricken) === stricken
+              ? [{ ...entry, isStricken: stricken }]
+              : [],
+          )
+        : [],
+  }));
+  vi.mocked(api.put).mockImplementation(async (_url, data) => {
+    stricken = (data as { isStricken: boolean }).isStricken;
+    return { data: null };
+  });
+  const user = userEvent.setup();
+  render(<HistoryPage initialFilters={{ month: '2026-10' }} />);
+  await user.click(await screen.findByRole('button', { name: 'Riscar Compra do teste' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Riscar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await user.click(screen.getByRole('button', { name: 'Lançamentos riscados' }));
+  await user.click(await screen.findByRole('button', { name: 'Restaurar Compra do teste' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restaurar' }));
+  expect(api.put).toHaveBeenLastCalledWith(
+    '/api/transaction/84/stricken',
+    { isStricken: false },
+    { headers: { 'X-Transaction-Version': 17 } },
+  );
+});

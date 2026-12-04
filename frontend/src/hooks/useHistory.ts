@@ -125,6 +125,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setHistoryStatus('loading');
     setQuery((current) => ({
       ...current,
+      stricken: false,
       month: (entry.billingDueDate ?? entry.transactionDate).slice(0, 7),
       page: 1,
       accountId:
@@ -175,7 +176,9 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setAccount: (accountId: number | null) => changeQuery({ accountId, page: 1 }),
     setType: (type: TransactionType | null) => changeQuery({ type, page: 1 }),
     setCategoryFilter: (category: CategoryFilter) => changeQuery({ category, page: 1 }),
-    setPendingCategoryReview: (pendingCategoryReview: boolean) => changeQuery({ pendingCategoryReview, page: 1 }),
+    setStrickenFilter: (stricken: boolean) => changeQuery({ stricken, pendingCategoryReview: false, page: 1 }),
+    setPendingCategoryReview: (pendingCategoryReview: boolean) =>
+      changeQuery({ pendingCategoryReview, stricken: false, page: 1 }),
     setPage: (page: number) => changeQuery({ page }),
     accounts,
     accountsStatus,
@@ -196,6 +199,10 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     createEntry,
     updateEntry,
     deleteEntry,
+    async setStricken(entry: AccountTransaction) {
+      await historyService.setStricken(entry.id, !entry.isStricken, entry.version);
+      refreshHistory();
+    },
     retryAccounts: () => setAccountsRevision((revision) => revision + 1),
     retryCategories: () => setCategoriesRevision((revision) => revision + 1),
     retryHistory: refreshHistory,

@@ -92,7 +92,7 @@ public sealed class TransactionService(AppDbContext context)
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: SavingsContributionConfiguration.TransferForeignKeyName
-                or SavingsContributionConfiguration.OwnTransferForeignKeyName })
+                or SavingsContributionConfiguration.OwnTransferForeignKeyName or SavingsContributionConfiguration.VisibleTransferForeignKey })
         {
             throw new ConflictException("Desvincule o aporte antes de excluir a transferência.");
         }
@@ -218,7 +218,7 @@ public sealed class TransactionService(AppDbContext context)
             throw new ConflictException("Esta chave de idempotência já foi usada com outros dados.");
         }
 
-        return await LedgerQueries.ProjectHistory(context.PersonalTransactions.AsNoTracking()
+        return await LedgerQueries.ProjectHistory(context, context.PersonalTransactions.AsNoTracking()
                 .Where(transaction => transaction.Id == receipt.TransactionId))
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ConflictException("O lançamento desta solicitação já foi excluído.");

@@ -119,6 +119,9 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             reference.ExternalAccountRef == movement.ExternalAccountRef &&
             reference.ExternalMovementRef == movement.ExternalMovementRef, cancellationToken);
 
+    public Task<bool> IsStrickenAsync(int id, CancellationToken cancellationToken) =>
+        context.WorkspaceTransactions.AnyAsync(t => t.Id == id && t.IsStricken, cancellationToken);
+
     public Task<Transaction?> FindTransactionAsync(int id, CancellationToken cancellationToken) =>
         context.PersonalTransactions.SingleOrDefaultAsync(entry => entry.Id == id, cancellationToken);
 
@@ -150,7 +153,7 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             source.WorkspaceId == workspaceId && source.Id == sourceId && source.Kind == IngestionSourceKind.BankConnection,
             cancellationToken);
         string normalizedDescription = proposed.Description.Trim().ToUpperInvariant();
-        return await context.PersonalTransactions.AsNoTracking().Where(entry =>
+        return await context.WorkspaceTransactions.AsNoTracking().Where(entry =>
             entry.AccountId == proposed.AccountId && entry.DestinationAccountId == proposed.DestinationAccountId &&
             entry.Amount == proposed.Amount && entry.Type == proposed.Type &&
             (proposed.BillingDueDate != null && entry.BillingDueDate == proposed.BillingDueDate ||

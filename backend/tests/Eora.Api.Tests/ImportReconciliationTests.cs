@@ -590,6 +590,38 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal(correctedCategory, history.Items.Single(entry => entry.Id == id).CategoryId);
         Assert.True(history.Items.Single(entry => entry.Id == id).CategoryManuallySet);
 
+        const string monthPath = "/api/transaction/history/paged?month=2026-10-01";
+        var visible = history.Items.Single(entry => entry.Id == id);
+        Assert.True(visible.IsImported);
+        using var foreignStrike = await SetStrickenAsync(otherClient, id, visible.Version, true);
+        Assert.Equal(HttpStatusCode.NotFound, foreignStrike.StatusCode);
+        using var struck = await SetStrickenAsync(client, id, visible.Version, true);
+        Assert.Equal(HttpStatusCode.NoContent, struck.StatusCode);
+        var hidden = Assert.Single((await client.GetFromJsonAsync<MonthlyHistoryResponse>(monthPath + "&stricken=true"))!.Items);
+        Assert.True(hidden.IsStricken);
+        Assert.Equal(id, hidden.Id);
+        await AssertOctoberTotalsAsync(client, "12.01", "0.00");
+        Guid struckReplay = await RecordAsync(factory, workspace, replacement with { Amount = 90.00m });
+        Assert.Equal(ImportItemStatus.ReviewedOutsideLedger, Assert.Single((await RetryAsync(client, struckReplay)).Items).Status);
+        var changedReference = replacement with { ExternalMovementRef = "novo-id-confirmado" };
+        Guid ambiguous = await RecordAsync(factory, workspace, changedReference);
+        var waiting = Assert.Single((await RetryAsync(client, ambiguous)).Items);
+        Assert.Equal(ImportItemStatus.PossibleDuplicate, waiting.Status);
+        Assert.True(Assert.Single(waiting.Matches).IsStricken);
+        using var confirmHidden = await PostAsync(client, $"/api/imports/{ambiguous}/items/1/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, id));
+        confirmHidden.EnsureSuccessStatusCode();
+        Assert.Equal(id, Assert.Single((await confirmHidden.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items).TransactionId);
+        await AssertOctoberTotalsAsync(client, "12.01", "0.00");
+        using var staleRestore = await SetStrickenAsync(client, id, visible.Version, false);
+        Assert.Equal(HttpStatusCode.Conflict, staleRestore.StatusCode);
+        using var restore = await SetStrickenAsync(client, id, hidden.Version, false);
+        Assert.Equal(HttpStatusCode.NoContent, restore.StatusCode);
+        using var repeatRestore = await SetStrickenAsync(client, id, hidden.Version, false);
+        Assert.Equal(HttpStatusCode.NoContent, repeatRestore.StatusCode);
+        await AssertOctoberTotalsAsync(client, "95.43", "83.42");
+        Assert.Equal(correctedCategory, (await client.GetFromJsonAsync<MonthlyHistoryResponse>(monthPath))!.Items.Single(e => e.Id == id).CategoryId);
+
         Guid changed = await RecordAsync(factory, workspace, replacement with { Amount = 90.00m });
         Assert.Equal(ImportItemReason.SourceMovementChanged, Assert.Single((await RetryAsync(client, changed)).Items).Reason);
         await AssertOctoberTotalsAsync(client, "95.43", "83.42");
@@ -2026,6 +2058,9 @@ public sealed partial class ImportReconciliationTests
         resolution.EnsureSuccessStatusCode();
         Assert.Equal(transfer.Id, Assert.Single((await RetryAsync(client, paymentBatch)).Items).TransactionId);
 
+        using var linkedStrike = await SetStrickenAsync(client, transfer.Id, transfer.Version, true);
+        Assert.Equal(HttpStatusCode.Conflict, linkedStrike.StatusCode);
+        Assert.Contains("Desvincule o aporte", await linkedStrike.Content.ReadAsStringAsync());
         var contributions = (await client.GetFromJsonAsync<SavingsContributionResponse[]>($"{path}/contributions"))!;
         Assert.Equal(contribution, Assert.Single(contributions));
         var month = (await client.GetFromJsonAsync<MonthlyInsightsResponse>("/api/transaction/history/insights?month=2026-11-01"))!;
@@ -2097,6 +2132,17 @@ public sealed partial class ImportReconciliationTests
         using var request = new HttpRequestMessage(HttpMethod.Put, $"{path}/cancellation");
         request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         request.Headers.Add("X-Savings-Goal-Version", version.ToString());
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> SetStrickenAsync(HttpClient client, int id, uint version, bool stricken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/transaction/{id}/stricken")
+        {
+            Content = JsonContent.Create(new { isStricken = stricken })
+        };
+        request.Headers.Add("X-Transaction-Version", version.ToString());
+        request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         return await client.SendAsync(request);
     }
 

@@ -11,13 +11,14 @@ internal static class LedgerQueries
     /// <summary>Seleciona lançamentos pelo mês revisado, vencimento, previsão ou data da movimentação, nessa ordem.</summary>
     /// <param name="context">Contexto com o espaço pessoal da operação.</param>
     /// <param name="firstMonth">Primeiro mês incluído.</param>
+    /// <param name="stricken">Seleciona exclusivamente os lançamentos riscados.</param>
     /// <param name="lastMonth">Último mês incluído.</param>
     /// <returns>Consulta ao Livro-caixa no intervalo inclusive.</returns>
-    public static IQueryable<Transaction> ForMonths(AppDbContext context, DateOnly firstMonth, DateOnly lastMonth)
+    public static IQueryable<Transaction> ForMonths(AppDbContext context, DateOnly firstMonth, DateOnly lastMonth, bool stricken = false)
     {
         DateOnly start = new(firstMonth.Year, firstMonth.Month, 1);
         DateOnly end = new(lastMonth.Year, lastMonth.Month, DateTime.DaysInMonth(lastMonth.Year, lastMonth.Month));
-        return context.PersonalTransactions.AsNoTracking().Where(transaction =>
+        return context.WorkspaceTransactions.AsNoTracking().Where(t => t.IsStricken == stricken).Where(transaction =>
             (transaction.ReviewedBillingMonth ?? transaction.BillingDueDate ??
                 transaction.BillingForecastMonth ?? transaction.TransactionDate) >= start &&
             (transaction.ReviewedBillingMonth ?? transaction.BillingDueDate ??
@@ -56,7 +57,7 @@ internal static class LedgerQueries
             });
     }
 
-    internal static IQueryable<AccountTransactionResponse> ProjectHistory(IQueryable<Transaction> history)
+    internal static IQueryable<AccountTransactionResponse> ProjectHistory(AppDbContext context, IQueryable<Transaction> history)
     {
         return history.Select(transaction => new AccountTransactionResponse(
                 transaction.Id,
@@ -81,7 +82,9 @@ internal static class LedgerQueries
                 transaction.BillingForecastMonth,
                 transaction.ReviewedBillingMonth,
                 transaction.Type == TransactionType.Expense && transaction.Account.Kind == IngestionAccountKind.CreditCard,
-                transaction.BillingForecastEvidence
+                transaction.BillingForecastEvidence,
+                context.IngestionMovementReferences.Any(r => r.WorkspaceId == context.WorkspaceId && r.TransactionId == transaction.Id),
+                transaction.IsStricken
             ));
     }
 }

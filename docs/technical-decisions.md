@@ -141,6 +141,8 @@ pagamentos. A revisão manual do mês não atribui um dia de vencimento.
 
 Adaptadores autorizados registram o lote e seus itens no PostgreSQL antes de solicitar a execução sob demanda por ID. A área Importar consulta os resultados por espaço e chama a mesma operação para reprocessar. Cada item grava seu resultado e o vínculo com o Livro-caixa na mesma transação. Decisões de ingestão concorrentes são serializadas por espaço, e a identidade de origem tem unicidade no banco. Uma interrupção mantém os itens já concluídos e permite repetir os demais.
 
+Riscar um lançamento importado mantém o registro e os vínculos de ingestão no espaço. O histórico ativo, os limites e o resumo usam apenas lançamentos visíveis. O PostgreSQL impede vincular aportes a transferências riscadas e impede riscar uma transferência enquanto existir aporte vinculado. A restauração reutiliza o registro e sua classificação.
+
 Cada referência aplicada preserva a identidade e as correções do lançamento. Alterações de valor, data, conta, tipo ou vencimento na origem seguem para revisão. Alterações de descrição e sugestão da origem preservam os dados já gravados. Uma referência associada a um lançamento excluído permanece registrada para evitar recriação automática. Referências distintas que podem apontar para a mesma operação aguardam decisão explícita.
 
 Na mesma conexão bancária, uma referência nova pode abrir revisão por coincidência da descrição

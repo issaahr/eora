@@ -10,6 +10,7 @@ public class Transaction
     public const int AmountScale = 2;
 
     public int Id { get; set; }
+    public bool IsStricken { get; set; }
     public uint Version { get; set; }
 
     public required string Description { get; set; }

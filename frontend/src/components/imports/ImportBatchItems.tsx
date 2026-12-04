@@ -374,6 +374,7 @@ export function ImportBatchItems({
                   >
                     <Typography sx={{ overflowWrap: 'anywhere' }}>
                       {match.description} · {formatDecimalCurrency(match.amountDecimal)}
+                      {match.isStricken && ' · Lançamento riscado'}
                       {match.date && ` · ${dateLabel(match.date)}`}
                       {match.billingDueDateToApply &&
                         ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
@@ -382,7 +383,11 @@ export function ImportBatchItems({
                       variant="outlined"
                       disabled={disabled}
                       onClick={() =>
-                        onReview(item, { decision: 'MatchExisting', transactionId: match.id }, match.description)
+                        onReview(
+                          item,
+                          { decision: 'MatchExisting', transactionId: match.id },
+                          match.isStricken ? match.description + ' (riscado)' : match.description,
+                        )
                       }
                     >
                       Confirmar correspondência

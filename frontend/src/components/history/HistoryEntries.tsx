@@ -60,7 +60,7 @@ function EntryCategory({ transaction, categoryActionsDisabled, onClassify, revie
       color="inherit"
       aria-label={label + ' · Classificar ' + transaction.description}
       aria-haspopup="dialog"
-      disabled={categoryActionsDisabled}
+      disabled={categoryActionsDisabled || transaction.isStricken}
       onClick={() => onClassify(transaction)}
       sx={{
         justifyContent: 'flex-start',
@@ -94,7 +94,19 @@ function EntryCategory({ transaction, categoryActionsDisabled, onClassify, revie
 
 function EntryActions({ transaction, editDisabled, onEdit, onDelete, onReviewBillingMonth }: EntryActionsProps) {
   const manual = transaction.isManualExpense || transaction.isManualIncome || transaction.isManualTransfer;
-  if (!manual && !transaction.canReviewBillingMonth) return null;
+  if (transaction.isStricken) {
+    return (
+      <Button
+        size="small"
+        aria-label={'Restaurar ' + transaction.description}
+        aria-haspopup="dialog"
+        onClick={() => onDelete(transaction)}
+      >
+        Restaurar
+      </Button>
+    );
+  }
+  if (!manual && !transaction.isImported && !transaction.canReviewBillingMonth) return null;
 
   return (
     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -114,16 +126,18 @@ function EntryActions({ transaction, editDisabled, onEdit, onDelete, onReviewBil
           >
             Editar
           </Button>
-          <Button
-            size="small"
-            color="error"
-            aria-label={'Excluir ' + transaction.description}
-            aria-haspopup="dialog"
-            onClick={() => onDelete(transaction)}
-          >
-            Excluir
-          </Button>
         </>
+      )}
+      {(transaction.isImported || manual) && (
+        <Button
+          size="small"
+          color="error"
+          aria-label={(transaction.isImported ? 'Riscar ' : 'Excluir ') + transaction.description}
+          aria-haspopup="dialog"
+          onClick={() => onDelete(transaction)}
+        >
+          {transaction.isImported ? 'Riscar' : 'Excluir'}
+        </Button>
       )}
     </Stack>
   );

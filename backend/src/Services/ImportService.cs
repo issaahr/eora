@@ -251,7 +251,7 @@ internal sealed partial class ImportService(
                         await store.MarkProvisionalItemsReviewedAsync(current.Entry.Id, cancellationToken);
                     }
                 }
-                if (reference.EditedSourceDescription is not null) reference.EditedSourceDescription = movement.Description;
+                if (reference.EditedSourceDescription is not null) reference.EditedSourceDescription = current.Proposed.Description;
                 reference.ReviewedSourceAmount = current.Proposed.Amount;
                 reference.ReviewedSourceDate = current.Proposed.TransactionDate;
                 var status = current.Entry is
@@ -277,6 +277,7 @@ internal sealed partial class ImportService(
         {
             return null;
         }
+        movement = movement with { Description = movement.Description.Trim() };
         var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
         var entry = await store.FindTransactionAsync(transactionId, cancellationToken);
         if (entry?.Type == TransactionType.Transfer && binding is not null)

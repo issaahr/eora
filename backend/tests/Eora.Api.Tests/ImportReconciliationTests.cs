@@ -623,7 +623,7 @@ public sealed partial class ImportReconciliationTests
         bankSaved.EnsureSuccessStatusCode();
         var originalReading = await RecordAsync(factory, workspace, replacement);
         Assert.Equal(ImportItemStatus.AlreadyImported, Assert.Single((await RetryAsync(client, originalReading)).Items).Status);
-        var renamedReading = await RecordAsync(factory, workspace, replacement with { Description = "Descrição nova do banco" });
+        var renamedReading = await RecordAsync(factory, workspace, replacement with { Description = "  Descrição nova do banco  " });
         var conflict = Assert.IsType<ImportSourceChange>(Assert.Single((await RetryAsync(client, renamedReading)).Items).SourceChange);
         Assert.Equal(bankEdit.Description, conflict.Current.Description);
         Assert.Equal("Descrição nova do banco", conflict.Proposed.Description);

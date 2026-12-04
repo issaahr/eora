@@ -41,7 +41,7 @@ internal sealed class ImportedEntryService(AppDbContext db, IImportStore store) 
                             i.Batch.ObservationOrder == link.LastObservedBatchOrder && i.Number == link.LastObservedItemNumber)
                             .Select(i => i.Payload).SingleOrDefaultAsync(token);
                         link.EditedSourceDescription = payload is null ? entry.Description :
-                            JsonSerializer.Deserialize<IngestionMovementInput>(payload)!.Description;
+                            JsonSerializer.Deserialize<IngestionMovementInput>(payload)!.Description.Trim();
                     }
                 }
                 entry.Description = description;

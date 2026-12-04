@@ -1,5 +1,8 @@
 using Eora.Api.Data;
 using Eora.Api.Data.Configurations;
+using System.Text.Json;
+using Eora.Api.DTOs.Ingestion;
+using Eora.Api.DTOs.Transaction.Request;
 using Eora.Api.Exceptions;
 using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +12,50 @@ namespace Eora.Api.Services;
 
 internal sealed class ImportedEntryService(AppDbContext db, IImportStore store) : IImportedEntryService
 {
+    /// <inheritdoc />
+    public async Task EditAsync(int id, ImportedEntryEditRequest request, uint version, CancellationToken token)
+    {
+        try
+        {
+            await store.InTransactionAsync(async () =>
+            {
+                var links = await db.IngestionMovementReferences.Where(r => r.WorkspaceId == db.WorkspaceId &&
+                    r.TransactionId == id).ToListAsync(token);
+                var entry = await store.FindTransactionAsync(id, token);
+                if (entry is null || links.Count == 0) throw new NotFoundException("Lançamento importado não encontrado.");
+                if (entry.Version != version) throw new ConflictException("O lançamento mudou. Consulte o Livro-caixa.");
+                if (request.Amount != entry.Amount && await db.BankLinkedEntryIds.ContainsAsync(id, token))
+                    throw new ConflictException("O valor deste lançamento vem do banco.");
+                if (entry.BillingDueDate < request.TransactionDate ||
+                    entry.ReviewedBillingMonth < Eora.Api.Rules.CardStatementCycle.StartOfMonth(request.TransactionDate))
+                    throw new BusinessException("Confira a data da compra e o mês da fatura.");
+
+                string description = request.Description.Trim();
+                foreach (var link in links)
+                {
+                    link.ReviewedSourceAmount ??= entry.Amount;
+                    link.ReviewedSourceDate ??= entry.TransactionDate;
+                    if (description != entry.Description && link.EditedSourceDescription is null)
+                    {
+                        var payload = await db.ImportBatchItems.Where(i => i.WorkspaceId == db.WorkspaceId &&
+                            i.Batch.ObservationOrder == link.LastObservedBatchOrder && i.Number == link.LastObservedItemNumber)
+                            .Select(i => i.Payload).SingleOrDefaultAsync(token);
+                        link.EditedSourceDescription = payload is null ? entry.Description :
+                            JsonSerializer.Deserialize<IngestionMovementInput>(payload)!.Description.Trim();
+                    }
+                }
+                entry.Description = description;
+                entry.Amount = request.Amount;
+                entry.TransactionDate = request.TransactionDate;
+                await store.SaveAsync(token);
+            }, token);
+        }
+        catch (ImportWriteException error) when (error.IsConcurrencyConflict)
+        {
+            throw new ConflictException("O lançamento mudou. Consulte o Livro-caixa.");
+        }
+    }
+
     /// <inheritdoc />
     public async Task SetStrickenAsync(int id, bool stricken, uint version, CancellationToken token)
     {

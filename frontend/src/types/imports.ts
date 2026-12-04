@@ -108,6 +108,7 @@ export type ImportMatch = {
 };
 
 type ImportFinancialValues = {
+  description?: string | null;
   amountDecimal: string;
   date: string | null;
   billingDueDate: string | null;

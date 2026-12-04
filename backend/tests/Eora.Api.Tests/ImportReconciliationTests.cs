@@ -263,9 +263,32 @@ public sealed partial class ImportReconciliationTests
         var december = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-12-01"))!;
         Assert.Equal("12.34", december.ExpenseDecimal);
         Assert.Equal(due, Assert.Single(december.Items).BillingDueDate);
+        var edit = new ImportedEntryEditRequest("Compra revisada", charge.TransactionDate.AddDays(-1), 48.19m);
+        using var foreignEdit = await EditImportedAsync(otherClient, charge.Id, charge.Version, edit);
+        Assert.Equal(HttpStatusCode.NotFound, foreignEdit.StatusCode);
+        using var appliedEdit = await EditImportedAsync(client, charge.Id, charge.Version, edit);
+        appliedEdit.EnsureSuccessStatusCode();
+        using var staleEdit = await EditImportedAsync(client, charge.Id, charge.Version, edit);
+        Assert.Equal(HttpStatusCode.Conflict, staleEdit.StatusCode);
         using var replayAfterBilling = await SendSpreadsheetAsync(client, "confirm", "movimentos.csv", csv, token, mapping, preview.PreviewToken);
         replayAfterBilling.EnsureSuccessStatusCode();
-        Assert.Equal(confirmedItem.TransactionId, (await replayAfterBilling.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items[3].TransactionId);
+        var repeated = (await replayAfterBilling.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        Assert.Equal(csvBatch.Batch.Id, repeated.Batch.Id);
+        Assert.Equal(confirmedItem.TransactionId, repeated.Items[3].TransactionId);
+        var editedMonth = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01"))!;
+        var editedCharge = Assert.Single(editedMonth.Items);
+        Assert.Equal((charge.Id, edit.Description, edit.TransactionDate, "48.19"),
+            (editedCharge.Id, editedCharge.Description, editedCharge.TransactionDate, editedMonth.ExpenseDecimal));
+
+        byte[] modifiedCsv = Encoding.UTF8.GetBytes(baseCsv.Replace("83,42", "82,90"));
+        using var modifiedPreview = await SendSpreadsheetAsync(client, "preview", "movimentos.csv", modifiedCsv, token, mapping);
+        var newPreview = (await modifiedPreview.Content.ReadFromJsonAsync<SpreadsheetPreview>())!;
+        using var modifiedConfirm = await SendSpreadsheetAsync(client, "confirm", "movimentos.csv", modifiedCsv, token, mapping, newPreview.PreviewToken);
+        modifiedConfirm.EnsureSuccessStatusCode();
+        var newBatch = (await modifiedConfirm.Content.ReadFromJsonAsync<ImportBatchDetail>())!;
+        Assert.NotEqual(csvBatch.Batch.Id, newBatch.Batch.Id);
+        Assert.Contains(newBatch.Items, row => row.Status == ImportItemStatus.PossibleDuplicate);
+        Assert.Contains(newBatch.Items, row => row.AmountDecimal == "82.90" && row.Status == ImportItemStatus.Imported);
     }
 
     [PostgresFact]
@@ -593,12 +616,33 @@ public sealed partial class ImportReconciliationTests
         const string monthPath = "/api/transaction/history/paged?month=2026-10-01";
         var visible = history.Items.Single(entry => entry.Id == id);
         Assert.True(visible.IsImported);
+        var bankEdit = new ImportedEntryEditRequest("Nome do titular", visible.TransactionDate.AddDays(1), visible.Amount);
+        using var invalidBankAmount = await EditImportedAsync(client, id, visible.Version, bankEdit with { Amount = 1.23m });
+        Assert.Equal(HttpStatusCode.Conflict, invalidBankAmount.StatusCode);
+        using var bankSaved = await EditImportedAsync(client, id, visible.Version, bankEdit);
+        bankSaved.EnsureSuccessStatusCode();
+        var originalReading = await RecordAsync(factory, workspace, replacement);
+        Assert.Equal(ImportItemStatus.AlreadyImported, Assert.Single((await RetryAsync(client, originalReading)).Items).Status);
+        var renamedReading = await RecordAsync(factory, workspace, replacement with { Description = "  Descrição nova do banco  " });
+        var conflict = Assert.IsType<ImportSourceChange>(Assert.Single((await RetryAsync(client, renamedReading)).Items).SourceChange);
+        Assert.Equal(bankEdit.Description, conflict.Current.Description);
+        Assert.Equal("Descrição nova do banco", conflict.Proposed.Description);
+        Assert.Equal(bankEdit.TransactionDate, conflict.Proposed.Date);
+        using var keep = await PostAsync(client, $"/api/imports/{renamedReading}/items/1/source-change",
+            new ResolveImportSourceChangeRequest(false, conflict.Version));
+        keep.EnsureSuccessStatusCode();
+        replacement = replacement with { Description = "Descrição nova do banco" };
+        visible = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(monthPath))!.Items.Single(e => e.Id == id);
+        Assert.Equal(bankEdit.TransactionDate, visible.TransactionDate);
+        Assert.Equal(bankEdit.Description, visible.Description);
         using var foreignStrike = await SetStrickenAsync(otherClient, id, visible.Version, true);
         Assert.Equal(HttpStatusCode.NotFound, foreignStrike.StatusCode);
         using var struck = await SetStrickenAsync(client, id, visible.Version, true);
         Assert.Equal(HttpStatusCode.NoContent, struck.StatusCode);
         var hidden = Assert.Single((await client.GetFromJsonAsync<MonthlyHistoryResponse>(monthPath + "&stricken=true"))!.Items);
         Assert.True(hidden.IsStricken);
+        Assert.Equal(bankEdit.Description, hidden.Description);
+        Assert.Equal(bankEdit.TransactionDate, hidden.TransactionDate);
         Assert.Equal(id, hidden.Id);
         await AssertOctoberTotalsAsync(client, "12.01", "0.00");
         Guid struckReplay = await RecordAsync(factory, workspace, replacement with { Amount = 90.00m });
@@ -2129,6 +2173,11 @@ public sealed partial class ImportReconciliationTests
         deleteAfterCancellation.Headers.Add("X-Transaction-Version", transfer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         using var deleted = await client.SendAsync(deleteAfterCancellation);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var stricken = (await client.GetFromJsonAsync<MonthlyHistoryResponse>("/api/transaction/history/paged?month=2026-11-01&stricken=true"))!;
+        var preservedTransfer = Assert.Single(stricken.Items);
+        Assert.Equal(transfer.Id, preservedTransfer.Id);
+        using var restored = await SetStrickenAsync(client, transfer.Id, preservedTransfer.Version, false);
+        restored.EnsureSuccessStatusCode();
     }
 
     private static async Task AssertOwnTransferConstraintAsync(
@@ -2154,6 +2203,14 @@ public sealed partial class ImportReconciliationTests
         using var request = new HttpRequestMessage(HttpMethod.Put, $"{path}/cancellation");
         request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
         request.Headers.Add("X-Savings-Goal-Version", version.ToString());
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> EditImportedAsync(HttpClient client, int id, uint version, ImportedEntryEditRequest edit)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/transaction/{id}/imported") { Content = JsonContent.Create(edit) };
+        request.Headers.Add("X-CSRF-Token", await TestSession.GetCsrfAsync(client));
+        request.Headers.Add("X-Transaction-Version", version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return await client.SendAsync(request);
     }
 

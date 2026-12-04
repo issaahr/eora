@@ -149,7 +149,8 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     transaction: AccountTransaction,
     entry: ManualTransactionRequest,
   ) {
-    await historyService.updateEntry(kind, transaction.id, entry, transaction.version);
+    if (transaction.isImported) await historyService.editImported(transaction, entry);
+    else await historyService.updateEntry(kind, transaction.id, entry, transaction.version);
     refreshHistory();
   }
 

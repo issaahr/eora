@@ -124,6 +124,7 @@ internal sealed partial class ImportService(
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed) with
                     {
                         AmountDecimal = FormatAmount(ReviewedAmount(current.Entry, current.Proposed, reviewReference!)),
+                        Description = ReviewedDescription(current.Entry, current.Proposed, reviewReference!),
                         Date = ReviewedDate(current.Entry, current.Proposed, reviewReference!)
                     })
                     : null, await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
@@ -230,8 +231,11 @@ internal sealed partial class ImportService(
                 }
                 if (request.AcceptUpdate == true)
                 {
+                    current.Entry.Description = ReviewedDescription(current.Entry, current.Proposed, reference);
                     current.Entry.Amount = ReviewedAmount(current.Entry, current.Proposed, reference);
                     current.Entry.TransactionDate = ReviewedDate(current.Entry, current.Proposed, reference);
+                    if (current.Proposed.BillingDueDate < current.Entry.TransactionDate)
+                        throw new ConflictException("Confira a data da compra antes de aplicar o vencimento da origem.");
                     current.Entry.BillingDueDate = current.Proposed.BillingDueDate;
                     if (current.Entry.ReviewedBillingMonth is DateOnly reviewed &&
                         MonthOf(current.Proposed.BillingDueDate) is DateOnly originMonth && originMonth != reviewed)
@@ -247,12 +251,14 @@ internal sealed partial class ImportService(
                         await store.MarkProvisionalItemsReviewedAsync(current.Entry.Id, cancellationToken);
                     }
                 }
+                if (reference.EditedSourceDescription is not null) reference.EditedSourceDescription = current.Proposed.Description;
                 reference.ReviewedSourceAmount = current.Proposed.Amount;
                 reference.ReviewedSourceDate = current.Proposed.TransactionDate;
                 var status = current.Entry is
                     { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null }
                     ? ImportItemStatus.Provisional : ImportItemStatus.AlreadyImported;
-                Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, null), status);
+                var paymentDue = current.Proposed.Type == TransactionType.Transfer ? movement.BillPayment?.BillingDueDate : null;
+                Link(item, reference, current.Entry.Id, Fingerprint(current.Proposed, paymentDue), status);
                 item.Reason = request.AcceptUpdate == true ? null : ImportItemReason.SourceChangeDismissed;
                 await store.SaveAsync(cancellationToken);
             }, cancellationToken);
@@ -267,18 +273,38 @@ internal sealed partial class ImportService(
     private async Task<(Transaction Entry, Transaction Proposed)?> ReadSourceChangeAsync(
         ImportBatchItem item, IngestionMovementInput movement, CancellationToken cancellationToken)
     {
-        if (item.TransactionId is not int transactionId ||
+        if (item.TransactionId is not int transactionId)
+        {
+            return null;
+        }
+        movement = movement with { Description = movement.Description.Trim() };
+        var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
+        var entry = await store.FindTransactionAsync(transactionId, cancellationToken);
+        if (entry?.Type == TransactionType.Transfer && binding is not null)
+        {
+            var source = await store.GetReferenceAsync(movement, cancellationToken);
+            var payment = await billPayments.ProposeAsync(movement, binding.AccountId, cancellationToken);
+            if (payment?.Type == TransactionType.Transfer && payment.AccountId == entry.AccountId &&
+                payment.DestinationAccountId == entry.DestinationAccountId)
+                return (entry, payment);
+            // A referência do débito pagador descreve só uma ponta da transferência já conciliada.
+            var debit = CreateEntry(movement, binding.AccountId, store.WorkspaceId);
+            if (binding.AccountId == entry.AccountId && source.AppliedFingerprint == Fingerprint(debit, null))
+                return (entry, debit);
+            return null;
+        }
+        if (binding is null || entry is null || entry.AccountId != binding.AccountId ||
             movement.OperationHint == IngestionOperationHint.CardBillPayment)
         {
             return null;
         }
-        var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
-        var entry = await store.FindTransactionAsync(transactionId, cancellationToken);
-        if (binding is null || entry is null || entry.AccountId != binding.AccountId || entry.Type == TransactionType.Transfer)
-        {
-            return null;
-        }
         var proposed = CreateEntry(movement, binding.AccountId, store.WorkspaceId);
+        if (movement.Card?.BillingStatus == IngestionBillingStatus.Forecast && entry.BillingDueDate.HasValue)
+        {
+            // Uma previsão posterior não reabre uma fatura que já tem vencimento confirmado.
+            proposed.BillingDueDate = entry.BillingDueDate;
+            CopyBillingForecast(proposed, null, null, null);
+        }
         return proposed.Type == entry.Type ? (entry, proposed) : null;
     }
 
@@ -292,6 +318,9 @@ internal sealed partial class ImportService(
         (item.Batch.ObservationOrder, item.Number).CompareTo(
             (reference.LastObservedBatchOrder, reference.LastObservedItemNumber)) < 0;
 
+    private static string ReviewedDescription(Transaction entry, Transaction proposed, IngestionMovementReference reference) =>
+        reference.EditedSourceDescription is { } original && original != proposed.Description ? proposed.Description : entry.Description;
+
     private static decimal ReviewedAmount(Transaction entry, Transaction proposed, IngestionMovementReference reference) =>
         reference.ReviewedSourceAmount == proposed.Amount ? entry.Amount : proposed.Amount;
 
@@ -300,7 +329,7 @@ internal sealed partial class ImportService(
 
     private static ImportFinancialValues FinancialValues(Transaction entry) =>
         new(FormatAmount(entry.Amount), entry.TransactionDate, entry.BillingDueDate, entry.ReviewedBillingMonth,
-            entry.BillingForecastMonth);
+            entry.BillingForecastMonth, entry.Description);
 
     private static bool CanConfirmBillingDate(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
         item.Status == ImportItemStatus.NeedsReview && movement.OperationHint == IngestionOperationHint.CardCharge &&
@@ -381,15 +410,18 @@ internal sealed partial class ImportService(
             result.Issues[0].Code == IngestionIssueCode.BillPaymentNeedsReconciliation;
         bool unknownBillingMonth = result.Issues is [{ Code: IngestionIssueCode.UnknownBillingMonth }];
         bool billingMonthSelected = item.ReviewedBillingMonth.HasValue && unknownBillingMonth;
+        bool changedEditedDescription = reference?.EditedSourceDescription is { } previousDescription &&
+            previousDescription != movement.Description;
         if (unknownBillingMonth && reference?.TransactionId is int reviewedId &&
             await store.FindTransactionAsync(reviewedId, cancellationToken) is
-                { ReviewedBillingMonth: not null } reviewedEntry && reviewedEntry.AccountId == candidate.AccountId &&
-            reference.AppliedFingerprint == Fingerprint(CreateEntry(movement, reviewedEntry.AccountId!.Value, store.WorkspaceId), null))
+                { ReviewedBillingMonth: not null } reviewedEntry && reviewedEntry.AccountId == candidate.AccountId)
         {
-            item.TransactionId = reviewedId;
-            item.Status = ImportItemStatus.AlreadyImported;
-            item.Issues = null;
-            return;
+            var reviewedFingerprint = Fingerprint(CreateEntry(movement, reviewedEntry.AccountId!.Value, store.WorkspaceId), null);
+            if (reference.AppliedFingerprint == reviewedFingerprint || reference.ReviewedSourceDate.HasValue)
+            {
+                SetAppliedResult(item, reference, reviewedFingerprint, changedEditedDescription);
+                return;
+            }
         }
         if (reference is null || candidate.AccountId is not int accountId ||
             (result.Status == IngestionNormalizationStatus.NeedsReview && !paymentReview && !billingMonthSelected))
@@ -401,17 +433,25 @@ internal sealed partial class ImportService(
         if (movement.OperationHint == IngestionOperationHint.CardBillPayment && movement.Direction == IngestionDirection.Debit &&
             reference.TransactionId is int paymentId &&
             await store.FindTransactionAsync(paymentId, cancellationToken) is { Type: TransactionType.Transfer } &&
-            SetAppliedResult(item, reference, Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null)))
+            SetAppliedResult(item, reference, Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null), changedEditedDescription))
         {
             return;
         }
         if (movement.Card?.BillingStatus == IngestionBillingStatus.Forecast && reference.TransactionId is int forecastId)
         {
             var existing = await store.FindTransactionAsync(forecastId, cancellationToken);
+            if (reference.ReviewedSourceDate.HasValue && existing is not null &&
+                (changedEditedDescription || reference.ReviewedSourceDate != (movement.Card.PurchaseDate ?? movement.MovementDate) ||
+                    reference.ReviewedSourceAmount != movement.Amount))
+            {
+                SetAppliedResult(item, reference, Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null), true);
+                return;
+            }
             if (existing is { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null })
             {
                 var forecastFingerprint = Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null);
-                if (reference.AppliedFingerprint != forecastFingerprint && SetAppliedResult(item, reference, forecastFingerprint))
+                if ((reference.AppliedFingerprint != forecastFingerprint || changedEditedDescription) &&
+                    SetAppliedResult(item, reference, forecastFingerprint, changedEditedDescription))
                 {
                     return;
                 }
@@ -439,7 +479,7 @@ internal sealed partial class ImportService(
         item.Issues = null;
 
         string fingerprint = Fingerprint(proposed, movement.BillPayment?.BillingDueDate);
-        if (proposed.BillingDueDate is DateOnly confirmedDue && reference.TransactionId is int existingId &&
+        if (!changedEditedDescription && proposed.BillingDueDate is DateOnly confirmedDue && reference.TransactionId is int existingId &&
             await store.FindTransactionAsync(existingId, cancellationToken) is
                 { Type: TransactionType.Expense, BillingDueDate: null } existingCard &&
             (existingCard.BillingForecastMonth.HasValue || existingCard.ReviewedBillingMonth.HasValue) &&
@@ -458,7 +498,7 @@ internal sealed partial class ImportService(
             Link(item, reference, existingId, fingerprint, ImportItemStatus.AlreadyImported);
             return;
         }
-        if (SetAppliedResult(item, reference, fingerprint))
+        if (SetAppliedResult(item, reference, fingerprint, changedEditedDescription))
         {
             return;
         }
@@ -488,6 +528,10 @@ internal sealed partial class ImportService(
         {
             var match = matches.SingleOrDefault(entry => entry.Id == decision.TransactionId)
                 ?? throw new ConflictException("O lançamento selecionado mudou. Consulte as correspondências atuais.");
+            reference.ReviewedSourceAmount = proposed.Amount;
+            reference.ReviewedSourceDate = proposed.TransactionDate;
+            if (await store.HasDescriptionEditAsync(match.Id, cancellationToken))
+                reference.EditedSourceDescription = movement.Description;
             if (match.IsStricken)
             {
                 Link(item, reference, match.Id, fingerprint, ImportItemStatus.ReviewedOutsideLedger);
@@ -546,7 +590,7 @@ internal sealed partial class ImportService(
         return choices.Count == 1 ? choices[0] : null;
     }
 
-    private static bool SetAppliedResult(ImportBatchItem item, IngestionMovementReference reference, string fingerprint)
+    private static bool SetAppliedResult(ImportBatchItem item, IngestionMovementReference reference, string fingerprint, bool editedFieldChanged)
     {
         if (reference.AppliedFingerprint is not { } applied)
         {
@@ -554,7 +598,7 @@ internal sealed partial class ImportService(
         }
         item.TransactionId = reference.TransactionId;
         item.Reason = reference.TransactionId is null ? ImportItemReason.LedgerEntryRemoved :
-            applied == fingerprint ? null : ImportItemReason.SourceMovementChanged;
+            applied == fingerprint && !editedFieldChanged ? null : ImportItemReason.SourceMovementChanged;
         item.Status = item.Reason is null ? ImportItemStatus.AlreadyImported : ImportItemStatus.NeedsReview;
         item.Issues = null;
         return true;

@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountKind,
+  AccountTransaction,
   Category,
   HistoryQuery,
   ManualTransactionKind,
@@ -82,6 +83,15 @@ export const historyService = {
     version: number,
   ): Promise<void> {
     await api.put(`/api/transaction/manual-${kind}/${id}`, entry, versionHeader(version));
+  },
+
+  async editImported(transaction: AccountTransaction, entry: ManualTransactionRequest) {
+    const { description, amount, transactionDate } = entry;
+    await api.put(
+      `/api/transaction/${transaction.id}/imported`,
+      { description, amount, transactionDate },
+      versionHeader(transaction.version),
+    );
   },
 
   async setStricken(transactionId: number, isStricken: boolean, version: number) {

@@ -532,6 +532,10 @@ namespace Eora.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("EditedSourceDescription")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
                     b.Property<long>("LastObservedBatchOrder")
                         .HasColumnType("bigint");
 

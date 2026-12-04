@@ -229,12 +229,10 @@ public sealed class TransactionService(AppDbContext context)
     {
         await using var write = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
-        if (write is not null) await context.LockWorkspaceAsync(cancellationToken);
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
         EnsureVersion(transaction, version);
-        bool bankLinked = await context.BankLinkedEntryIds.ContainsAsync(id, cancellationToken);
-        if (bankLinked && transaction.Amount != request.Amount)
-            throw new ConflictException("O valor deste lançamento vem do banco. Confira as alterações pela revisão da origem.");
+        if (await HasImportLinkAsync(id, cancellationToken))
+            throw new ConflictException("Use a edição de lançamento importado para preservar a conciliação.");
         await SetManualTransactionDetailsAsync(transaction, request, destination, cancellationToken);
         await SaveExistingTransactionAsync(cancellationToken);
         var response = await LedgerQueries.ProjectHistory(context, context.PersonalTransactions.Where(entry => entry.Id == id))
@@ -245,10 +243,16 @@ public sealed class TransactionService(AppDbContext context)
 
     private async Task DeleteManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken, uint? version)
     {
+        await using var write = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
         Transaction transaction = await GetManualTransactionAsync(id, type, cancellationToken);
         EnsureVersion(transaction, version);
-        context.Transactions.Remove(transaction);
+        if (await HasImportLinkAsync(id, cancellationToken))
+            transaction.IsStricken = true;
+        else
+            context.Transactions.Remove(transaction);
         await SaveExistingTransactionAsync(cancellationToken);
+        if (write is not null) await write.CommitAsync(cancellationToken);
     }
 
     private async Task SetManualTransactionDetailsAsync(
@@ -291,8 +295,13 @@ public sealed class TransactionService(AppDbContext context)
             ?? throw new NotFoundException("Conta não encontrada.");
     }
 
+    private Task<bool> HasImportLinkAsync(int id, CancellationToken cancellationToken) =>
+        context.IngestionMovementReferences.AnyAsync(r => r.WorkspaceId == context.WorkspaceId &&
+            r.TransactionId == id, cancellationToken);
+
     private async Task<Transaction> GetManualTransactionAsync(int id, TransactionType type, CancellationToken cancellationToken)
     {
+        if (context.Database.IsRelational()) await context.LockWorkspaceAsync(cancellationToken);
         return await context.PersonalTransactions.Include(transaction => transaction.Category).FirstOrDefaultAsync(transaction =>
             transaction.Id == id
             && transaction.Origin == TransactionOrigin.Manual

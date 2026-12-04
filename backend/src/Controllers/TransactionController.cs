@@ -21,6 +21,29 @@ public sealed class TransactionController(
     ILedgerReadService ledger
 ) : ControllerBase
 {
+    /// <summary>Corrige um lançamento vinculado a uma importação no espaço autenticado.</summary>
+    /// <param name="id">Identificador interno do lançamento.</param>
+    /// <param name="request">Descrição, data e valor. O valor bancário é somente para leitura.</param>
+    /// <param name="version">Versão consultada no Livro-caixa.</param>
+    /// <param name="entries">Serviço de decisões sobre lançamentos importados.</param>
+    /// <param name="cancellationToken">Cancelamento da operação.</param>
+    /// <returns>Resposta sem conteúdo após aplicar a decisão.</returns>
+    [HttpPut("{id:int}/imported")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(400, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(404, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(409, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(413, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(415, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(500, "application/problem+json")]
+    public async Task<IActionResult> EditImported(int id, [Required] ImportedEntryEditRequest request,
+        [FromHeader(Name = "X-Transaction-Version"), Required] uint? version, [FromServices] IImportedEntryService entries,
+        CancellationToken cancellationToken)
+    {
+        await entries.EditAsync(id, request, version!.Value, cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Risca ou restaura um lançamento vinculado a uma importação no espaço autenticado.</summary>
     /// <param name="id">Identificador interno do lançamento.</param>
     /// <param name="request">Estado de visibilidade desejado.</param>

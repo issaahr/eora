@@ -75,7 +75,9 @@ function dateLabel(value: string) {
 function FinancialValues({ label, value }: { label: string; value: ImportSourceChange['current'] }) {
   return (
     <Typography>
-      {label} · {formatDecimalCurrency(value.amountDecimal)} · {value.date ? dateLabel(value.date) : 'Sem data'}
+      {label}
+      {value.description && ` · ${value.description}`} · {formatDecimalCurrency(value.amountDecimal)} ·{' '}
+      {value.date ? dateLabel(value.date) : 'Sem data'}
       {value.billingDueDate && ` · Vencimento em ${dateLabel(value.billingDueDate)}`}
       {value.reviewedBillingMonth && ` · Mês confirmado em ${monthLabel(value.reviewedBillingMonth.slice(0, 7))}`}
       {value.billingForecastMonth &&

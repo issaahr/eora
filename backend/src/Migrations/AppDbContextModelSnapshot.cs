@@ -545,6 +545,12 @@ namespace Eora.Api.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<decimal?>("ReviewedSourceAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateOnly?>("ReviewedSourceDate")
+                        .HasColumnType("date");
+
                     b.Property<int?>("TransactionId")
                         .HasColumnType("integer");
 

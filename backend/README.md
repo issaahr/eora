@@ -481,6 +481,8 @@ Quando um item importado sinalizar `SourceMovementChanged` e retornar `sourceCha
 `{"acceptUpdate":true,"version":123}` para aplicar valor, data e vencimento. Use `false` para manter o
 lançamento e reconhecer essa versão da origem. Substitua `123` pela versão da consulta. Uma versão
 desatualizada retorna `409`. A revisão mantém o ID e a categoria do lançamento.
+Por exemplo, ao manter R$ 18,22 depois de a origem enviar R$ 21,53, a revisão de uma
+leitura posterior que altere apenas a data propõe o novo dia e preserva R$ 18,22.
 Se um lote mais recente contiver outra observação válida já processada para a mesma referência,
 o lote anterior retorna `SourceChangeSuperseded` sem `sourceChange`. Use o lote mais recente
 para revisar a alteração. Enviar uma decisão no lote superado retorna `409`.

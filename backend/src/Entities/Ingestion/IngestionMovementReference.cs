@@ -10,6 +10,8 @@ internal sealed class IngestionMovementReference
     public required string ExternalMovementRef { get; init; }
     public int? TransactionId { get; set; }
     public string? AppliedFingerprint { get; set; }
+    public decimal? ReviewedSourceAmount { get; set; }
+    public DateOnly? ReviewedSourceDate { get; set; }
     public CardOperationDecision? ReviewedOperation { get; set; }
     public DateTimeOffset? OperationReviewedAt { get; set; }
     public long LastObservedBatchOrder { get; set; }

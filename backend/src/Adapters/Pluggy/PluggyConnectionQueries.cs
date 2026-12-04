@@ -26,6 +26,7 @@ internal static class PluggyConnectionQueries
                     SELECT "ItemId", {notification.EventId}, {now}
                     FROM "PluggyConnections"
                     WHERE coalesce("CurrentItemId", "ItemId") = {notification.ItemId} AND "Profile" = {profile.ToString()}
+                      AND "Status" <> {PluggySyncStatus.Disconnected.ToString()}
                     ON CONFLICT ("ItemId", "EventId") DO NOTHING
                     RETURNING "ItemId"
                 )

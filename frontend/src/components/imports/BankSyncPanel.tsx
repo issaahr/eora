@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { useBankConnection } from '../../hooks/useBankConnection';
 import { useBankSyncStatus } from '../../hooks/useBankSyncStatus';
 import type { BankSyncStatus } from '../../types/imports';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { BankReferenceMappingField } from './BankReferenceMappingField';
 
 const PluggyConnect = lazy(async () => ({ default: (await import('react-pluggy-connect')).PluggyConnect }));
@@ -14,6 +15,7 @@ const resumeKey = 'pluggyAttempt';
 
 const labels: Record<BankSyncStatus['status'], string> = {
   AwaitingReconciliation: 'Reconexão em andamento. Conclua a conferência para retomar as leituras.',
+  Disconnected: 'Banco desconectado. O histórico está disponível no Livro-caixa.',
   InactiveProfile: 'Esta origem pertence a outro perfil. Leituras suspensas.',
   IdentificationRequired: 'Leituras suspensas. Reconecte a origem que deseja manter para identificar o canal.',
   Pending: 'Aguardando a primeira leitura.',
@@ -49,6 +51,7 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
   const { result, refresh } = useBankSyncStatus(onRead);
   const connection = useBankConnection();
   const [params, setParams] = useSearchParams();
+  const [disconnecting, setDisconnecting] = useState<BankSyncStatus>();
   const [connected, setConnected] = useState(false);
   const [linkForm, setLinkForm] = useState<{ sourceId?: string }>();
   const [itemId, setItemId] = useState('');
@@ -103,7 +106,28 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
       <Typography id="bank-sync-title" component="h2" variant="h3">
         Conexões bancárias
       </Typography>
-      {connection.error && <Alert severity="error">{connection.error}</Alert>}
+      {connection.error && !disconnecting && <Alert severity="error">{connection.error}</Alert>}
+      {disconnecting && (
+        <ConfirmDialog
+          open
+          title={`Desconectar ${disconnecting.bankName ?? 'banco'}?`}
+          message="O Eora vai parar as leituras e preservar seu histórico. Para revogar o consentimento na instituição, use o canal do banco."
+          confirmLabel="Desconectar"
+          error={connection.error}
+          isConfirming={connection.busy}
+          onCancel={() => {
+            setDisconnecting(undefined);
+            connection.dismissAttempt();
+          }}
+          onConfirm={async () => {
+            if (await connection.disconnect(disconnecting.sourceId)) {
+              setConnected(false);
+              setDisconnecting(undefined);
+              refresh();
+            }
+          }}
+        />
+      )}
       {connected && <Alert severity="success">Vínculo concluído. A leitura será feita automaticamente.</Alert>}
       {session && (
         <Suspense fallback={<Typography role="status">Abrindo conexão bancária…</Typography>}>
@@ -259,6 +283,23 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
                 >
                   Reconectar {bank.bankName ?? 'banco'}
                 </Button>
+                {bank.canReconnect &&
+                  bank.status !== 'Disconnected' &&
+                  bank.status !== 'IdentificationRequired' &&
+                  bank.status !== 'InactiveProfile' &&
+                  Object.prototype.hasOwnProperty.call(labels, bank.status) && (
+                    <Button
+                      size="small"
+                      disabled={disabled || Boolean(pending)}
+                      sx={{ alignSelf: 'flex-start' }}
+                      onClick={() => {
+                        connection.dismissAttempt();
+                        setDisconnecting(bank);
+                      }}
+                    >
+                      Desconectar {bank.bankName ?? 'banco'}
+                    </Button>
+                  )}
               </Stack>
             ))}
           </Stack>

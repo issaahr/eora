@@ -35,6 +35,17 @@ internal static class PluggyEndpoints
             .RequireRateLimiting(ApiRequestLimits.Policy)
             .WithSummary("Consulta o estado de cada conexão bancária do espaço atual.");
 
+        app.MapPost("/api/pluggy/connections/{sourceId:guid}/disconnect", async (Guid sourceId, AppDbContext database,
+            PluggyConnectionService service, CancellationToken token) =>
+        {
+            if (!settings.UsesWidget && !await PluggyPersonalAccess.AllowsAsync(database, settings, database.WorkspaceId, token))
+                return Results.Forbid();
+            await service.DisconnectAsync(sourceId, token);
+            return Results.NoContent();
+        }).RequireAuthorization().RequireRateLimiting(ApiRequestLimits.Policy).AddEndpointFilter(ProtectConnectAsync)
+          .WithSummary("Interrompe as leituras locais e preserva o histórico da origem.")
+          .Produces(204).ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(429);
+
         if (settings.Profile == BankConnectionProfile.MeuPluggy)
         {
             app.MapPost("/api/pluggy/personal", async (PersonalBankLink input, AppDbContext database,
@@ -161,7 +172,7 @@ internal sealed record PluggyNotification(string? Event, string? ClientId, Guid 
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BankConnectionStatus>))]
 internal enum BankConnectionStatus
 {
-    Pending, Ready, Failed, ReauthorizationRequired, AwaitingReconciliation, IdentificationRequired, InactiveProfile
+    Pending, Ready, Failed, ReauthorizationRequired, AwaitingReconciliation, IdentificationRequired, InactiveProfile, Disconnected
 }
 
 internal sealed record PluggySyncOverview(Guid SourceId, BankConnectionStatus Status, DateTimeOffset? LastSuccessAt,
@@ -173,6 +184,7 @@ internal sealed record PluggySyncOverview(Guid SourceId, BankConnectionStatus St
         {
             null => BankConnectionStatus.IdentificationRequired,
             var saved when saved != profile => BankConnectionStatus.InactiveProfile,
+            _ when item.Status == PluggySyncStatus.Disconnected => BankConnectionStatus.Disconnected,
             _ when item.InstitutionKey is null => BankConnectionStatus.IdentificationRequired,
             _ => item.Status switch
             {

@@ -238,3 +238,25 @@ it('libera uma nova conexão quando a tentativa de retorno expirou', async () =>
   expect(await screen.findByRole('button', { name: 'Conectar banco' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Concluir conexão' })).not.toBeInTheDocument();
 });
+
+it('confirma a interrupção local e mantém a reconexão disponível', async () => {
+  const user = userEvent.setup();
+  const source = bank('Banco fictício');
+  vi.mocked(api.get)
+    .mockResolvedValueOnce({ data: [source] })
+    .mockResolvedValue({ data: [{ ...source, status: 'Disconnected' }] });
+  vi.mocked(api.post).mockResolvedValue({});
+  render(
+    <MemoryRouter>
+      <BankSyncPanel />
+    </MemoryRouter>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Desconectar Banco fictício' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+  expect(api.post).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Desconectar Banco fictício' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Desconectar' }));
+  expect(api.post).toHaveBeenCalledWith('/api/pluggy/connections/' + source.sourceId + '/disconnect');
+  expect(await screen.findByText('Banco desconectado. O histórico está disponível no Livro-caixa.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Reconectar Banco fictício' })).toBeEnabled();
+});

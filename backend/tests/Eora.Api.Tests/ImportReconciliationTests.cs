@@ -927,6 +927,52 @@ public sealed partial class ImportReconciliationTests
         var reverted = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
         Assert.Equal("31.00", reverted.ExpenseDecimal);
         Assert.Equal(ownerHistory.Items.Select(item => item.Id), reverted.Items.Select(item => item.Id));
+
+        var category = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
+            services.GetRequiredService<ICategoryService>().CreateAsync(new("Mercado fictício"), default));
+        await ReviewCategoryAsync(client, reverted.Items[0], category.Id);
+        var classified = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        using var goalResult = await PostAsync(client, "/api/savings-goals",
+            new SavingsGoalRequest("Reserva fictícia", 500m, new(2099, 12, 1)), Guid.NewGuid());
+        goalResult.EnsureSuccessStatusCode();
+        var goal = (await goalResult.Content.ReadFromJsonAsync<SavingsGoalResponse>())!;
+        string contributions = $"/api/savings-goals/{goal.Id}/contributions";
+        using var saved = await SaveContributionAsync(client, $"{contributions}/{Guid.NewGuid()}", new(15m, null));
+        saved.EnsureSuccessStatusCode();
+        var contribution = Assert.Single((await client.GetFromJsonAsync<SavingsContributionResponse[]>(contributions))!);
+
+        var pageRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePage = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.BeforeTransactionsAsync = async token =>
+        {
+            pageRequested.TrySetResult();
+            await releasePage.Task.WaitAsync(token);
+        };
+        fixture.FirstAmount = 135m;
+        var batchesBefore = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        Assert.Equal(HttpStatusCode.Accepted, await SignalAsync(fixture.FirstItem, Guid.NewGuid(), true));
+        var reading = worker.ProcessNextAsync(default);
+        try
+        {
+            await pageRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var bank = Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!);
+            var route = $"/api/pluggy/connections/{bank.SourceId}/disconnect";
+            using var foreign = await PostAsync(otherClient, route, new { });
+            Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+            using var stopped = await PostAsync(client, route, new { });
+            Assert.Equal(HttpStatusCode.NoContent, stopped.StatusCode);
+        }
+        finally { releasePage.TrySetResult(); }
+        Assert.True(await reading);
+        Assert.Equal(HttpStatusCode.Accepted, await SignalAsync(fixture.FirstItem, Guid.NewGuid(), true));
+        Assert.False(await worker.ProcessNextAsync(default));
+        Assert.Equal(BankConnectionStatus.Disconnected, Assert.Single((await client.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!).Status);
+        var batchesAfter = (await client.GetFromJsonAsync<ImportBatchPage>("/api/imports"))!;
+        Assert.Equal(batchesBefore.Items, batchesAfter.Items);
+        var preservedHistory = (await client.GetFromJsonAsync<MonthlyHistoryResponse>(history))!;
+        Assert.Equal(reverted.ExpenseDecimal, preservedHistory.ExpenseDecimal);
+        Assert.Equal(classified.Items, preservedHistory.Items);
+        Assert.Equal(contribution, Assert.Single((await client.GetFromJsonAsync<SavingsContributionResponse[]>(contributions))!));
     }
 
     [PostgresFact]
@@ -1526,16 +1572,19 @@ public sealed partial class ImportReconciliationTests
         internal Guid FirstItem { get; } = Guid.NewGuid();
         internal Guid SecondItem { get; } = Guid.NewGuid();
         internal bool FailSecondPage { get; set; } = true;
+        internal Func<CancellationToken, Task>? BeforeTransactionsAsync { get; set; }
         internal decimal FirstAmount { get; set; } = 20m;
         internal HttpClient Client { get; }
 
         internal SandboxFixture() =>
             Client = new(this, disposeHandler: false) { BaseAddress = new Uri("https://api.pluggy.ai") };
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Uri uri = request.RequestUri!;
             var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+            if (uri.AbsolutePath == "/v2/transactions" && BeforeTransactionsAsync is { } wait)
+                await wait(cancellationToken);
             var response = uri.AbsolutePath switch
             {
                 "/auth" => Ok(new { apiKey = Guid.NewGuid().ToString("N") }),
@@ -1559,7 +1608,7 @@ public sealed partial class ImportReconciliationTests
                 }),
                 _ => new(HttpStatusCode.NotFound)
             };
-            return Task.FromResult(response);
+            return response;
         }
 
         private object Account(Guid itemId) =>

@@ -74,6 +74,9 @@ namespace Eora.Api.Migrations
                     b.Property<Guid?>("CurrentItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DisconnectVersion")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("InstitutionDeclared")
                         .HasColumnType("boolean");
 

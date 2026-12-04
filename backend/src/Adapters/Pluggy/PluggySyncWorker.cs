@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Eora.Api.Data;
 using Eora.Api.DTOs.Ingestion;
+using Eora.Api.Data.Ingestion;
 using Eora.Api.Enums;
 using Eora.Api.Rules;
 using Eora.Api.Security;
@@ -49,7 +50,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         var settings = scope.ServiceProvider.GetRequiredService<BankConnectionSettings>();
         var profile = settings.Profile;
         var eligible = database.PluggyConnections.Where(connection => connection.Status != PluggySyncStatus.AwaitingReconciliation &&
-            connection.Profile == profile && connection.InstitutionKey != null && connection.NextAttemptAt <= started &&
+            connection.Status != PluggySyncStatus.Disconnected && connection.Profile == profile && connection.InstitutionKey != null && connection.NextAttemptAt <= started &&
             (connection.LeaseUntil == null || connection.LeaseUntil <= started));
         if (profile == BankConnectionProfile.MeuPluggy)
             eligible = eligible.Where(connection => database.Set<PluggyPersonalAssignment>().Any(entry => entry.WorkspaceId == connection.WorkspaceId));
@@ -79,7 +80,22 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         {
             if (!authorized) throw new PluggyReadException(reauthorizationRequired: true);
             scope.ServiceProvider.GetRequiredService<WorkspaceScope>().SetBackgroundWorkspace(connection.WorkspaceId);
+            scope.ServiceProvider.GetRequiredService<EfImportStore>().VerifyBankReadAsync = async token =>
+            {
+                // O bloqueio da origem dura até o commit. Uma leitura substituída não pode gravar uma página atrasada.
+                var active = await database.Database.SqlQuery<Guid>($"""
+                    SELECT "ItemId" AS "Value" FROM "PluggyConnections"
+                    WHERE "ItemId" = {connection.ItemId} AND "WorkspaceId" = {connection.WorkspaceId}
+                      AND "LeaseId" = {lease} AND "LeaseUntil" > {clock.GetUtcNow()}
+                    FOR SHARE
+                    """).ToListAsync(token);
+                if (active.Count == 0) throw new ReadLeaseLost();
+            };
             await ReadConnectionAsync(scope.ServiceProvider, connection, started, attempt.Token);
+        }
+        catch (ReadLeaseLost)
+        {
+            return true;
         }
         catch (Exception error) when (error is ContinuityConflict or PluggyMovementAliasConflict)
         {
@@ -111,6 +127,7 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
         return true;
     }
 
+    private sealed class ReadLeaseLost : Exception;
     private sealed class ContinuityConflict : Exception;
 
     private static async Task ReadConnectionAsync(IServiceProvider services, PluggyConnection connection,

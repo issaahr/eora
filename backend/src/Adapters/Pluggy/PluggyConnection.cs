@@ -25,10 +25,11 @@ internal sealed class PluggyConnection
     public Guid? LeaseId { get; set; }
     public DateTimeOffset? LeaseUntil { get; set; }
     public PluggySyncStatus Status { get; set; } = PluggySyncStatus.Pending;
+    public Guid? DisconnectVersion { get; set; }
     public int ConsecutiveFailures { get; set; }
 }
 
-internal enum PluggySyncStatus { Pending, Ready, Failed, ReauthorizationRequired, AwaitingReconciliation }
+internal enum PluggySyncStatus { Pending, Ready, Failed, ReauthorizationRequired, AwaitingReconciliation, Disconnected }
 
 internal sealed class PluggyConnectAttempt
 {

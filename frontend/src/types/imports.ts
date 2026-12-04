@@ -20,6 +20,7 @@ export type BankSyncStatus = {
     | 'Failed'
     | 'ReauthorizationRequired'
     | 'IdentificationRequired'
+    | 'Disconnected'
     | 'InactiveProfile'
     | 'AwaitingReconciliation';
   lastSuccessAt: string | null;

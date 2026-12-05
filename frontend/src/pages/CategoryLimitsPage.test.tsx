@@ -160,6 +160,7 @@ it('recupera a consulta de limites após um erro sem perder o mês', async () =>
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os limites do mês.');
   failUsage = false;
   await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(screen.getByRole('heading', { name: /^Limites de/ })).toHaveFocus();
   expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
   expect(screen.getByLabelText('Mês')).toHaveValue('2026-10');
   expect(screen.getByRole('button', { name: 'Novo limite' })).toBeDisabled();

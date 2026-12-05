@@ -183,22 +183,29 @@ function BillingMonthReview({
   disabled: boolean;
   onSave: (request: ReviewCardMonthRequest) => Promise<boolean>;
 }) {
-  const [editing, setEditing] = useState(false);
-  if (!editing)
+  const [mode, setMode] = useState<'idle' | 'editing' | 'cancelled'>('idle');
+  if (mode !== 'editing')
     return (
-      <Button size="small" onClick={() => setEditing(true)} disabled={disabled} sx={{ alignSelf: 'flex-start' }}>
+      <Button
+        autoFocus={mode === 'cancelled'}
+        size="small"
+        onClick={() => setMode('editing')}
+        disabled={disabled}
+        sx={{ alignSelf: 'flex-start' }}
+      >
         {option.month ? 'Alterar ou confirmar mês' : 'Associar mês da fatura'}
       </Button>
     );
 
   return (
     <BillingMonthForm
+      autoFocus
       month={option.month}
       purchaseDate={option.purchaseDate}
       disabled={disabled}
-      onCancel={() => setEditing(false)}
+      onCancel={() => setMode('cancelled')}
       onSave={async (month) => {
-        if (await onSave({ month, version: option.version })) setEditing(false);
+        if (await onSave({ month, version: option.version })) setMode('idle');
       }}
     />
   );

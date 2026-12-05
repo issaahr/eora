@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
+import { RetryButton } from '../components/common/RetryButton';
 import { GoalProgress } from '../components/goals/GoalProgress';
 import { SavingsContributionForm } from '../components/goals/SavingsContributionForm';
 import { SavingsGoalForm } from '../components/goals/SavingsGoalForm';
@@ -23,12 +24,12 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
   const returnFocusTo = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!pendingCancellation && returnFocusTo.current) {
+    if (!dialog && !pendingCancellation && returnFocusTo.current) {
       const target = returnFocusTo.current;
       returnFocusTo.current = null;
       (target.isConnected ? target : heading.current)?.focus();
     }
-  }, [pendingCancellation]);
+  }, [dialog, pendingCancellation]);
 
   async function confirmCancellation() {
     if (!pendingCancellation || cancelling) return;
@@ -62,7 +63,7 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
       </Stack>
       {result.status === 'loading' && <Typography role="status">Carregando aportes…</Typography>}
       {result.status === 'error' && (
-        <Alert severity="error" action={<Button onClick={retry}>Tentar novamente</Button>}>
+        <Alert severity="error" action={<RetryButton headingId="goal-contributions" onRetry={retry} />}>
           Não foi possível carregar os aportes.
         </Alert>
       )}
@@ -96,7 +97,14 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
                   <Typography color="text.secondary">Cancelado</Typography>
                 ) : (
                   <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
-                    <Button onClick={() => setDialog({ contribution })}>Corrigir aporte</Button>
+                    <Button
+                      onClick={(event) => {
+                        returnFocusTo.current = event.currentTarget;
+                        setDialog({ contribution });
+                      }}
+                    >
+                      Corrigir aporte
+                    </Button>
                     <Button
                       color="error"
                       onClick={(event) => {
@@ -189,7 +197,7 @@ export function SavingsGoalsPage() {
         useFlexGap
         sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}
       >
-        <Typography component="h1" variant="h1">
+        <Typography id="savings-goals-title" tabIndex={-1} component="h1" variant="h1">
           Metas de economia
         </Typography>
         <Button
@@ -209,7 +217,7 @@ export function SavingsGoalsPage() {
       )}
       {result.status === 'loading' && <Typography role="status">Carregando metas…</Typography>}
       {result.status === 'error' && (
-        <Alert severity="error" action={<Button onClick={retry}>Tentar novamente</Button>}>
+        <Alert severity="error" action={<RetryButton headingId="savings-goals-title" onRetry={retry} />}>
           Não foi possível carregar as metas.
         </Alert>
       )}

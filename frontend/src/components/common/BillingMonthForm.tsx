@@ -8,12 +8,14 @@ export function BillingMonthForm({
   month,
   purchaseDate,
   disabled = false,
+  autoFocus = false,
   onSave,
   onCancel,
 }: {
   month?: string | null;
   purchaseDate: string;
   disabled?: boolean;
+  autoFocus?: boolean;
   onSave: (month: string) => Promise<unknown>;
   onCancel?: () => void;
 }) {
@@ -47,6 +49,7 @@ export function BillingMonthForm({
       }}
     >
       <TextField
+        autoFocus={autoFocus}
         type="month"
         label="Mês da fatura"
         value={selected}

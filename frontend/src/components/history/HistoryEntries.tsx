@@ -279,12 +279,13 @@ export function HistoryEntries({
       <Table
         aria-label="Lançamentos do mês"
         size="small"
-        sx={{ '& .MuiTableCell-root': { px: 3, py: 2, overflowWrap: 'anywhere' } }}
+        sx={{ '& .MuiTableCell-root': { px: 2, py: 2, overflowWrap: 'break-word' } }}
       >
         <TableHead
           sx={{
             '& .MuiTableCell-root': {
               typography: 'button',
+              whiteSpace: 'nowrap',
               borderBottom: eoraTokens.ledger.headerRule,
               borderColor: 'text.primary',
             },

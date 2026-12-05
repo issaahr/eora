@@ -195,7 +195,16 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
         <Typography variant="h4" component="h1">
           Livro-caixa
         </Typography>
-        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <Stack
+          direction="row"
+          useFlexGap
+          sx={{
+            display: { xs: 'grid', sm: 'flex' },
+            gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+            gap: 2,
+            flexWrap: 'wrap',
+          }}
+        >
           <Button
             variant={history.query.stricken ? 'contained' : 'outlined'}
             aria-pressed={!!history.query.stricken}

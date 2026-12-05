@@ -717,7 +717,7 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   await user.click(form.getByRole('button', { name: 'Lançar receita' }));
   await form.findByText('Não foi possível salvar o lançamento. Tente novamente.');
   expect(form.getByLabelText('Valor (R$)')).toHaveValue('125,40');
-  await user.click(form.getByRole('button', { name: 'Lançar receita' }));
+  await user.click(form.getByRole('button', { name: 'Tentar de novo' }));
 
   const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
   const attempts = vi.mocked(api.post).mock.calls.filter(([url]) => url === '/api/transaction/manual-income');

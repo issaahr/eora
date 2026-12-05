@@ -39,13 +39,15 @@ export function HistoryFilters({
         borderColor: 'text.primary',
         display: 'grid',
         gap: 3,
-        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'minmax(0, 1fr)' },
+        gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', md: 'minmax(0,1fr)' },
+        '& .MuiFormControl-root': { minWidth: 0 },
       }}
     >
       <MonthField month={query.month} onChange={onMonthChange} />
       <TextField
         select
         label="Filtrar por conta"
+        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
         value={query.accountId ?? ''}
         disabled={!accountsReady}
         onChange={(event) => onAccountChange(event.target.value === '' ? null : Number(event.target.value))}

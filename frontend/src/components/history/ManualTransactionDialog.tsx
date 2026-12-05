@@ -1,5 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import {
+  Alert,
+  Box,
+  LinearProgress,
+  MenuItem,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/material';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
@@ -119,86 +129,83 @@ export function ManualTransactionDialog({
   return (
     <FormDialog
       title={transaction ? 'Editar ' + label : 'Novo lançamento'}
-      submitLabel={transaction ? 'Salvar alterações' : 'Lançar ' + label}
+      submitLabel={
+        isSubmitting
+          ? 'Salvando…'
+          : submitError
+            ? 'Tentar de novo'
+            : transaction
+              ? 'Salvar alterações'
+              : 'Lançar ' + label
+      }
       busy={isSubmitting}
       submitDisabled={needsAccounts || Boolean(conflict)}
       onSubmit={submit}
       onClose={onClose}
     >
-      {!transaction && (
-        <ToggleButtonGroup
-          aria-label="Tipo de lançamento"
-          value={kind}
-          exclusive
-          fullWidth
-          size="small"
-          disabled={isSubmitting}
-          onChange={(_, value: ManualTransactionKind | null) => {
-            if (value) {
-              setValue('kind', value);
-              clearErrors();
-            }
-          }}
-          sx={{ '& .MuiToggleButton-root': { px: 2 } }}
-        >
-          <ToggleButton value="expense">Despesa</ToggleButton>
-          <ToggleButton value="income">Receita</ToggleButton>
-          <ToggleButton value="transfer">Transferência</ToggleButton>
-        </ToggleButtonGroup>
-      )}
-      {needsAccounts && (
-        <Alert severity="info">
-          {isTransfer
-            ? 'Cadastre duas contas para lançar uma transferência.'
-            : 'Crie uma conta manual para registrar um lançamento.'}
-        </Alert>
+      {isSubmitting && (
+        <Stack role="status" spacing={2}>
+          <Typography>Salvando o lançamento…</Typography>
+          <LinearProgress color="inherit" />
+        </Stack>
       )}
       {submitError && <Alert severity="error">{submitError}</Alert>}
-      {conflict && (
-        <Alert severity="warning">{conflict} Feche e reabra este lançamento para editar a versão atual.</Alert>
-      )}
-      <Controller
-        name="accountId"
-        control={control}
-        render={({ field: { ref, ...field } }) => (
-          <TextField
-            {...field}
-            onChange={(event) => {
-              field.onChange(event);
-              setValue('billingDueDate', '');
-              clearErrors('billingDueDate');
-            }}
-            inputRef={ref}
-            select
-            label={isTransfer ? 'Conta de origem' : 'Conta'}
-            disabled={needsAccounts || isSubmitting || transaction?.isImported}
-            error={!!errors.accountId}
-            helperText={errors.accountId?.message}
-          >
-            <MenuItem value="">Selecione uma conta</MenuItem>
-            {accounts.map((account) => (
-              <MenuItem key={account.id} value={String(account.id)}>
-                {account.name}
-              </MenuItem>
-            ))}
-          </TextField>
+      <Stack spacing={3} sx={{ display: isSubmitting ? 'none' : 'flex' }}>
+        {!transaction && (
+          <Box>
+            <Typography variant="button" component="div">
+              Tipo de lançamento
+            </Typography>
+            <ToggleButtonGroup
+              aria-label="Tipo de lançamento"
+              value={kind}
+              exclusive
+              fullWidth
+              size="small"
+              disabled={isSubmitting}
+              onChange={(_, value: ManualTransactionKind | null) => {
+                if (value) {
+                  setValue('kind', value);
+                  clearErrors();
+                }
+              }}
+              sx={{ '& .MuiToggleButton-root': { px: 2 } }}
+            >
+              <ToggleButton value="expense">Despesa</ToggleButton>
+              <ToggleButton value="income">Receita</ToggleButton>
+              <ToggleButton value="transfer">Transferência</ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
         )}
-      />
-      {isTransfer && (
+        {needsAccounts && (
+          <Alert severity="info">
+            {isTransfer
+              ? 'Cadastre duas contas para lançar uma transferência.'
+              : 'Crie uma conta manual para registrar um lançamento.'}
+          </Alert>
+        )}
+        {conflict && (
+          <Alert severity="warning">{conflict} Feche e reabra este lançamento para editar a versão atual.</Alert>
+        )}
         <Controller
-          name="destinationAccountId"
+          name="accountId"
           control={control}
           render={({ field: { ref, ...field } }) => (
             <TextField
               {...field}
+              onChange={(event) => {
+                field.onChange(event);
+                setValue('billingDueDate', '');
+                clearErrors('billingDueDate');
+              }}
               inputRef={ref}
               select
-              label="Conta de destino"
+              label={isTransfer ? 'Conta de origem' : 'Conta'}
               disabled={needsAccounts || isSubmitting || transaction?.isImported}
-              error={!!destinationError}
-              helperText={destinationError?.message}
+              error={!!errors.accountId}
+              helperText={errors.accountId?.message}
             >
-              <MenuItem value="">Selecione uma conta de destino</MenuItem>
+              <MenuItem value="">Selecione uma conta</MenuItem>
               {accounts.map((account) => (
                 <MenuItem key={account.id} value={String(account.id)}>
                   {account.name}
@@ -207,51 +214,77 @@ export function ManualTransactionDialog({
             </TextField>
           )}
         />
-      )}
-      <TextField
-        label="Descrição"
-        autoFocus={transaction !== null}
-        disabled={isSubmitting}
-        {...descriptionField}
-        inputRef={descriptionRef}
-        error={!!errors.description}
-        helperText={errors.description?.message}
-      />
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+        {isTransfer && (
+          <Controller
+            name="destinationAccountId"
+            control={control}
+            render={({ field: { ref, ...field } }) => (
+              <TextField
+                {...field}
+                inputRef={ref}
+                select
+                label="Conta de destino"
+                disabled={needsAccounts || isSubmitting || transaction?.isImported}
+                error={!!destinationError}
+                helperText={destinationError?.message}
+              >
+                <MenuItem value="">Selecione uma conta de destino</MenuItem>
+                {accounts.map((account) => (
+                  <MenuItem key={account.id} value={String(account.id)}>
+                    {account.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          />
+        )}
         <TextField
-          label="Data da movimentação"
-          type="date"
+          label="Descrição"
+          autoFocus={transaction !== null}
           disabled={isSubmitting}
-          slotProps={{ inputLabel: { shrink: true } }}
-          {...dateField}
-          inputRef={dateRef}
-          error={!!errors.transactionDate}
-          helperText={errors.transactionDate?.message}
-          fullWidth
+          {...descriptionField}
+          inputRef={descriptionRef}
+          error={!!errors.description}
+          helperText={errors.description?.message}
         />
-        <TextField
-          label="Valor (R$)"
-          disabled={isSubmitting}
-          slotProps={{ htmlInput: { inputMode: 'decimal', readOnly: transaction?.isBankLinked } }}
-          {...amountField}
-          inputRef={amountRef}
-          error={!!errors.amount}
-          helperText={errors.amount?.message ?? (transaction?.isBankLinked ? 'Valor informado pelo banco.' : undefined)}
-          fullWidth
-        />
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+          <TextField
+            label="Data da movimentação"
+            type="date"
+            disabled={isSubmitting}
+            slotProps={{ inputLabel: { shrink: true } }}
+            {...dateField}
+            inputRef={dateRef}
+            error={!!errors.transactionDate}
+            helperText={errors.transactionDate?.message}
+            fullWidth
+          />
+          <TextField
+            label="Valor (R$)"
+            disabled={isSubmitting}
+            slotProps={{ htmlInput: { inputMode: 'decimal', readOnly: transaction?.isBankLinked } }}
+            {...amountField}
+            inputRef={amountRef}
+            error={!!errors.amount}
+            helperText={
+              errors.amount?.message ?? (transaction?.isBankLinked ? 'Valor informado pelo banco.' : undefined)
+            }
+            fullWidth
+          />
+        </Stack>
+        {isCardExpense && !transaction?.isImported && (
+          <TextField
+            label="Vencimento da fatura"
+            type="date"
+            disabled={isSubmitting}
+            slotProps={{ inputLabel: { shrink: true } }}
+            {...dueField}
+            inputRef={dueRef}
+            error={!!dueError}
+            helperText={dueError?.message ?? 'Deixe em branco se o vencimento ainda não estiver confirmado.'}
+          />
+        )}
       </Stack>
-      {isCardExpense && !transaction?.isImported && (
-        <TextField
-          label="Vencimento da fatura"
-          type="date"
-          disabled={isSubmitting}
-          slotProps={{ inputLabel: { shrink: true } }}
-          {...dueField}
-          inputRef={dueRef}
-          error={!!dueError}
-          helperText={dueError?.message ?? 'Deixe em branco se o vencimento ainda não estiver confirmado.'}
-        />
-      )}
     </FormDialog>
   );
 }

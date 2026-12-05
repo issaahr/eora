@@ -1,7 +1,7 @@
 import { Alert, AppBar, Box, Button, Container, Link, Toolbar } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
 import { useState } from 'react';
-import { Link as RouterLink, NavLink, Outlet } from 'react-router-dom';
+import { Link as RouterLink, NavLink, Outlet, useMatch } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { eoraTokens } from '../theme/eoraTokens';
@@ -28,6 +28,7 @@ export function AppLayout({
   width?: 'standard' | 'wide';
   onLogout(): Promise<void>;
 }) {
+  const inLimits = useMatch('/limits');
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -59,6 +60,7 @@ export function AppLayout({
         title="Sair da Eora?"
         message="Você precisará entrar novamente para ver seu Livro-caixa."
         cancelLabel="Ficar"
+        emphasizeCancel
         confirmLabel="Sair"
         confirmColor="primary"
         isConfirming={signingOut}
@@ -112,6 +114,7 @@ export function AppLayout({
               {navigation.map(({ to, label }) => (
                 <Link
                   key={to}
+                  data-section-active={to === '/summary' && inLimits ? true : undefined}
                   component={NavLink}
                   to={to}
                   end
@@ -131,8 +134,8 @@ export function AppLayout({
                     fontSize: { xs: eoraTokens.typography.small, sm: eoraTokens.typography.label },
                     lineHeight: eoraTokens.typography.bodyLineHeight,
                     color: 'text.secondary',
-                    '&:hover, &[aria-current="page"]': { color: 'text.primary' },
-                    '&[aria-current="page"]::after': {
+                    '&:hover, &[aria-current="page"], &[data-section-active]': { color: 'text.primary' },
+                    '&[aria-current="page"]::after, &[data-section-active]::after': {
                       content: '""',
                       position: 'absolute',
                       inset: { xs: '0 0 auto', sm: 'auto 0 0' },

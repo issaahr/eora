@@ -14,6 +14,7 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 
 FROM development AS build
 ARG VITE_API_URL=""
+ARG VITE_DEMO_URL=""
 RUN npm run build
 
 FROM caddy:2-alpine AS private-local

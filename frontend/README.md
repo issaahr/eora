@@ -84,6 +84,10 @@ Use um PostgreSQL descartável com dados fictícios e repita o fluxo em desktop 
 3. Volte para outubro. Recategorize a despesa de R$ 100 para Transporte no Livro-caixa e confira os dois limites. Uma transferência própria fica fora do gasto. Use a [carga relacional do cartão](../backend/README.md#verificação-relacional-de-faturas) para conferir compras que caem em meses posteriores.
 4. Edite um teto e confira o novo valor em ambos os meses. Cancele uma exclusão, depois confirme e veja o teto desaparecer nos dois meses. Confira que os lançamentos continuam no Livro-caixa.
 
+## Entrada de demonstração
+
+O botão **Experimentar a demonstração** abre o endereço público configurado em `VITE_DEMO_URL` no build. Use o endereço da instalação isolada com dados fictícios. Quando o endereço está ausente, a entrada informa a indisponibilidade e oferece o login pessoal.
+
 ## Executando sem Docker
 
 Instale as dependências:

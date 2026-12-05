@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Divider, Link, Stack, TextField, Typography } from '@mui/material';
 import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { FramedPanel } from '../components/common/FramedPanel';
 import { EoraBrand } from '../layout/EoraBrand';
+import { EoraMark } from '../layout/EoraMark';
 import { eoraTokens } from '../theme/eoraTokens';
 import type { LoginRequest } from '../types/session';
 
@@ -15,7 +16,55 @@ const signInSchema = z.object({
   password: z.string().min(1, 'Informe a senha.').max(1024, 'Use até 1024 caracteres na senha.'),
 });
 
+function DemoWelcome({ onAccount }: { onAccount(): void }) {
+  const demoUrl = import.meta.env.VITE_DEMO_URL;
+  const [unavailable, setUnavailable] = useState(false);
+  return (
+    <Stack spacing={3} sx={{ textAlign: { xs: 'center', sm: 'left' } }}>
+      <Box sx={{ display: { sm: 'none' } }}>
+        <EoraMark size={136} />
+      </Box>
+      <Typography id="sign-in-title" component="h1" variant="h3">
+        Veja a Eora funcionando
+      </Typography>
+      <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '1.25rem' }}>
+        Entre com uma conta de demonstração já cheia de lançamentos fictícios. Sem cadastro, e você pode mexer à
+        vontade.
+      </Typography>
+      <Typography sx={{ display: { sm: 'none' } }}>
+        Conta de demonstração com lançamentos fictícios. Sem cadastro.
+      </Typography>
+      {demoUrl ? (
+        <Button href={demoUrl} variant="contained" sx={{ minHeight: 60 }}>
+          Experimentar a demonstração
+        </Button>
+      ) : (
+        <Button variant="contained" sx={{ minHeight: 60 }} onClick={() => setUnavailable(true)}>
+          Experimentar a demonstração
+        </Button>
+      )}
+      {unavailable && <Alert severity="info">A demonstração está indisponível nesta instalação.</Alert>}
+      <Typography align="center" variant="body2" color="text.secondary">
+        Você vai ver: Resumo · Livro-caixa · Importar · Metas
+      </Typography>
+      <Divider>ou</Divider>
+      <Button variant="outlined" onClick={onAccount}>
+        Entrar com minha conta
+      </Button>
+      <Typography
+        align="center"
+        variant="body2"
+        color="text.secondary"
+        sx={{ display: { xs: 'none', sm: 'block' }, fontStyle: 'italic' }}
+      >
+        Os dados da demonstração são fictícios.
+      </Typography>
+    </Stack>
+  );
+}
+
 export function SignInPage({ onLogin }: { onLogin(request: LoginRequest): Promise<void> }) {
+  const [account, setAccount] = useState(false);
   const [error, setError] = useState('');
   const { handleSubmit, register, formState } = useForm<LoginRequest>({
     resolver: zodResolver(signInSchema),
@@ -34,41 +83,104 @@ export function SignInPage({ onLogin }: { onLogin(request: LoginRequest): Promis
     }
   });
 
+  function changeMode(showAccount: boolean) {
+    setError('');
+    setAccount(showAccount);
+  }
+
   return (
-    <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', px: 6, py: 8 }}>
-      <Box sx={{ width: '100%', maxWidth: '28rem' }}>
-        <FramedPanel labelledBy="sign-in-title">
-          <Stack spacing={4} component="form" onSubmit={(event) => void signIn(event)} noValidate>
-            <Stack spacing={3} sx={{ pb: 4, borderBottom: eoraTokens.summary.panelRule, borderColor: 'text.primary' }}>
-              <EoraBrand />
-              <Typography id="sign-in-title" component="h1" variant="h3">
-                Entrar no Eora
-              </Typography>
-            </Stack>
-            {error && <Alert severity="error">{error}</Alert>}
-            <TextField
-              label="Usuário"
-              autoComplete="username"
-              {...register('username')}
-              error={!!formState.errors.username}
-              helperText={formState.errors.username?.message}
-              disabled={formState.isSubmitting}
-            />
-            <TextField
-              label="Senha"
-              type="password"
-              autoComplete="current-password"
-              {...register('password')}
-              error={!!formState.errors.password}
-              helperText={formState.errors.password?.message}
-              disabled={formState.isSubmitting}
-            />
-            <Button type="submit" variant="contained" disabled={formState.isSubmitting}>
-              {formState.isSubmitting ? 'Entrando…' : 'Entrar'}
-            </Button>
-          </Stack>
-        </FramedPanel>
+    <Stack sx={{ minHeight: '100dvh' }}>
+      <Box
+        component="header"
+        aria-label="Eora"
+        sx={{ px: { xs: 5, sm: 9 }, py: 2, bgcolor: 'chrome', borderBottom: 3, borderColor: 'text.primary' }}
+      >
+        <EoraBrand />
       </Box>
-    </Box>
+      <Box component="main" sx={{ flex: 1, display: 'grid', placeItems: 'center', px: 5, py: 6 }}>
+        <Box
+          sx={(theme) => ({
+            width: '100%',
+            maxWidth: '32.5rem',
+            '& > section': { p: { xs: 0, sm: 9 } },
+            [theme.breakpoints.down('sm')]: { '& > section': { border: 0, boxShadow: 'none', bgcolor: 'transparent' } },
+          })}
+        >
+          <FramedPanel labelledBy="sign-in-title">
+            <Stack spacing={4}>
+              <Box
+                sx={{
+                  display: { xs: account ? 'flex' : 'none', sm: 'flex' },
+                  gap: 3,
+                  alignItems: 'center',
+                  pb: 4,
+                  borderBottom: eoraTokens.summary.panelRule,
+                }}
+              >
+                <EoraMark size={92} />
+                <Box>
+                  <Typography aria-label="Eora" variant="h1" component="p">
+                    e
+                    <Box component="span" sx={{ color: 'primary.main' }}>
+                      o
+                    </Box>
+                    ra
+                  </Typography>
+                  <Typography color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                    a gata que guarda a conta
+                  </Typography>
+                </Box>
+              </Box>
+              {account ? (
+                <Stack spacing={3} component="form" onSubmit={(event) => void signIn(event)} noValidate>
+                  <Link
+                    component="button"
+                    type="button"
+                    color="text.secondary"
+                    onClick={() => changeMode(false)}
+                    sx={{ alignSelf: 'start' }}
+                  >
+                    ‹ Voltar para a demonstração
+                  </Link>
+                  <Typography id="sign-in-title" component="h1" variant="h3">
+                    Entrar com a sua conta
+                  </Typography>
+                  {error && <Alert severity="error">{error}</Alert>}
+                  <TextField
+                    autoFocus
+                    label="Usuário"
+                    autoComplete="username"
+                    {...register('username')}
+                    error={!!formState.errors.username}
+                    helperText={formState.errors.username?.message}
+                    disabled={formState.isSubmitting}
+                  />
+                  <TextField
+                    label="Senha"
+                    type="password"
+                    autoComplete="current-password"
+                    {...register('password')}
+                    error={!!formState.errors.password}
+                    helperText={formState.errors.password?.message}
+                    disabled={formState.isSubmitting}
+                  />
+                  <Button type="submit" variant="contained" disabled={formState.isSubmitting}>
+                    {formState.isSubmitting ? 'Entrando…' : 'Entrar'}
+                  </Button>
+                  <Typography align="center" color="text.secondary">
+                    Só quer conhecer?{' '}
+                    <Link component="button" type="button" onClick={() => changeMode(false)}>
+                      Experimentar a demonstração
+                    </Link>
+                  </Typography>
+                </Stack>
+              ) : (
+                <DemoWelcome onAccount={() => changeMode(true)} />
+              )}
+            </Stack>
+          </FramedPanel>
+        </Box>
+      </Box>
+    </Stack>
   );
 }

@@ -59,9 +59,10 @@ it('pede login e retoma a rota interna com o filtro do Livro-caixa', async () =>
     </MemoryRouter>,
   );
 
-  expect(await screen.findByRole('heading', { name: 'Entrar no Eora' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Veja a Eora funcionando' })).toBeVisible();
   expect(api.get).not.toHaveBeenCalled();
   const typedPassword = crypto.randomUUID();
+  await user.click(await screen.findByRole('button', { name: 'Entrar com minha conta' }));
   await user.type(screen.getByLabelText('Usuário'), 'usuário fictício');
   await user.type(screen.getByLabelText('Senha'), typedPassword);
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
@@ -84,6 +85,7 @@ it('exibe erro genérico em login inválido e mantém o formulário de entrada',
     </MemoryRouter>,
   );
 
+  await user.click(await screen.findByRole('button', { name: 'Entrar com minha conta' }));
   await user.type(await screen.findByLabelText('Usuário'), 'usuário fictício');
   await user.type(screen.getByLabelText('Senha'), crypto.randomUUID());
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
@@ -115,7 +117,7 @@ it('oculta o Livro-caixa quando o prazo da sessão termina sem uma nova requisi�
     act(() => {
       vi.advanceTimersByTime(5 * 86_400_000);
     });
-    expect(screen.getByRole('heading', { name: 'Entrar no Eora' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Veja a Eora funcionando' })).toBeVisible();
   } finally {
     vi.useRealTimers();
   }
@@ -145,7 +147,7 @@ it.each(['logout', 'sessão expirada'])('oculta o Livro-caixa após %s', async (
     });
   }
 
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Entrar no Eora' })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Veja a Eora funcionando' })).toBeVisible());
   expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
 });
 
@@ -168,7 +170,7 @@ it.each([
     resume();
   });
 
-  expect(await screen.findByRole('heading', { name: 'Entrar no Eora' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Veja a Eora funcionando' })).toBeVisible();
   expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
   expect(sessionService.get).toHaveBeenCalledTimes(2);
 });
@@ -188,6 +190,7 @@ it('abre o Resumo ao trocar de usuário depois de sair do Livro-caixa', async ()
   expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Sair' }));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sair' }));
+  await user.click(await screen.findByRole('button', { name: 'Entrar com minha conta' }));
   await user.type(await screen.findByLabelText('Usuário'), 'bruno');
   await user.type(screen.getByLabelText('Senha'), crypto.randomUUID());
   await user.click(screen.getByRole('button', { name: 'Entrar' }));

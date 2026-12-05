@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -19,12 +19,24 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
   const [cancelling, setCancelling] = useState(false);
   const [cancellationError, setCancellationError] = useState('');
 
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnFocusTo = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!pendingCancellation && returnFocusTo.current) {
+      const target = returnFocusTo.current;
+      returnFocusTo.current = null;
+      (target.isConnected ? target : heading.current)?.focus();
+    }
+  }, [pendingCancellation]);
+
   async function confirmCancellation() {
     if (!pendingCancellation || cancelling) return;
     setCancellationError('');
     setCancelling(true);
     try {
       await cancelContribution(pendingCancellation);
+      returnFocusTo.current = heading.current;
       setPendingCancellation(undefined);
       onChanged('Aporte cancelado.');
     } catch (error) {
@@ -41,7 +53,7 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
   return (
     <Stack spacing={2}>
       <Stack direction="row" useFlexGap sx={{ gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography id="goal-contributions" component="h2" variant="h6">
+        <Typography ref={heading} tabIndex={-1} id="goal-contributions" component="h2" variant="h6">
           Aportes · {goal.name}
         </Typography>
         <Button variant="contained" onClick={() => setDialog({})}>
@@ -87,7 +99,8 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
                     <Button onClick={() => setDialog({ contribution })}>Corrigir aporte</Button>
                     <Button
                       color="error"
-                      onClick={() => {
+                      onClick={(event) => {
+                        returnFocusTo.current = event.currentTarget;
                         setCancellationError('');
                         setPendingCancellation(contribution);
                       }}

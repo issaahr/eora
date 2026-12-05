@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -125,9 +125,17 @@ it('abre Metas pela navegação e registra um aporte vinculado com centavos', as
     { amount: '300.01', transferId: 42 },
     undefined,
   );
-  await user.click(screen.getByRole('button', { name: 'Cancelar aporte' }));
+  const cancelContribution = screen.getByRole('button', { name: 'Cancelar aporte' });
+  await user.click(cancelContribution);
+  await user.keyboard('{Escape}');
+  expect(cancelContribution).toHaveFocus();
+  await user.keyboard('{Enter}');
   const confirmation = within(await screen.findByRole('dialog'));
-  await user.click(confirmation.getByRole('button', { name: 'Confirmar cancelamento' }));
+  await user.tab();
+  expect(confirmation.getByRole('button', { name: 'Confirmar cancelamento' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('heading', { name: 'Aportes · Viagem' })).toHaveFocus();
   expect(await screen.findByText('Aporte cancelado.')).toBeVisible();
   expect(await screen.findByText(/1\.200,00 restantes/)).toBeVisible();
   expect(await screen.findByText('Cancelado', { exact: true })).toBeVisible();

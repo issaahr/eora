@@ -1,7 +1,7 @@
-import { Box, Button, Popover, Stack } from '@mui/material';
+import { Button, Popover, Stack } from '@mui/material';
 import { useState } from 'react';
 
-import { monthLabel, previousMonth } from '../../utils/calendar';
+import { monthLabel, offsetMonth } from '../../utils/calendar';
 import { MonthField } from '../common/MonthField';
 
 interface SummaryMonthControlsProps {
@@ -12,7 +12,8 @@ interface SummaryMonthControlsProps {
 export function SummaryMonthControls({ month, onChange }: SummaryMonthControlsProps) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [draft, setDraft] = useState(month);
-  const shortcuts = [previousMonth(month, 1), previousMonth(month, 2)].filter((value) => value !== null);
+  const previous = offsetMonth(month, -1);
+  const next = offsetMonth(month, 1);
 
   function closePicker() {
     setAnchor(null);
@@ -20,17 +21,17 @@ export function SummaryMonthControls({ month, onChange }: SummaryMonthControlsPr
 
   return (
     <>
-      <Stack direction="row" role="group" aria-label="Período do balanço" sx={{ alignItems: 'center' }}>
-        {shortcuts.map((period) => (
-          <Stack key={period} direction="row" sx={{ alignItems: 'center' }}>
-            <Button color="inherit" aria-label={monthLabel(period)} onClick={() => onChange(period)}>
-              {monthLabel(period, false).slice(0, 3)}
-            </Button>
-            <Box component="span" aria-hidden="true" sx={{ color: 'text.secondary' }}>
-              ·
-            </Box>
-          </Stack>
-        ))}
+      <Stack
+        direction="row"
+        role="group"
+        aria-label="Período do balanço"
+        sx={{ alignItems: 'center', flexShrink: 0, '& button': { whiteSpace: 'nowrap', px: 1 } }}
+      >
+        {previous && (
+          <Button color="inherit" aria-label={monthLabel(previous)} onClick={() => onChange(previous)}>
+            ‹ {monthLabel(previous, false).slice(0, 3)}
+          </Button>
+        )}
         <Button
           color="inherit"
           aria-label="Escolher mês e ano"
@@ -41,8 +42,13 @@ export function SummaryMonthControls({ month, onChange }: SummaryMonthControlsPr
             setAnchor(event.currentTarget);
           }}
         >
-          Ano
+          {monthLabel(month, false).slice(0, 3)} ▾
         </Button>
+        {next && (
+          <Button color="inherit" aria-label={monthLabel(next)} onClick={() => onChange(next)}>
+            {monthLabel(next, false).slice(0, 3)} ›
+          </Button>
+        )}
       </Stack>
       <Popover
         open={Boolean(anchor)}

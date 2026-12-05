@@ -1,6 +1,6 @@
-import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -11,12 +11,13 @@ import { useCategoryLimits } from '../hooks/useCategoryLimits';
 import { isCategoryLimitConflict, isStaleCategoryLimit } from '../services/categoryLimitService';
 import { eoraTokens } from '../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
-import { isCalendarMonth, todayInFortaleza } from '../utils/calendar';
+import { isCalendarMonth, monthLabel, todayInFortaleza } from '../utils/calendar';
 
 type LimitDialog =
   { type: 'create'; refreshOnClose?: boolean } | { type: 'edit' | 'remove'; limit: CategoryLimitUsage };
 
 export function CategoryLimitsPage() {
+  const desktop = useMediaQuery(useTheme().breakpoints.up('md'), { noSsr: true });
   const [search, setSearch] = useSearchParams();
   const selectedMonth = search.get('month');
   const month = isCalendarMonth(selectedMonth) ? selectedMonth : todayInFortaleza().slice(0, 7);
@@ -69,91 +70,113 @@ export function CategoryLimitsPage() {
   }
 
   return (
-    <FramedPanel labelledBy="category-limits-title">
-      <Stack spacing={4}>
-        <Stack
-          component="header"
-          direction={{ xs: 'column', sm: 'row' }}
-          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 3 }}
-        >
+    <Stack spacing={5}>
+      <Stack
+        component="header"
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 3 }}
+      >
+        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+          <Button component={RouterLink} to={`/summary?month=${month}`}>
+            ‹ Resumo
+          </Button>
           <Typography ref={title} tabIndex={-1} id="category-limits-title" component="h1" variant="h1">
-            Limites mensais
+            Limites de {monthLabel(month)}
           </Typography>
-          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3 }}>
-            <Box sx={{ width: { sm: eoraTokens.limits.monthFieldWidth } }}>
-              <MonthField month={month} onChange={(value) => value !== month && setSearch({ month: value })} />
-            </Box>
-            <Button
-              variant="contained"
-              disabled={usage.status !== 'ready' || available.length === 0}
-              onClick={() => setDialog({ type: 'create' })}
-            >
-              Novo limite
-            </Button>
-          </Stack>
         </Stack>
-        {catalog.status === 'error' && (
-          <Alert severity="error" action={<Button onClick={retryCatalog}>Recarregar categorias</Button>}>
-            Não foi possível carregar as categorias.
-          </Alert>
-        )}
-        {usage.status === 'loading' && (
-          <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
-            <CircularProgress size="1em" aria-hidden="true" />
-            <Typography>Carregando limites do mês…</Typography>
-          </Stack>
-        )}
-        {usage.status === 'error' && (
-          <Alert severity="error" action={<Button onClick={retryUsage}>Tentar novamente</Button>}>
-            Não foi possível carregar os limites do mês.
-          </Alert>
-        )}
-        {usage.status === 'ready' && (
-          <>
-            {items.length > 0 ? (
-              <CategoryLimitList
-                items={items}
-                onEdit={(limit) => setDialog({ type: 'edit', limit })}
-                onRemove={(limit) => setDialog({ type: 'remove', limit })}
-              />
-            ) : (
-              <Typography role="status">Nenhum teto mensal cadastrado.</Typography>
-            )}
-            {catalog.status === 'ready' && available.length === 0 && (
-              <Typography color="text.secondary">
-                {catalog.data.length === 0
-                  ? 'Crie uma categoria no Livro-caixa para definir um teto.'
-                  : 'Todas as categorias já têm um teto mensal.'}
-              </Typography>
-            )}
-          </>
-        )}
+        <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3 }}>
+          <Box sx={{ width: { sm: eoraTokens.limits.monthFieldWidth } }}>
+            <MonthField month={month} onChange={(value) => value !== month && setSearch({ month: value })} />
+          </Box>
+          <Button
+            variant="contained"
+            disabled={!!dialog || usage.status !== 'ready' || available.length === 0}
+            onClick={() => setDialog({ type: 'create' })}
+          >
+            Novo limite
+          </Button>
+        </Stack>
       </Stack>
-      {(dialog?.type === 'create' || dialog?.type === 'edit') && (
-        <CategoryLimitFormDialog
-          categories={available}
-          limit={dialog.type === 'edit' ? dialog.limit : undefined}
-          onClose={closeDialog}
-          onSave={async (request) => {
-            try {
-              await saveLimit(request, dialog.type === 'edit' ? dialog.limit.version : undefined);
-            } catch (error) {
-              if (dialog.type === 'create' && isCategoryLimitConflict(error)) {
-                setDialog({ ...dialog, refreshOnClose: true });
-              } else {
-                restoreFocus.current = dialog.type === 'edit' && isStaleCategoryLimit(error);
+      <Box
+        sx={{
+          display: 'grid',
+          alignItems: 'start',
+          gap: 6,
+          gridTemplateColumns:
+            desktop && (dialog?.type === 'create' || dialog?.type === 'edit')
+              ? 'minmax(0, 2fr) minmax(0,1fr)'
+              : 'minmax(0,1fr)',
+        }}
+      >
+        <FramedPanel labelledBy="category-limits-title">
+          <Stack spacing={4}>
+            {catalog.status === 'error' && (
+              <Alert severity="error" action={<Button onClick={retryCatalog}>Recarregar categorias</Button>}>
+                Não foi possível carregar as categorias.
+              </Alert>
+            )}
+            {usage.status === 'loading' && (
+              <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
+                <CircularProgress size="1em" aria-hidden="true" />
+                <Typography>Carregando limites do mês…</Typography>
+              </Stack>
+            )}
+            {usage.status === 'error' && (
+              <Alert severity="error" action={<Button onClick={retryUsage}>Tentar novamente</Button>}>
+                Não foi possível carregar os limites do mês.
+              </Alert>
+            )}
+            {usage.status === 'ready' && (
+              <>
+                {items.length > 0 ? (
+                  <CategoryLimitList
+                    disabled={!!dialog}
+                    items={items}
+                    onEdit={(limit) => setDialog({ type: 'edit', limit })}
+                    onRemove={(limit) => setDialog({ type: 'remove', limit })}
+                  />
+                ) : (
+                  <Typography role="status">Nenhum teto mensal cadastrado.</Typography>
+                )}
+                {catalog.status === 'ready' && available.length === 0 && (
+                  <Typography color="text.secondary">
+                    {catalog.data.length === 0
+                      ? 'Crie uma categoria no Livro-caixa para definir um teto.'
+                      : 'Todas as categorias já têm um teto mensal.'}
+                  </Typography>
+                )}
+              </>
+            )}
+          </Stack>
+        </FramedPanel>
+        {(dialog?.type === 'create' || dialog?.type === 'edit') && (
+          <CategoryLimitFormDialog
+            inline={desktop}
+            key={dialog.type === 'edit' ? dialog.limit.categoryId : 'create'}
+            categories={available}
+            limit={dialog.type === 'edit' ? dialog.limit : undefined}
+            onClose={closeDialog}
+            onSave={async (request) => {
+              try {
+                await saveLimit(request, dialog.type === 'edit' ? dialog.limit.version : undefined);
+              } catch (error) {
+                if (dialog.type === 'create' && isCategoryLimitConflict(error)) {
+                  setDialog({ ...dialog, refreshOnClose: true });
+                } else {
+                  restoreFocus.current = dialog.type === 'edit' && isStaleCategoryLimit(error);
+                }
+                throw error;
               }
-              throw error;
-            }
-            restoreFocus.current = true;
-            setDialog(undefined);
-          }}
-        />
-      )}
+              restoreFocus.current = true;
+              setDialog(undefined);
+            }}
+          />
+        )}
+      </Box>
       {dialog?.type === 'remove' && (
         <ConfirmDialog
           open
-          title="Excluir limite"
+          title="Excluir limite?"
           message={`Remover o teto mensal de ${dialog.limit.categoryName}? A exclusão vale para todos os meses.`}
           confirmLabel="Excluir limite"
           isConfirming={removing}
@@ -162,6 +185,6 @@ export function CategoryLimitsPage() {
           onCancel={closeDialog}
         />
       )}
-    </FramedPanel>
+    </Stack>
   );
 }

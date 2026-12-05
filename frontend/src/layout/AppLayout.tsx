@@ -3,6 +3,7 @@ import type { Theme } from '@mui/material/styles';
 import { useState } from 'react';
 import { Link as RouterLink, NavLink, Outlet } from 'react-router-dom';
 
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { eoraTokens } from '../theme/eoraTokens';
 import { EoraBrand } from './EoraBrand';
 
@@ -27,6 +28,7 @@ export function AppLayout({
   width?: 'standard' | 'wide';
   onLogout(): Promise<void>;
 }) {
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
@@ -38,6 +40,7 @@ export function AppLayout({
     } catch {
       setLogoutFailed(true);
     } finally {
+      setConfirmLogout(false);
       setSigningOut(false);
     }
   }
@@ -51,6 +54,17 @@ export function AppLayout({
   });
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Sair da Eora?"
+        message="Você precisará entrar novamente para ver seu Livro-caixa."
+        cancelLabel="Ficar"
+        confirmLabel="Sair"
+        confirmColor="primary"
+        isConfirming={signingOut}
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={() => void logout()}
+      />
       <AppBar
         position="static"
         color="transparent"
@@ -131,7 +145,7 @@ export function AppLayout({
                 </Link>
               ))}
             </Box>
-            <Button color="inherit" sx={{ ml: 'auto' }} disabled={signingOut} onClick={() => void logout()}>
+            <Button color="inherit" sx={{ ml: 'auto' }} disabled={signingOut} onClick={() => setConfirmLogout(true)}>
               {signingOut ? 'Saindo…' : 'Sair'}
             </Button>
           </Toolbar>

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -137,6 +137,7 @@ it.each(['logout', 'sessão expirada'])('oculta o Livro-caixa após %s', async (
   expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
   if (mode === 'logout') {
     await user.click(screen.getByRole('button', { name: 'Sair' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sair' }));
     expect(sessionService.logout).toHaveBeenCalledOnce();
   } else {
     act(() => {
@@ -186,6 +187,7 @@ it('abre o Resumo ao trocar de usuário depois de sair do Livro-caixa', async ()
 
   expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Sair' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sair' }));
   await user.type(await screen.findByLabelText('Usuário'), 'bruno');
   await user.type(screen.getByLabelText('Senha'), crypto.randomUUID());
   await user.click(screen.getByRole('button', { name: 'Entrar' }));

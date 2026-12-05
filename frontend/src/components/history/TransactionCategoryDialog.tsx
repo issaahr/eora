@@ -6,6 +6,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { transactionCategorySchema } from '../../schemas/categorySchema';
 import type { AccountTransaction, Category } from '../../types/history';
 import { categoryLabel, uncategorizedLabel } from '../../types/history';
+import { formatDecimalCurrency } from '../../utils/currency';
 import { FormDialog } from '../common/FormDialog';
 
 interface TransactionCategoryDialogProps {
@@ -45,7 +46,9 @@ export function TransactionCategoryDialog({
       onClose={onClose}
     >
       {submitError && <Alert severity="error">Não foi possível salvar a categoria. Tente novamente.</Alert>}
-      <Typography sx={{ overflowWrap: 'anywhere' }}>{transaction.description}</Typography>
+      <Typography sx={{ overflowWrap: 'anywhere' }}>
+        {transaction.description} · {formatDecimalCurrency(transaction.amountDecimal)}
+      </Typography>
       <Controller
         name="categoryId"
         control={control}

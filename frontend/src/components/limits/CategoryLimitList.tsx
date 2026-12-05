@@ -14,43 +14,53 @@ import {
 
 import type { CategoryLimitUsage } from '../../types/categoryLimit';
 import { formatDecimalCurrency } from '../../utils/currency';
+import { LimitConsumption } from './LimitConsumption';
 
 const columns = [
-  { field: 'amountDecimal', label: 'Teto' },
+  { field: 'amountDecimal', label: 'Teto mensal' },
   { field: 'spentDecimal', label: 'Gasto' },
-  { field: 'remainingDecimal', label: 'Restante' },
-  { field: 'exceededDecimal', label: 'Excedente' },
 ] as const;
 
 interface LimitActionsProps {
+  disabled: boolean;
   limit: CategoryLimitUsage;
   onEdit(limit: CategoryLimitUsage): void;
   onRemove(limit: CategoryLimitUsage): void;
 }
 
-function LimitActions({ limit, onEdit, onRemove }: LimitActionsProps) {
+function LimitActions({ disabled, limit, onEdit, onRemove }: LimitActionsProps) {
   const name = limit.categoryName;
   return (
     <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: { xs: 'start', md: 'end' }, gap: 1 }}>
-      <Button aria-label={`Editar limite de ${name}`} onClick={() => onEdit(limit)}>
+      <Button disabled={disabled} aria-label={`Editar limite de ${name}`} onClick={() => onEdit(limit)}>
         Editar
       </Button>
-      <Button color="error" aria-label={`Excluir limite de ${name}`} onClick={() => onRemove(limit)}>
+      <Button
+        disabled={disabled}
+        color="error"
+        aria-label={`Excluir limite de ${name}`}
+        onClick={() => onRemove(limit)}
+      >
         Excluir
       </Button>
     </Stack>
   );
 }
 
-function LimitAmount({ value, exceeded }: { value: string; exceeded: boolean }) {
+function LimitAmount({ value }: { value: string }) {
   return (
-    <Typography
-      component="span"
-      variant="amount"
-      color={exceeded && value !== '0.00' ? 'error.main' : 'text.primary'}
-      sx={{ overflowWrap: 'anywhere' }}
-    >
+    <Typography component="span" variant="amount" sx={{ overflowWrap: 'anywhere' }}>
       {formatDecimalCurrency(value)}
+    </Typography>
+  );
+}
+
+function LimitSituation({ limit }: { limit: CategoryLimitUsage }) {
+  const exceeded = limit.exceededDecimal !== '0.00';
+  return (
+    <Typography color={exceeded ? 'warning.main' : 'text.primary'}>
+      {exceeded ? 'Excedente' : 'Restante'}{' '}
+      {formatDecimalCurrency(exceeded ? limit.exceededDecimal : limit.remainingDecimal)}
     </Typography>
   );
 }
@@ -65,7 +75,15 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
 
   if (desktop) {
     return (
-      <Table aria-label="Limites por categoria" sx={{ tableLayout: 'fixed', overflowWrap: 'anywhere' }}>
+      <Table
+        aria-label="Limites por categoria"
+        sx={{
+          tableLayout: 'fixed',
+          overflowWrap: 'anywhere',
+          '& .MuiTableCell-root': { px: 2 },
+          '& .MuiButton-root': { whiteSpace: 'nowrap', px: 1 },
+        }}
+      >
         <TableHead>
           <TableRow>
             <TableCell>Categoria</TableCell>
@@ -74,6 +92,7 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
                 {label}
               </TableCell>
             ))}
+            <TableCell align="right">Situação</TableCell>
             <TableCell align="right">Ações</TableCell>
           </TableRow>
         </TableHead>
@@ -82,12 +101,16 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
             <TableRow key={limit.categoryId}>
               <TableCell component="th" scope="row">
                 {limit.categoryName}
+                <LimitConsumption limit={limit} />
               </TableCell>
               {columns.map(({ field }) => (
                 <TableCell key={field} align="right">
-                  <LimitAmount value={limit[field]} exceeded={field === 'exceededDecimal'} />
+                  <LimitAmount value={limit[field]} />
                 </TableCell>
               ))}
+              <TableCell align="right">
+                <LimitSituation limit={limit} />
+              </TableCell>
               <TableCell>
                 <LimitActions limit={limit} {...actions} />
               </TableCell>
@@ -110,6 +133,7 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
           <Typography component="h2" variant="h2">
             {limit.categoryName}
           </Typography>
+          <LimitConsumption limit={limit} />
           <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2, m: 0 }}>
             {columns.map(({ field, label }) => (
               <Box key={field}>
@@ -117,11 +141,12 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
                   {label}
                 </Typography>
                 <Box component="dd" sx={{ m: 0 }}>
-                  <LimitAmount value={limit[field]} exceeded={field === 'exceededDecimal'} />
+                  <LimitAmount value={limit[field]} />
                 </Box>
               </Box>
             ))}
           </Box>
+          <LimitSituation limit={limit} />
           <LimitActions limit={limit} {...actions} />
         </Stack>
       ))}

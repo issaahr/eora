@@ -102,7 +102,8 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-date', {
     billingDueDate: '2026-11-10',
   });
-  expect(await screen.findByText(/· Importado/)).toBeVisible();
+  await user.click(await screen.findByRole('button', { name: /Mostrar movimentos concluídos/ }));
+  expect(await screen.findByText('Importado')).toBeVisible();
 });
 
 beforeEach(() => vi.resetAllMocks());
@@ -151,6 +152,7 @@ it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async (
     month: '2026-11-01',
     version: null,
   });
+  await user.click(await screen.findByRole('button', { name: /Mostrar movimentos concluídos/ }));
   expect(await screen.findByText(/Mês da fatura ·/)).toBeVisible();
 });
 
@@ -260,6 +262,7 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
     decision: 'MatchExisting',
     transactionId: 42,
   });
+  await user.click(await screen.findByRole('button', { name: /Mostrar movimentos concluídos/ }));
   expect(await screen.findByText(/Vinculado a um lançamento/)).toBeVisible();
 });
 
@@ -280,6 +283,8 @@ it('abre um lote antigo na próxima página', async () => {
     '/api/imports/lote-antigo',
     expect.objectContaining({ signal: expect.anything() }),
   );
+  await user.click(screen.getByRole('button', { name: /Voltar para Importar/ }));
+  expect(screen.getByRole('button', { name: 'Ver lote' })).toHaveFocus();
   await user.click(screen.getByRole('button', { name: 'Anterior' }));
   expect(await screen.findByText('Página 1')).toBeVisible();
 });

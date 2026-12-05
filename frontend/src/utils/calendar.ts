@@ -24,9 +24,9 @@ export function monthLabel(month: string, includeYear = true) {
   return (includeYear ? monthWithYear : monthNames).format(date);
 }
 
-export function previousMonth(month: string, distance: number) {
+export function offsetMonth(month: string, offset: number) {
   const [year, monthOfYear] = month.split('-').map(Number);
-  const index = year * 12 + monthOfYear - 1 - distance;
-  if (index < 12) return null;
+  const index = year * 12 + monthOfYear - 1 + offset;
+  if (index < 12 || index >= 120000) return null;
   return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }

@@ -79,7 +79,7 @@ it.each([
       const create = screen.getByRole('button', { name: 'Novo limite' });
       await waitFor(() => expect(create).toBeEnabled());
       await user.click(create);
-      const form = within(await screen.findByRole('dialog'));
+      const form = within(await screen.findByRole(desktop ? 'region' : 'dialog', { name: 'Novo limite' }));
       await user.click(form.getByRole('combobox', { name: 'Categoria' }));
       await user.click(await screen.findByRole('option', { name: 'Mercado' }));
       fireEvent.change(form.getByRole('textbox', { name: 'Teto mensal (R$)' }), {
@@ -102,7 +102,7 @@ it.each([
       );
 
       await user.click(within(november).getByRole('button', { name: 'Editar limite de Mercado' }));
-      const edit = within(await screen.findByRole('dialog'));
+      const edit = within(await screen.findByRole(desktop ? 'region' : 'dialog', { name: 'Editar limite' }));
       const input = edit.getByRole('textbox', { name: 'Teto mensal (R$)' });
       expect(input).toHaveValue('70368744177664,01');
       fireEvent.change(input, { target: { value: '55,10' } });
@@ -128,7 +128,7 @@ it.each([
       expect(api.delete).toHaveBeenCalledWith('/api/category-limits/2', {
         headers: { 'X-Category-Limit-Version': 'a6bafb84-03ab-4bf6-9415-2adece04a091' },
       });
-      expect(screen.getByRole('heading', { name: 'Limites mensais' })).toHaveFocus();
+      expect(screen.getByRole('heading', { name: 'Limites de novembro de 2026' })).toHaveFocus();
     } finally {
       vi.unstubAllGlobals();
     }

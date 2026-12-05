@@ -126,6 +126,12 @@ export const theme = createTheme({
         root: { backgroundImage: 'none' },
       },
     },
+    MuiLinearProgress: {
+      styleOverrides: {
+        root: { height: 12, border: '1px solid', backgroundColor: 'transparent' },
+        bar: { backgroundColor: 'transparent', backgroundImage: eoraTokens.ledger.categoryHatches[0] },
+      },
+    },
     MuiDialog: {
       styleOverrides: {
         paper: ({ theme }) => {
@@ -166,7 +172,10 @@ export const theme = createTheme({
     },
     MuiToggleButton: {
       styleOverrides: {
-        root: { minHeight: eoraTokens.touchTarget },
+        root: {
+          minHeight: eoraTokens.touchTarget,
+          '&.Mui-selected, &.Mui-selected:hover': { backgroundColor: color.accent, color: color.chrome },
+        },
       },
     },
     MuiPaginationItem: {

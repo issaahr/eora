@@ -67,7 +67,6 @@ export function App() {
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
               <Route path="/history" element={<HistoryRoute />} />
-              <Route path="/goals" element={<SavingsGoalsPage />} />
               <Route path="/person" element={<Navigate to="/history" replace />} />
               <Route path="/transactions" element={<Navigate to="/history" replace />} />
               <Route path="/transactions/:personId" element={<Navigate to="/history" replace />} />
@@ -87,6 +86,7 @@ export function App() {
                 }
               />
               <Route path="/summary" element={<SummaryPage />} />
+              <Route path="/goals" element={<SavingsGoalsPage />} />
               <Route path="/limits" element={<CategoryLimitsPage />} />
             </Route>
           </Route>

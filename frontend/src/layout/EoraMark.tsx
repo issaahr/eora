@@ -3,17 +3,11 @@ import { useTheme } from '@mui/material/styles';
 import { eoraTokens } from '../theme/eoraTokens';
 
 /** Marca da barra do app, com a geometria do SVG da V0. */
-export function EoraMark() {
+export function EoraMark({ size = eoraTokens.markSize }: { size?: number }) {
   const { palette } = useTheme();
 
   return (
-    <svg
-      aria-hidden="true"
-      focusable="false"
-      viewBox="0 0 120 120"
-      width={eoraTokens.markSize}
-      height={eoraTokens.markSize}
-    >
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 120 120" width={size} height={size}>
       <g transform="translate(8 -1)">
         <circle cx="60" cy="62" r="40" fill={palette.text.primary} />
         <circle cx="60" cy="62" r="16" fill={palette.chrome} />

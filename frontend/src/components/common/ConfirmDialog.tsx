@@ -15,6 +15,7 @@ interface ConfirmDialogProps {
   title: string;
   message: string;
   error?: string;
+  cancelLabel?: string;
   confirmLabel?: string;
   confirmColor?: 'primary' | 'error';
   isConfirming?: boolean;
@@ -33,6 +34,7 @@ export function ConfirmDialog({
   title,
   message,
   error,
+  cancelLabel = 'Cancelar',
   confirmLabel = 'Confirmar',
   confirmColor = 'error',
   isConfirming = false,
@@ -61,8 +63,8 @@ export function ConfirmDialog({
       </DialogContent>
 
       <DialogActions>
-        <Button autoFocus onClick={onCancel} disabled={isConfirming}>
-          Cancelar
+        <Button variant="outlined" autoFocus onClick={onCancel} disabled={isConfirming}>
+          {cancelLabel}
         </Button>
 
         <Button

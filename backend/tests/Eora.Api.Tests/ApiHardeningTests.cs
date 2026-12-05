@@ -22,11 +22,19 @@ public sealed class ApiHardeningTests
     private const string FinancialMarker = "DADO-FINANCEIRO-FICTICIO-HEM08";
 
     [Theory]
-    [InlineData(FrontendOrigin, true)]
-    [InlineData("https://outra-origem.example.test", false)]
-    public async Task CorsPreflightAllowsOnlyTheConfiguredOrigin(string origin, bool allowed)
+    [InlineData(FrontendOrigin, true, null)]
+    [InlineData("https://outra-origem.example.test", false, null)]
+    [InlineData("https://localhost:8443", true, "https://localhost:8443")]
+    [InlineData(FrontendOrigin, false, "https://localhost:8443")]
+    [InlineData("http://127.0.0.1:5173", false, "https://localhost:8443")]
+    public async Task CorsPreflightAllowsOnlyTheConfiguredOrigin(string origin, bool allowed, string? productionOrigin)
     {
-        await using WebApplicationFactory<Program> factory = CreateFactory();
+        await using WebApplicationFactory<Program> factory = CreateFactory(builder =>
+        {
+            if (productionOrigin is null) return;
+            builder.UseSetting("Security:Production:AllowedOrigins:0", productionOrigin);
+            builder.UseSetting("Security:AllowedOrigins:1", "http://127.0.0.1:5173");
+        });
         using HttpClient client = CreateClient(factory);
         using HttpRequestMessage request = new(HttpMethod.Options, "/api/Transaction/manual-expense/1");
         request.Headers.Add("Origin", origin);

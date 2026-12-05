@@ -215,7 +215,10 @@ builder.Services.AddScoped<ICategoryLimitService, CategoryLimitService>();
 builder.Services.AddScoped<SavingsGoalService>();
 builder.Services.AddScoped<SavingsContributionService>();
 
-string[] allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
+// A lista do ambiente substitui todos os índices da configuração compartilhada.
+var originsSection = builder.Configuration.GetSection($"Security:{builder.Environment.EnvironmentName}:AllowedOrigins");
+string[] allowedOrigins = (originsSection.Exists() ? originsSection : builder.Configuration.GetSection("Security:AllowedOrigins"))
+    .Get<string[]>() ?? [];
 foreach (string origin in allowedOrigins)
 {
     if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)

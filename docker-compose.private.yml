@@ -5,11 +5,10 @@ services:
 
   backend:
     ports: !reset []
-    environment:
+    environment: !override
       ASPNETCORE_ENVIRONMENT: Production
       AllowedHosts: localhost
-      Security__AllowedOrigins__0: https://localhost:8443
-      Security__AllowedOrigins__1: https://localhost:8443
+      Security__Production__AllowedOrigins__0: https://localhost:8443
       Security__TrustedProxies__0: 172.29.83.2
     networks:
       default: {}

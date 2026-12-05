@@ -1,10 +1,11 @@
-import { Alert, Button, Link, Stack, Typography } from '@mui/material';
+import { Alert, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { useCategoryLimitUsage } from '../../hooks/useCategoryLimits';
 import { eoraTokens } from '../../theme/eoraTokens';
 import { formatDecimalCurrency } from '../../utils/currency';
 import { FramedPanel } from '../common/FramedPanel';
+import { RetryButton } from '../common/RetryButton';
 import { LimitConsumption } from '../limits/LimitConsumption';
 
 export function SummaryLimits({ month }: { month: string }) {
@@ -17,13 +18,21 @@ export function SummaryLimits({ month }: { month: string }) {
           component="h2"
           variant="button"
           id="summary-limits"
+          tabIndex={-1}
           sx={{ pb: 2, borderBottom: eoraTokens.summary.panelRule, borderColor: 'text.primary' }}
         >
           Limites do mês
         </Typography>
         {usage.status === 'loading' && <Typography role="status">Carregando limites…</Typography>}
         {usage.status === 'error' && (
-          <Alert severity="error" action={<Button onClick={retryUsage}>Recarregar limites</Button>}>
+          <Alert
+            severity="error"
+            action={
+              <RetryButton headingId="summary-limits" onRetry={retryUsage}>
+                Recarregar limites
+              </RetryButton>
+            }
+          >
             Não foi possível carregar os limites.
           </Alert>
         )}

@@ -125,6 +125,9 @@ it('abre Metas pela navegação e registra um aporte vinculado com centavos', as
     { amount: '300.01', transferId: 42 },
     undefined,
   );
+  await user.click(screen.getByRole('button', { name: 'Corrigir aporte' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Salvar aporte' }));
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Aportes · Viagem' })).toHaveFocus());
   const cancelContribution = screen.getByRole('button', { name: 'Cancelar aporte' });
   await user.click(cancelContribution);
   await user.keyboard('{Escape}');

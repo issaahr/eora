@@ -102,6 +102,8 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-date', {
     billingDueDate: '2026-11-10',
   });
+  expect(await screen.findByText('Nenhuma pendência neste lote.')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
   await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText('Importado')).toBeVisible();
 });
@@ -146,8 +148,15 @@ it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async (
   renderImports();
   await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
   await user.click(await screen.findByRole('button', { name: 'Associar mês da fatura' }));
+  expect(screen.getByLabelText('Mês da fatura')).toHaveFocus();
+  await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(screen.getByRole('button', { name: 'Associar mês da fatura' })).toHaveFocus();
+  await user.keyboard('{Enter}');
   fireEvent.change(screen.getByLabelText('Mês da fatura'), { target: { value: '2026-11' } });
-  await user.click(screen.getByRole('button', { name: 'Salvar mês' }));
+  screen.getByRole('button', { name: 'Salvar mês' }).focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByText('Nenhuma pendência neste lote.')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-month', {
     month: '2026-11-01',
     version: null,
@@ -234,6 +243,7 @@ it('mostra falha de consulta e estado vazio após uma nova tentativa', async () 
   renderImports();
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as importações.');
   await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(screen.getByRole('heading', { name: /^Lotes recentes/ })).toHaveFocus();
   expect(await screen.findByText('Nenhuma importação registrada.')).toBeVisible();
 });
 
@@ -313,6 +323,7 @@ it('abre um lote antigo na próxima página', async () => {
   renderImports();
   await user.click(await screen.findByRole('button', { name: 'Próxima' }));
   expect(await screen.findByText('Página 2')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Lotes recentes' })).toHaveFocus();
   await user.click(screen.getByRole('button', { name: 'Ver lote' }));
   expect(await screen.findByText('Mercado fictício da nova origem')).toBeVisible();
   expect(api.get).toHaveBeenCalledWith(
@@ -323,6 +334,7 @@ it('abre um lote antigo na próxima página', async () => {
   expect(screen.getByRole('button', { name: 'Ver lote' })).toHaveFocus();
   await user.click(screen.getByRole('button', { name: 'Anterior' }));
   expect(await screen.findByText('Página 1')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Lotes recentes' })).toHaveFocus();
 });
 
 it('escolhe a aba, valida a prévia e envia a confirmação antes de abrir o resultado', async () => {

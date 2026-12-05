@@ -1,7 +1,8 @@
-import { Alert, Box, Button, CircularProgress, LinearProgress, Link, Stack, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, LinearProgress, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
+import { RetryButton } from '../components/common/RetryButton';
 import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryLimits } from '../components/summary/SummaryLimits';
 import { SummaryMonthControls } from '../components/summary/SummaryMonthControls';
@@ -298,7 +299,7 @@ export function SummaryPage() {
                 ...sectionRule,
               }}
             >
-              <Typography component="h1" variant="h1" id="summary-title">
+              <Typography component="h1" variant="h1" id="summary-title" tabIndex={-1}>
                 Balanço de {monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4))}
               </Typography>
               <SummaryMonthControls
@@ -315,7 +316,7 @@ export function SummaryPage() {
               </Stack>
             )}
             {result.status === 'error' && (
-              <Alert severity="error" action={<Button onClick={retry}>Tentar novamente</Button>}>
+              <Alert severity="error" action={<RetryButton headingId="summary-title" onRetry={retry} />}>
                 Não foi possível carregar o resumo do mês.
               </Alert>
             )}

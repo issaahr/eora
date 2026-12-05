@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
+import { RetryButton } from '../components/common/RetryButton';
 import { BankSyncPanel } from '../components/imports/BankSyncPanel';
 import { ImportBatchItems } from '../components/imports/ImportBatchItems';
 import { SpreadsheetImportForm } from '../components/imports/SpreadsheetImportForm';
@@ -62,6 +63,21 @@ export function ImportsPage({
     if (batchId) resultHeading.current?.focus();
     else (lastBatchButton.current?.isConnected ? lastBatchButton.current : recentHeading.current)?.focus();
   }, [importRevision, batchId]);
+
+  async function finishBatchAction(action: Promise<boolean>) {
+    const heading = resultHeading.current;
+    const trigger = document.activeElement;
+    const saved = await action;
+    if (heading?.isConnected && (document.activeElement === trigger || document.activeElement === document.body)) {
+      setImportRevision((revision) => revision + 1);
+    }
+    return saved;
+  }
+
+  function changePage(next: number) {
+    recentHeading.current?.focus();
+    setPage(next);
+  }
 
   function showBatch(id: string) {
     setPage(1);
@@ -153,7 +169,10 @@ export function ImportsPage({
             </Typography>
             {imports.list.status === 'loading' && <Loading label="Carregando lotes…" />}
             {imports.list.status === 'error' && (
-              <Alert severity="error" action={<Button onClick={imports.refreshList}>Tentar novamente</Button>}>
+              <Alert
+                severity="error"
+                action={<RetryButton headingId="recent-batches-title" onRetry={imports.refreshList} />}
+              >
                 Não foi possível carregar as importações.
               </Alert>
             )}
@@ -219,23 +238,11 @@ export function ImportsPage({
                 spacing={2}
                 sx={{ alignItems: 'center' }}
               >
-                <Button
-                  disabled={imports.busy || page === 1}
-                  onClick={() => {
-                    setBatchId(undefined);
-                    setPage(page - 1);
-                  }}
-                >
+                <Button disabled={imports.busy || page === 1} onClick={() => changePage(page - 1)}>
                   Anterior
                 </Button>
                 <Typography>Página {page}</Typography>
-                <Button
-                  disabled={imports.busy || !list.hasNext}
-                  onClick={() => {
-                    setBatchId(undefined);
-                    setPage(page + 1);
-                  }}
-                >
+                <Button disabled={imports.busy || !list.hasNext} onClick={() => changePage(page + 1)}>
                   Próxima
                 </Button>
               </Stack>
@@ -244,7 +251,7 @@ export function ImportsPage({
         </FramedPanel>
       </Box>
       {batchId && (
-        <Stack spacing={4}>
+        <Stack key={batchId} spacing={4}>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
             <Button onClick={() => setBatchId(undefined)}>‹ Voltar para Importar</Button>
             <Typography id="import-batch-title" component="h1" variant="h1" ref={resultHeading} tabIndex={-1}>
@@ -254,7 +261,10 @@ export function ImportsPage({
           {imports.actionError && <Alert severity="error">{imports.actionError}</Alert>}
           {imports.detail.status === 'loading' && <Loading label="Carregando resultado…" />}
           {imports.detail.status === 'error' && (
-            <Alert severity="error" action={<Button onClick={imports.refreshDetail}>Tentar novamente</Button>}>
+            <Alert
+              severity="error"
+              action={<RetryButton headingId="import-batch-title" onRetry={imports.refreshDetail} />}
+            >
               Não foi possível consultar o lote.
             </Alert>
           )}
@@ -291,7 +301,11 @@ export function ImportsPage({
                         : 'Aguardando primeira tentativa'}
                     </Typography>
                     {canProcess && (
-                      <Button variant="contained" disabled={imports.busy} onClick={() => void imports.retry()}>
+                      <Button
+                        variant="contained"
+                        disabled={imports.busy}
+                        onClick={() => void finishBatchAction(imports.retry())}
+                      >
                         {lastAttempt ? 'Reprocessar lote' : 'Processar lote'}
                       </Button>
                     )}
@@ -312,17 +326,15 @@ export function ImportsPage({
                 items={detail.items}
                 disabled={imports.busy}
                 onResolveSourceChange={(number, accept, version) =>
-                  void imports.resolveSourceChange(number, accept, version)
+                  void finishBatchAction(imports.resolveSourceChange(number, accept, version))
                 }
                 onOpenBatch={showBatch}
-                onReviewOperation={imports.reviewOperation}
-                onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
-                onReviewBillingMonth={imports.reviewBillingMonth}
-                onReviewBillingMonths={async (request) => {
-                  const saved = await imports.reviewBillingMonths(request);
-                  if (saved) setImportRevision((revision) => revision + 1);
-                  return saved;
-                }}
+                onReviewOperation={(number, decision) => finishBatchAction(imports.reviewOperation(number, decision))}
+                onConfirmBillingDate={(number, due) => void finishBatchAction(imports.confirmBillingDate(number, due))}
+                onReviewBillingMonth={(number, request) =>
+                  finishBatchAction(imports.reviewBillingMonth(number, request))
+                }
+                onReviewBillingMonths={(request) => finishBatchAction(imports.reviewBillingMonths(request))}
                 onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
               />
             </Box>

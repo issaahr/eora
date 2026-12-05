@@ -5,6 +5,7 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
 import { MonthField } from '../components/common/MonthField';
+import { RetryButton } from '../components/common/RetryButton';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
@@ -32,11 +33,11 @@ export function CategoryLimitsPage() {
   const available = catalog.status === 'ready' ? catalog.data.filter(({ id }) => !usedCategories.has(id)) : [];
 
   useEffect(() => {
-    if (restoreFocus.current && !dialog && usage.status !== 'loading') {
+    if (restoreFocus.current && !dialog) {
       restoreFocus.current = false;
       title.current?.focus();
     }
-  }, [dialog, usage.status]);
+  }, [dialog]);
 
   function closeDialog() {
     if (dialog?.type === 'create' && dialog.refreshOnClose) {
@@ -111,7 +112,14 @@ export function CategoryLimitsPage() {
         <FramedPanel labelledBy="category-limits-title">
           <Stack spacing={4}>
             {catalog.status === 'error' && (
-              <Alert severity="error" action={<Button onClick={retryCatalog}>Recarregar categorias</Button>}>
+              <Alert
+                severity="error"
+                action={
+                  <RetryButton headingId="category-limits-title" onRetry={retryCatalog}>
+                    Recarregar categorias
+                  </RetryButton>
+                }
+              >
                 Não foi possível carregar as categorias.
               </Alert>
             )}
@@ -122,7 +130,7 @@ export function CategoryLimitsPage() {
               </Stack>
             )}
             {usage.status === 'error' && (
-              <Alert severity="error" action={<Button onClick={retryUsage}>Tentar novamente</Button>}>
+              <Alert severity="error" action={<RetryButton headingId="category-limits-title" onRetry={retryUsage} />}>
                 Não foi possível carregar os limites do mês.
               </Alert>
             )}

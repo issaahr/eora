@@ -160,6 +160,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   });
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
   await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(screen.getByRole('heading', { name: /^Balanço/ })).toHaveFocus();
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Escolher mês e ano' }));
   const picker = await screen.findByRole('dialog', { name: 'Escolher mês e ano' });

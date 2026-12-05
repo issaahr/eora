@@ -180,7 +180,11 @@ it('mostra as compras de uma previsão comum antes de confirmar o mês em lote',
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText(/Compra fictícia A.*Compra fictícia B/)).toBeVisible();
   expect(api.post).not.toHaveBeenCalled();
-  await user.click(dialog.getByRole('button', { name: 'Confirmar mês' }));
+  await user.tab();
+  expect(dialog.getByRole('button', { name: 'Confirmar mês' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/billing-month', {
     month: '2026-11-01',
     items: [

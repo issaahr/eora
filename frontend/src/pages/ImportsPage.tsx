@@ -318,7 +318,11 @@ export function ImportsPage({
                 onReviewOperation={imports.reviewOperation}
                 onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
                 onReviewBillingMonth={imports.reviewBillingMonth}
-                onReviewBillingMonths={imports.reviewBillingMonths}
+                onReviewBillingMonths={async (request) => {
+                  const saved = await imports.reviewBillingMonths(request);
+                  if (saved) setImportRevision((revision) => revision + 1);
+                  return saved;
+                }}
                 onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
               />
             </Box>

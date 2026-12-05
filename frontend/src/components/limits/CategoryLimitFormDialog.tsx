@@ -10,13 +10,14 @@ import type { Category } from '../../types/history';
 import { FormDialog } from '../common/FormDialog';
 
 interface CategoryLimitFormDialogProps {
+  inline: boolean;
   limit?: CategoryLimitUsage;
   categories: Category[];
   onClose(): void;
   onSave(request: CreateCategoryLimitRequest): Promise<void>;
 }
 
-export function CategoryLimitFormDialog({ limit, categories, onClose, onSave }: CategoryLimitFormDialogProps) {
+export function CategoryLimitFormDialog({ inline, limit, categories, onClose, onSave }: CategoryLimitFormDialogProps) {
   const [error, setError] = useState('');
   const { control, register, formState, handleSubmit } = useForm({
     resolver: zodResolver(categoryLimitSchema),
@@ -43,6 +44,7 @@ export function CategoryLimitFormDialog({ limit, categories, onClose, onSave }: 
 
   return (
     <FormDialog
+      inline={inline}
       title={limit ? 'Editar limite' : 'Novo limite'}
       submitLabel="Salvar limite"
       busy={formState.isSubmitting}

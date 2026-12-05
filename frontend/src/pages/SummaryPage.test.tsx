@@ -101,9 +101,9 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
       params: { month: `${todayInFortaleza().slice(0, 7)}-01` },
     }),
   );
-  expect(screen.getByText('Saídas', { selector: 'dt' })).toBeVisible();
-  expect(screen.queryByRole('link', { name: 'Saídas' })).not.toBeInTheDocument();
-  const categoryPanel = within(screen.getByRole('region', { name: 'Saídas por categoria' }));
+  expect(screen.getByText('Despesas', { selector: 'dt' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Despesas' })).not.toBeInTheDocument();
+  const categoryPanel = within(screen.getByRole('region', { name: 'Despesas por categoria' }));
   expect(categoryPanel.getByText('86%')).toBeVisible();
   expect(categoryPanel.getByText('14%')).toBeVisible();
   expect(categoryPanel.getByRole('link', { name: 'Sem categoria' })).toBeVisible();
@@ -167,8 +167,9 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   await user.click(within(picker).getByRole('button', { name: 'Aplicar mês' }));
 
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/0,00/);
+  expect(screen.getByText('Sem receita consolidada neste mês.')).toBeVisible();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: 'Saídas por categoria' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Despesas por categoria' })).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Maiores altas de gastos' })).not.toBeInTheDocument();
   expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/insights',
@@ -178,7 +179,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   );
 });
 
-it('oferece os dois meses anteriores na virada do ano', async () => {
+it('oferece o mês anterior e o próximo na virada do ano', async () => {
   const user = userEvent.setup();
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/savings-goals') return { data: [] };
@@ -191,7 +192,7 @@ it('oferece os dois meses anteriores na virada do ano', async () => {
     </MemoryRouter>,
   );
 
-  expect(await screen.findByRole('button', { name: 'novembro de 2026' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'fevereiro de 2027' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'dezembro de 2026' }));
   expect(screen.getByRole('heading', { level: 1, name: /Balanço de dezembro/ })).toBeVisible();
   expect(api.get).toHaveBeenCalledWith(

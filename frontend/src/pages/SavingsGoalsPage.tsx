@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -41,10 +41,10 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
   return (
     <Stack spacing={2}>
       <Stack direction="row" useFlexGap sx={{ gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography component="h3" variant="h6">
-          Aportes
+        <Typography id="goal-contributions" component="h2" variant="h6">
+          Aportes · {goal.name}
         </Typography>
-        <Button variant="outlined" onClick={() => setDialog({})}>
+        <Button variant="contained" onClick={() => setDialog({})}>
           Novo aporte
         </Button>
       </Stack>
@@ -68,9 +68,16 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
                 sx={{ gap: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
               >
                 <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  <Typography variant="amount">{formatDecimalCurrency(contribution.amountDecimal)}</Typography>
-                  {contribution.transfer && (
+                  <Typography
+                    variant="amount"
+                    sx={{ textDecoration: contribution.cancelledAt ? 'line-through' : undefined }}
+                  >
+                    {formatDecimalCurrency(contribution.amountDecimal)}
+                  </Typography>
+                  {contribution.transfer ? (
                     <Typography>Transferência vinculada: {savingsTransferLabel(contribution.transfer)}</Typography>
+                  ) : (
+                    <Typography color="text.secondary">Sem transferência vinculada</Typography>
                   )}
                 </Box>
                 {contribution.cancelledAt ? (
@@ -107,8 +114,9 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
       {pendingCancellation && (
         <ConfirmDialog
           open
-          title="Cancelar aporte"
-          message={`O aporte de ${formatDecimalCurrency(pendingCancellation.amountDecimal)} deixará de contar para a meta.`}
+          title="Cancelar aporte?"
+          cancelLabel="Voltar"
+          message={`O aporte de ${formatDecimalCurrency(pendingCancellation.amountDecimal)} deixará de contar para a meta “${goal.name}”.`}
           confirmLabel="Confirmar cancelamento"
           error={cancellationError}
           isConfirming={cancelling}
@@ -123,14 +131,16 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
 function GoalCard({
   goal,
   onEdit,
-  onContributionChanged,
+  expanded,
+  onToggle,
 }: {
   goal: SavingsGoal;
   onEdit(): void;
-  onContributionChanged(notice: string): void;
+  expanded: boolean;
+  onToggle(): void;
 }) {
   const heading = useId();
-  const [expanded, setExpanded] = useState(false);
+
   return (
     <FramedPanel labelledBy={heading}>
       <Stack spacing={3}>
@@ -142,12 +152,13 @@ function GoalCard({
         </Box>
         <GoalProgress goal={goal} />
         <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
-          <Button onClick={onEdit}>Editar meta</Button>
-          <Button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+          <Button onClick={onToggle} aria-expanded={expanded}>
             {expanded ? 'Ocultar aportes' : 'Ver aportes'}
           </Button>
+          <Button variant="outlined" onClick={onEdit}>
+            Editar meta
+          </Button>
         </Stack>
-        {expanded && <Contributions goal={goal} onChanged={onContributionChanged} />}
       </Stack>
     </FramedPanel>
   );
@@ -156,6 +167,7 @@ function GoalCard({
 export function SavingsGoalsPage() {
   const { result, retry, saveGoal } = useSavingsGoals();
   const [dialog, setDialog] = useState<{ goal?: SavingsGoal }>();
+  const [expandedId, setExpandedId] = useState<number>();
   const [notice, setNotice] = useState('');
   return (
     <Stack spacing={4}>
@@ -165,7 +177,7 @@ export function SavingsGoalsPage() {
         sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}
       >
         <Typography component="h1" variant="h1">
-          Metas
+          Metas de economia
         </Typography>
         <Button
           variant="contained"
@@ -192,20 +204,48 @@ export function SavingsGoalsPage() {
         (result.data.length === 0 ? (
           <Typography>Nenhuma meta cadastrada.</Typography>
         ) : (
-          result.data.map((goal) => (
-            <GoalCard
-              key={goal.id}
-              goal={goal}
-              onEdit={() => {
-                setNotice('');
-                setDialog({ goal });
-              }}
-              onContributionChanged={(message) => {
-                setNotice(message);
-                retry();
-              }}
-            />
-          ))
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 5,
+              alignItems: 'start',
+              gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2,minmax(0,1fr))' },
+            }}
+          >
+            {result.data.map((goal) => (
+              <Fragment key={goal.id}>
+                <Box
+                  sx={{
+                    gridColumn: 1,
+                    '& > section': { borderColor: expandedId === goal.id ? 'primary.main' : undefined },
+                  }}
+                >
+                  <GoalCard
+                    goal={goal}
+                    expanded={expandedId === goal.id}
+                    onToggle={() => setExpandedId(expandedId === goal.id ? undefined : goal.id)}
+                    onEdit={() => {
+                      setNotice('');
+                      setDialog({ goal });
+                    }}
+                  />
+                </Box>
+                {expandedId === goal.id && (
+                  <Box sx={{ gridColumn: { md: 2 }, gridRow: { md: `1 / span ${result.data.length}` } }}>
+                    <FramedPanel labelledBy="goal-contributions">
+                      <Contributions
+                        goal={goal}
+                        onChanged={(message) => {
+                          setNotice(message);
+                          retry();
+                        }}
+                      />
+                    </FramedPanel>
+                  </Box>
+                )}
+              </Fragment>
+            ))}
+          </Box>
         ))}
       {dialog && (
         <SavingsGoalForm

@@ -1,4 +1,4 @@
-import { Alert, Box, Button, CircularProgress, Link, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, LinearProgress, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -6,6 +6,7 @@ import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryLimits } from '../components/summary/SummaryLimits';
 import { SummaryMonthControls } from '../components/summary/SummaryMonthControls';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
+import { EoraMark } from '../layout/EoraMark';
 import { eoraTokens } from '../theme/eoraTokens';
 import { uncategorizedLabel } from '../types/history';
 import type { MonthlySummary } from '../types/monthlySummary';
@@ -26,13 +27,18 @@ const sectionRule = {
 
 function SummaryTotals({ data }: { data: MonthlySummary }) {
   const rows = [
-    { label: 'Entradas', amount: data.incomeDecimal, color: 'success.main', symbol: '▲' },
-    { label: 'Saídas', amount: data.expenseDecimal, color: eoraTokens.summary.expenseInk, symbol: '▼' },
-    { label: 'Saldo do período', amount: data.netMovementDecimal, color: 'text.primary' },
+    { label: 'Receitas', amount: data.incomeDecimal, color: 'success.main', symbol: '▲' },
+    { label: 'Despesas', amount: data.expenseDecimal, color: eoraTokens.summary.expenseInk, symbol: '▼' },
   ];
 
   return (
     <Box component="section" aria-label="Totais do mês">
+      <Typography component="h2" variant="button">
+        Movimentação líquida
+      </Typography>
+      <Typography component="p" variant="h2" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
+        {formatDecimalCurrency(data.netMovementDecimal)}
+      </Typography>
       <Stack component="dl" spacing={2} sx={{ m: 0 }}>
         {rows.map(({ label, amount, color, symbol }) => (
           <Box
@@ -42,14 +48,13 @@ function SummaryTotals({ data }: { data: MonthlySummary }) {
               gap: 2,
               flexWrap: 'wrap',
               alignItems: 'baseline',
-              fontWeight: symbol ? undefined : 700,
             }}
           >
             <Typography
               component="dt"
               sx={{
                 fontWeight: 'inherit',
-                fontSize: { sm: symbol ? eoraTokens.summary.totalSize : eoraTokens.summary.balanceSize },
+                fontSize: { sm: eoraTokens.summary.totalSize },
               }}
             >
               {label}
@@ -67,15 +72,13 @@ function SummaryTotals({ data }: { data: MonthlySummary }) {
                 ml: 'auto',
                 textAlign: 'right',
                 fontWeight: 'inherit',
-                fontSize: { sm: symbol ? eoraTokens.summary.totalSize : eoraTokens.summary.balanceSize },
+                fontSize: { sm: eoraTokens.summary.totalSize },
                 overflowWrap: 'anywhere',
               }}
             >
-              {symbol && (
-                <Box component="span" aria-hidden="true">
-                  {symbol}{' '}
-                </Box>
-              )}
+              <Box component="span" aria-hidden="true">
+                {symbol}{' '}
+              </Box>
               {formatDecimalCurrency(amount)}
             </Typography>
           </Box>
@@ -87,6 +90,38 @@ function SummaryTotals({ data }: { data: MonthlySummary }) {
 
 function cents(amount: string) {
   return BigInt(amount.replace('.', ''));
+}
+
+function SpendingShare({ data }: { data: MonthlySummary }) {
+  const income = cents(data.incomeDecimal);
+  const percent = income > 0n ? (cents(data.expenseDecimal) * 100n + income / 2n) / income : null;
+  return (
+    <FramedPanel labelledBy="summary-share">
+      <Stack direction="row" sx={{ alignItems: 'center', gap: 3 }}>
+        <EoraMark size={80} />
+        <Stack spacing={1} sx={{ minWidth: 0, flex: 1 }}>
+          <Typography component="h2" variant="button" id="summary-share">
+            Despesas sobre receitas
+          </Typography>
+          {percent === null ? (
+            <Typography>Sem receita consolidada neste mês.</Typography>
+          ) : (
+            <>
+              <Typography variant="h2" component="p" sx={{ overflowWrap: 'anywhere' }}>
+                {percent.toLocaleString('pt-BR')}%
+              </Typography>
+              <LinearProgress
+                aria-hidden="true"
+                variant="determinate"
+                value={Number(percent > 100n ? 100n : percent)}
+                color="inherit"
+              />
+            </>
+          )}
+        </Stack>
+      </Stack>
+    </FramedPanel>
+  );
 }
 
 function SpendingByCategory({ data }: { data: MonthlySummary }) {
@@ -112,7 +147,7 @@ function SpendingByCategory({ data }: { data: MonthlySummary }) {
         id="summary-categories"
         sx={{ display: 'block', mb: 2, pb: 2, ...sectionRule }}
       >
-        Saídas por categoria
+        Despesas por categoria
       </Typography>
       <Stack component="ul" spacing={{ xs: 2, sm: 1 }} sx={{ p: 0, m: 0, listStyle: 'none' }}>
         {rows.map(({ categoryId, categoryName, expenseDecimal, cents: value }, index) => {
@@ -125,10 +160,13 @@ function SpendingByCategory({ data }: { data: MonthlySummary }) {
               key={categoryId ?? 'uncategorized'}
               sx={{
                 display: 'grid',
-                gridTemplateAreas: { xs: '"name amount amount" "bar bar share"', sm: '"name bar share amount"' },
+                gridTemplateAreas: {
+                  xs: '"name amount amount" "bar bar share"',
+                  sm: '"name share amount" "bar bar bar"',
+                },
                 gridTemplateColumns: {
                   xs: 'minmax(0, 3fr) minmax(0, 2fr) 4ch',
-                  sm: 'minmax(0, 1fr) minmax(3rem, 2fr) 4ch minmax(0, 1fr)',
+                  sm: 'minmax(0, 1fr) 4ch minmax(0, 1fr)',
                 },
                 alignItems: 'center',
                 columnGap: 3,
@@ -245,51 +283,64 @@ export function SummaryPage() {
         gap: 7,
       }}
     >
-      <FramedPanel labelledBy="summary-title">
-        <Stack spacing={4}>
-          <Stack
-            component="header"
-            direction={{ xs: 'column', sm: 'row' }}
-            sx={{ gap: 1, alignItems: { sm: 'center' }, justifyContent: 'space-between', pb: 2, ...sectionRule }}
-          >
-            <Typography component="h1" variant="h1" id="summary-title">
-              Balanço de {monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4))}
-            </Typography>
-            <SummaryMonthControls
-              month={month}
-              onChange={(value) => {
-                if (value !== month) setSearch({ month: value });
-              }}
-            />
-          </Stack>
-          {result.status === 'loading' && (
-            <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
-              <CircularProgress size={20} aria-hidden="true" />
-              <Typography>Carregando resumo do mês…</Typography>
-            </Stack>
-          )}
-          {result.status === 'error' && (
-            <Alert severity="error" action={<Button onClick={retry}>Tentar novamente</Button>}>
-              Não foi possível carregar o resumo do mês.
-            </Alert>
-          )}
-          {result.status === 'ready' && (
-            <>
-              <SummaryTotals data={result.data} />
-              {cents(result.data.expenseDecimal) > 0n && <SpendingByCategory data={result.data} />}
-            </>
-          )}
-          <Box component="footer">
-            <Link component={RouterLink} to={historyLink(month)} color="text.secondary" sx={ledgerLinkSx}>
-              Ver Livro-caixa do mês
-            </Link>
-          </Box>
-        </Stack>
-      </FramedPanel>
       <Stack spacing={7} sx={{ minWidth: 0 }}>
+        <FramedPanel labelledBy="summary-title">
+          <Stack spacing={4}>
+            <Stack
+              component="header"
+              direction={{ xs: 'column', sm: 'row' }}
+              sx={{
+                gap: 1,
+                alignItems: { sm: 'center' },
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                pb: 2,
+                ...sectionRule,
+              }}
+            >
+              <Typography component="h1" variant="h1" id="summary-title">
+                Balanço de {monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4))}
+              </Typography>
+              <SummaryMonthControls
+                month={month}
+                onChange={(value) => {
+                  if (value !== month) setSearch({ month: value });
+                }}
+              />
+            </Stack>
+            {result.status === 'loading' && (
+              <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
+                <CircularProgress size={20} aria-hidden="true" />
+                <Typography>Carregando resumo do mês…</Typography>
+              </Stack>
+            )}
+            {result.status === 'error' && (
+              <Alert severity="error" action={<Button onClick={retry}>Tentar novamente</Button>}>
+                Não foi possível carregar o resumo do mês.
+              </Alert>
+            )}
+            {result.status === 'ready' && (
+              <>
+                <SummaryTotals data={result.data} />
+                {cents(result.data.incomeDecimal) === 0n && cents(result.data.expenseDecimal) === 0n && (
+                  <Typography>Nenhuma receita ou despesa consolidada neste mês.</Typography>
+                )}
+                {cents(result.data.expenseDecimal) > 0n && <SpendingByCategory data={result.data} />}
+              </>
+            )}
+            <Box component="footer">
+              <Link component={RouterLink} to={historyLink(month)} color="text.secondary" sx={ledgerLinkSx}>
+                Ver Livro-caixa do mês
+              </Link>
+            </Box>
+          </Stack>
+        </FramedPanel>
+        <SummaryGoals />
+      </Stack>
+      <Stack spacing={7} sx={{ minWidth: 0 }}>
+        {result.status === 'ready' && <SpendingShare data={result.data} />}
         {comparison && <SpendingIncreases comparison={comparison} month={month} />}
         <SummaryLimits month={month} />
-        <SummaryGoals />
       </Stack>
     </Box>
   );

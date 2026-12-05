@@ -5,6 +5,7 @@ import { useCategoryLimitUsage } from '../../hooks/useCategoryLimits';
 import { eoraTokens } from '../../theme/eoraTokens';
 import { formatDecimalCurrency } from '../../utils/currency';
 import { FramedPanel } from '../common/FramedPanel';
+import { LimitConsumption } from '../limits/LimitConsumption';
 
 export function SummaryLimits({ month }: { month: string }) {
   const { usage, retryUsage } = useCategoryLimitUsage(month);
@@ -44,6 +45,7 @@ export function SummaryLimits({ month }: { month: string }) {
                   ) : (
                     <Typography color="error.main">{formatDecimalCurrency(limit.exceededDecimal)} excedidos</Typography>
                   )}
+                  <LimitConsumption limit={limit} />
                 </Stack>
               ))}
             </Stack>

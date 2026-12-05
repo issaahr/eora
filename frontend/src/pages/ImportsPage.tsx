@@ -44,6 +44,7 @@ export function ImportsPage({
   const [importRevision, setImportRevision] = useState(0);
   const recentHeading = useRef<HTMLHeadingElement>(null);
   const lastBatchButton = useRef<HTMLButtonElement | null>(null);
+  const focusAfterReview = useRef(false);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const [review, setReview] = useState<{ number: number; request: ImportReviewRequest; matchLabel?: string }>();
   const imports = useImports(page, batchId);
@@ -201,7 +202,7 @@ export function ImportsPage({
                           batch.failureCount > 0 && `${batch.failureCount} com falha`,
                           batch.reviewCount > 0 && `${batch.reviewCount} em revisão`,
                           batch.pendingCount > 0 && `${batch.pendingCount} a processar`,
-                          `${batch.appliedCount} de ${batch.itemCount} aplicados`,
+                          `${batch.appliedCount} ${batch.appliedCount === 1 ? 'aplicado' : 'aplicados'} de ${batch.itemCount}`,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -272,8 +273,9 @@ export function ImportsPage({
                     Resumo do lote
                   </Typography>
                   <Typography>
-                    {dateTime.format(new Date(detail.batch.createdAt))} · {detail.batch.itemCount} movimentos ·{' '}
-                    {detail.batch.appliedCount} aplicados
+                    {dateTime.format(new Date(detail.batch.createdAt))} · {detail.batch.itemCount}{' '}
+                    {detail.batch.itemCount === 1 ? 'movimento' : 'movimentos'} · {detail.batch.appliedCount}{' '}
+                    {detail.batch.appliedCount === 1 ? 'aplicado' : 'aplicados'}
                   </Typography>
                   {detail.batch.reviewCount > 0 && (
                     <Typography color="warning.main">{detail.batch.reviewCount} em revisão</Typography>
@@ -334,11 +336,17 @@ export function ImportsPage({
         confirmColor="primary"
         isConfirming={imports.busy}
         onCancel={() => setReview(undefined)}
+        onExited={() => {
+          if (focusAfterReview.current) {
+            focusAfterReview.current = false;
+            resultHeading.current?.focus();
+          }
+        }}
         onConfirm={() => {
           if (review)
             void imports.resolve(review.number, review.request).then(() => {
+              focusAfterReview.current = true;
               setReview(undefined);
-              resultHeading.current?.focus();
             });
         }}
       />

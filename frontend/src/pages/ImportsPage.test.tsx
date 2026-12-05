@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -102,7 +102,7 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-date', {
     billingDueDate: '2026-11-10',
   });
-  await user.click(await screen.findByRole('button', { name: /Mostrar movimentos concluídos/ }));
+  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText('Importado')).toBeVisible();
 });
 
@@ -152,7 +152,7 @@ it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async (
     month: '2026-11-01',
     version: null,
   });
-  await user.click(await screen.findByRole('button', { name: /Mostrar movimentos concluídos/ }));
+  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText(/Mês da fatura ·/)).toBeVisible();
 });
 
@@ -262,8 +262,40 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
     decision: 'MatchExisting',
     transactionId: 42,
   });
-  await user.click(await screen.findByRole('button', { name: /Mostrar movimentos concluídos/ }));
+  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText(/Vinculado a um lançamento/)).toBeVisible();
+});
+
+it('devolve o foco após confirmar pelo teclado e atualiza as contagens de um lote unitário', async () => {
+  const pending = { ...batch, itemCount: 1, failureCount: 0 };
+  const applied = { ...pending, appliedCount: 1, reviewCount: 0 };
+  let current = pending;
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/imports'
+        ? { page: 1, items: [current], hasNext: false }
+        : { batch: pending, items: [detail.items[0]] },
+  }));
+  vi.mocked(api.post).mockImplementation(async () => {
+    current = applied;
+    return { data: { batch: applied, items: [{ ...detail.items[0], status: 'AlreadyImported', matches: [] }] } };
+  });
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  const trigger = await screen.findByRole('button', { name: 'Confirmar correspondência' });
+  trigger.focus();
+  await user.keyboard('{Enter}');
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+  await user.tab();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
+  expect(screen.getByText(/1 movimento · 1 aplicado$/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Mostrar movimento concluído (1)' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /Voltar para Importar/ }));
+  expect(await screen.findByText('1 aplicado de 1')).toBeVisible();
 });
 
 it('abre um lote antigo na próxima página', async () => {

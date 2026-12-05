@@ -4,13 +4,12 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
-import { MonthField } from '../components/common/MonthField';
+import { MonthControls } from '../components/common/MonthControls';
 import { RetryButton } from '../components/common/RetryButton';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
 import { isCategoryLimitConflict, isStaleCategoryLimit } from '../services/categoryLimitService';
-import { eoraTokens } from '../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
 import { isCalendarMonth, monthLabel, todayInFortaleza } from '../utils/calendar';
 
@@ -86,9 +85,7 @@ export function CategoryLimitsPage() {
           </Typography>
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3 }}>
-          <Box sx={{ width: { sm: eoraTokens.limits.monthFieldWidth } }}>
-            <MonthField month={month} onChange={(value) => value !== month && setSearch({ month: value })} />
-          </Box>
+          <MonthControls month={month} onChange={(value) => value !== month && setSearch({ month: value })} />
           <Button
             variant="contained"
             disabled={!!dialog || usage.status !== 'ready' || available.length === 0}

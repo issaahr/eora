@@ -43,17 +43,16 @@ export function SummaryLimits({ month }: { month: string }) {
             <Stack component="ul" spacing={2} sx={{ p: 0, m: 0, listStyle: 'none' }}>
               {usage.data.items.map((limit) => (
                 <Stack key={limit.categoryId} component="li" sx={{ overflowWrap: 'anywhere' }}>
-                  <Typography component="h3" variant="h6">
-                    {limit.categoryName}
-                  </Typography>
-                  <Typography>
-                    {formatDecimalCurrency(limit.spentDecimal)} gastos de {formatDecimalCurrency(limit.amountDecimal)}
-                  </Typography>
-                  {limit.exceededDecimal === '0.00' ? (
-                    <Typography>{formatDecimalCurrency(limit.remainingDecimal)} restantes</Typography>
-                  ) : (
-                    <Typography color="error.main">{formatDecimalCurrency(limit.exceededDecimal)} excedidos</Typography>
-                  )}
+                  <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
+                    <Typography component="h3">{limit.categoryName}</Typography>
+                    {limit.exceededDecimal === '0.00' ? (
+                      <Typography>{formatDecimalCurrency(limit.remainingDecimal)} restantes</Typography>
+                    ) : (
+                      <Typography color="error.main">
+                        {formatDecimalCurrency(limit.exceededDecimal)} excedidos
+                      </Typography>
+                    )}
+                  </Stack>
                   <LimitConsumption limit={limit} />
                 </Stack>
               ))}

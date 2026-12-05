@@ -52,14 +52,11 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} sx={{ height: '100%' }}>
       <Stack direction="row" useFlexGap sx={{ gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography ref={heading} tabIndex={-1} id="goal-contributions" component="h2" variant="h6">
+        <Typography ref={heading} tabIndex={-1} id="goal-contributions" component="h2" variant="button">
           Aportes · {goal.name}
         </Typography>
-        <Button variant="contained" onClick={() => setDialog({})}>
-          Novo aporte
-        </Button>
       </Stack>
       {result.status === 'loading' && <Typography role="status">Carregando aportes…</Typography>}
       {result.status === 'error' && (
@@ -81,6 +78,11 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
                 sx={{ gap: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
               >
                 <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {contribution.transfer && (
+                    <Typography component="time" dateTime={contribution.transfer.date} variant="amount" sx={{ mr: 3 }}>
+                      {contribution.transfer.date.slice(5, 10).split('-').reverse().join('/')}
+                    </Typography>
+                  )}
                   <Typography
                     variant="amount"
                     sx={{ textDecoration: contribution.cancelledAt ? 'line-through' : undefined }}
@@ -121,6 +123,12 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
             ))}
           </Stack>
         ))}
+      <Typography color="text.secondary" sx={{ fontStyle: 'italic', pt: 3, flex: 1, alignContent: 'end' }}>
+        Vincule o aporte a uma transferência própria para não duplicar a despesa.
+      </Typography>
+      <Button variant="contained" sx={{ alignSelf: 'start' }} onClick={() => setDialog({})}>
+        Novo aporte
+      </Button>
       {dialog && (
         <SavingsContributionForm
           contribution={dialog.contribution}
@@ -166,13 +174,19 @@ function GoalCard({
     <FramedPanel labelledBy={heading}>
       <Stack spacing={3}>
         <Box sx={{ overflowWrap: 'anywhere' }}>
-          <Typography id={heading} component="h2" variant="h5">
-            {goal.name}
-          </Typography>
+          <Stack direction="row" sx={{ gap: 2, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <Typography id={heading} component="h2" sx={{ fontSize: '1.35rem' }}>
+              {goal.name}
+            </Typography>
+            <Box aria-hidden="true" sx={{ flex: 1, borderBottom: '2px dotted', borderColor: 'text.secondary' }} />
+            <Typography variant="amount">
+              {formatDecimalCurrency(goal.reservedAmountDecimal)} de {formatDecimalCurrency(goal.targetAmountDecimal)}
+            </Typography>
+          </Stack>
           <Typography color="text.secondary">Prazo em {goal.targetDate.split('-').reverse().join('/')}</Typography>
         </Box>
         <GoalProgress goal={goal} />
-        <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
+        <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <Button onClick={onToggle} aria-expanded={expanded}>
             {expanded ? 'Ocultar aportes' : 'Ver aportes'}
           </Button>
@@ -252,7 +266,14 @@ export function SavingsGoalsPage() {
                   />
                 </Box>
                 {expandedId === goal.id && (
-                  <Box sx={{ gridColumn: { md: 2 }, gridRow: { md: `1 / span ${result.data.length}` } }}>
+                  <Box
+                    sx={{
+                      gridColumn: { md: 2 },
+                      gridRow: { md: `1 / span ${result.data.length}` },
+                      alignSelf: 'stretch',
+                      '& > section': { height: '100%' },
+                    }}
+                  >
                     <FramedPanel labelledBy="goal-contributions">
                       <Contributions
                         goal={goal}

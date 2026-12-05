@@ -32,16 +32,21 @@ function LimitActions({ disabled, limit, onEdit, onRemove }: LimitActionsProps) 
   const name = limit.categoryName;
   return (
     <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: { xs: 'start', md: 'end' }, gap: 1 }}>
-      <Button disabled={disabled} aria-label={`Editar limite de ${name}`} onClick={() => onEdit(limit)}>
-        Editar
+      <Button
+        variant="outlined"
+        disabled={disabled}
+        aria-label={`Editar limite de ${name}`}
+        onClick={() => onEdit(limit)}
+      >
+        ✎
       </Button>
       <Button
         disabled={disabled}
-        color="error"
+        variant="outlined"
         aria-label={`Excluir limite de ${name}`}
         onClick={() => onRemove(limit)}
       >
-        Excluir
+        ×
       </Button>
     </Stack>
   );
@@ -81,17 +86,15 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
           tableLayout: 'fixed',
           overflowWrap: 'anywhere',
           '& .MuiTableCell-root': { px: 2 },
-          '& .MuiButton-root': { whiteSpace: 'nowrap', px: 1 },
+          '& .MuiButton-root': { whiteSpace: 'nowrap', px: 1, minWidth: 44 },
         }}
       >
         <TableHead>
           <TableRow>
             <TableCell>Categoria</TableCell>
-            {columns.map(({ field, label }) => (
-              <TableCell key={field} align="right">
-                {label}
-              </TableCell>
-            ))}
+            <TableCell align="right">Teto</TableCell>
+            <TableCell>Consumo</TableCell>
+            <TableCell align="right">Gasto</TableCell>
             <TableCell align="right">Situação</TableCell>
             <TableCell align="right">Ações</TableCell>
           </TableRow>
@@ -101,13 +104,16 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
             <TableRow key={limit.categoryId}>
               <TableCell component="th" scope="row">
                 {limit.categoryName}
+              </TableCell>
+              <TableCell align="right">
+                <LimitAmount value={limit.amountDecimal} />
+              </TableCell>
+              <TableCell>
                 <LimitConsumption limit={limit} />
               </TableCell>
-              {columns.map(({ field }) => (
-                <TableCell key={field} align="right">
-                  <LimitAmount value={limit[field]} />
-                </TableCell>
-              ))}
+              <TableCell align="right">
+                <LimitAmount value={limit.spentDecimal} />
+              </TableCell>
               <TableCell align="right">
                 <LimitSituation limit={limit} />
               </TableCell>

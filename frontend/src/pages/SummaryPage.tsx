@@ -2,10 +2,10 @@ import { Alert, Box, CircularProgress, LinearProgress, Link, Stack, Typography }
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
+import { MonthControls } from '../components/common/MonthControls';
 import { RetryButton } from '../components/common/RetryButton';
 import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryLimits } from '../components/summary/SummaryLimits';
-import { SummaryMonthControls } from '../components/summary/SummaryMonthControls';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
 import { EoraMark } from '../layout/EoraMark';
 import { eoraTokens } from '../theme/eoraTokens';
@@ -37,7 +37,11 @@ function SummaryTotals({ data }: { data: MonthlySummary }) {
       <Typography component="h2" variant="button">
         Movimentação líquida
       </Typography>
-      <Typography component="p" variant="h2" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
+      <Typography
+        component="p"
+        variant="amount"
+        sx={{ fontSize: '2rem', fontWeight: 700, mb: 2, overflowWrap: 'anywhere' }}
+      >
         {formatDecimalCurrency(data.netMovementDecimal)}
       </Typography>
       <Stack component="dl" spacing={2} sx={{ m: 0 }}>
@@ -99,10 +103,10 @@ function SpendingShare({ data }: { data: MonthlySummary }) {
   return (
     <FramedPanel labelledBy="summary-share">
       <Stack direction="row" sx={{ alignItems: 'center', gap: 3 }}>
-        <EoraMark size={80} />
+        <EoraMark size={120} />
         <Stack spacing={1} sx={{ minWidth: 0, flex: 1 }}>
           <Typography component="h2" variant="button" id="summary-share">
-            Despesas sobre receitas
+            Estresse da casa
           </Typography>
           {percent === null ? (
             <Typography>Sem receita consolidada neste mês.</Typography>
@@ -112,11 +116,14 @@ function SpendingShare({ data }: { data: MonthlySummary }) {
                 {percent.toLocaleString('pt-BR')}%
               </Typography>
               <LinearProgress
-                aria-hidden="true"
+                aria-label="Despesas sobre receitas"
                 variant="determinate"
                 value={Number(percent > 100n ? 100n : percent)}
                 color="inherit"
               />
+              <Typography color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                Parcela da receita usada nas despesas.
+              </Typography>
             </>
           )}
         </Stack>
@@ -132,12 +139,16 @@ function SpendingByCategory({ data }: { data: MonthlySummary }) {
     .sort((a, b) => (a.cents === b.cents ? a.categoryId - b.categoryId : a.cents > b.cents ? -1 : 1));
   const rows = [
     ...ranked,
-    {
-      categoryId: null,
-      categoryName: uncategorizedLabel,
-      expenseDecimal: data.uncategorizedExpenseDecimal,
-      cents: cents(data.uncategorizedExpenseDecimal),
-    },
+    ...(cents(data.uncategorizedExpenseDecimal) > 0n
+      ? [
+          {
+            categoryId: null,
+            categoryName: uncategorizedLabel,
+            expenseDecimal: data.uncategorizedExpenseDecimal,
+            cents: cents(data.uncategorizedExpenseDecimal),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -178,7 +189,7 @@ function SpendingByCategory({ data }: { data: MonthlySummary }) {
                 component={RouterLink}
                 to={historyLink(data.month.slice(0, 7), true, categoryId ?? 'uncategorized')}
                 color="text.primary"
-                variant="button"
+                underline="hover"
                 sx={{
                   ...ledgerLinkSx,
                   gridArea: 'name',
@@ -186,6 +197,19 @@ function SpendingByCategory({ data }: { data: MonthlySummary }) {
                   minHeight: { xs: eoraTokens.touchTarget, sm: eoraTokens.summary.categoryLinkHeight },
                 }}
               >
+                <Box
+                  aria-hidden="true"
+                  component="span"
+                  sx={{
+                    width: '1em',
+                    height: '1em',
+                    flexShrink: 0,
+                    mr: 2,
+                    border: 1,
+                    backgroundImage:
+                      eoraTokens.ledger.categoryHatches[index % eoraTokens.ledger.categoryHatches.length],
+                  }}
+                />
                 {categoryName}
               </Link>
               <Box
@@ -231,17 +255,15 @@ function SpendingIncreases({
 }) {
   return (
     <FramedPanel labelledBy="summary-increases">
-      <Typography
-        component="h2"
-        variant="button"
-        id="summary-increases"
-        sx={{ display: 'block', mb: 3, pb: 2, ...sectionRule }}
-      >
-        Maiores altas de gastos
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        Em relação a {monthLabel(comparison.previousMonth)}
-      </Typography>
+      <Box sx={{ mb: 2, pb: 1, ...sectionRule }}>
+        <Typography component="h2" variant="button" id="summary-increases" sx={{ display: 'inline' }}>
+          Maiores altas de gastos
+        </Typography>
+        <Typography component="span" variant="body2" color="text.secondary">
+          {' '}
+          · em relação a {monthLabel(comparison.previousMonth)}
+        </Typography>
+      </Box>
       {comparison.largestIncreases.length === 0 ? (
         <Typography>Nenhuma categoria teve aumento.</Typography>
       ) : (
@@ -253,9 +275,19 @@ function SpendingIncreases({
               direction="row"
               sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}
             >
-              <Link component={RouterLink} to={historyLink(month, true, category.categoryId)} sx={ledgerLinkSx}>
+              <Link
+                component={RouterLink}
+                to={historyLink(month, true, category.categoryId)}
+                color="text.primary"
+                underline="hover"
+                sx={{ ...ledgerLinkSx, minHeight: { xs: eoraTokens.touchTarget, sm: 28 } }}
+              >
                 {category.categoryName}
               </Link>
+              <Box
+                aria-hidden="true"
+                sx={{ flex: 1, borderBottom: eoraTokens.summary.guideRule, borderColor: 'text.secondary' }}
+              />
               <Typography variant="amount" sx={{ color: eoraTokens.summary.expenseInk, overflowWrap: 'anywhere' }}>
                 +{formatDecimalCurrency(category.changeDecimal)}
               </Typography>
@@ -281,12 +313,12 @@ export function SummaryPage() {
         display: 'grid',
         gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: eoraTokens.summary.columns },
         alignItems: 'start',
-        gap: 7,
+        gap: 6,
       }}
     >
-      <Stack spacing={7} sx={{ minWidth: 0 }}>
+      <Stack spacing={6} sx={{ minWidth: 0 }}>
         <FramedPanel labelledBy="summary-title">
-          <Stack spacing={4}>
+          <Stack spacing={2}>
             <Stack
               component="header"
               direction={{ xs: 'column', sm: 'row' }}
@@ -302,7 +334,7 @@ export function SummaryPage() {
               <Typography component="h1" variant="h1" id="summary-title" tabIndex={-1}>
                 Balanço de {monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4))}
               </Typography>
-              <SummaryMonthControls
+              <MonthControls
                 month={month}
                 onChange={(value) => {
                   if (value !== month) setSearch({ month: value });
@@ -329,6 +361,7 @@ export function SummaryPage() {
                 {cents(result.data.expenseDecimal) > 0n && <SpendingByCategory data={result.data} />}
               </>
             )}
+            <SummaryGoals />
             <Box component="footer">
               <Link component={RouterLink} to={historyLink(month)} color="text.secondary" sx={ledgerLinkSx}>
                 Ver Livro-caixa do mês
@@ -336,9 +369,8 @@ export function SummaryPage() {
             </Box>
           </Stack>
         </FramedPanel>
-        <SummaryGoals />
       </Stack>
-      <Stack spacing={7} sx={{ minWidth: 0 }}>
+      <Stack spacing={6} sx={{ minWidth: 0 }}>
         {result.status === 'ready' && <SpendingShare data={result.data} />}
         {comparison && <SpendingIncreases comparison={comparison} month={month} />}
         <SummaryLimits month={month} />

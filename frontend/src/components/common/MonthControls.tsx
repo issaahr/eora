@@ -2,14 +2,14 @@ import { Button, Popover, Stack } from '@mui/material';
 import { useState } from 'react';
 
 import { monthLabel, offsetMonth } from '../../utils/calendar';
-import { MonthField } from '../common/MonthField';
+import { MonthField } from './MonthField';
 
-interface SummaryMonthControlsProps {
+interface MonthControlsProps {
   month: string;
   onChange(month: string): void;
 }
 
-export function SummaryMonthControls({ month, onChange }: SummaryMonthControlsProps) {
+export function MonthControls({ month, onChange }: MonthControlsProps) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [draft, setDraft] = useState(month);
   const previous = offsetMonth(month, -1);
@@ -24,7 +24,7 @@ export function SummaryMonthControls({ month, onChange }: SummaryMonthControlsPr
       <Stack
         direction="row"
         role="group"
-        aria-label="Período do balanço"
+        aria-label="Período"
         sx={{ alignItems: 'center', flexShrink: 0, '& button': { whiteSpace: 'nowrap', px: 1 } }}
       >
         {previous && (

@@ -24,6 +24,12 @@ const labels: Record<BankSyncStatus['status'], string> = {
   ReauthorizationRequired: 'Autorize novamente para retomar a sincronização.',
 };
 
+const statusTones: Partial<Record<BankSyncStatus['status'], { color: string; symbol: string }>> = {
+  Ready: { color: 'success.main', symbol: '✓' },
+  ReauthorizationRequired: { color: 'warning.main', symbol: '!' },
+  Failed: { color: 'error.main', symbol: '×' },
+};
+
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
   timeStyle: 'short',
@@ -232,29 +238,42 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
         ) : (
           <Stack component="ul" spacing={2} sx={{ m: 0, pl: 0 }}>
             {result.data.map((bank) => (
-              <Stack component="li" key={bank.sourceId}>
-                <Typography variant="subtitle1">
-                  {bank.bankName ?? 'Conexão bancária'}
-                  {bank.sandbox ? ' · Sandbox' : ''}
-                </Typography>
-                <Typography>
-                  {bank.status === 'Pending' && bank.lastSuccessAt
-                    ? 'Aguardando uma nova leitura.'
-                    : (labels[bank.status] ?? 'Estado da conexão indisponível.')}
-                </Typography>
+              <Stack component="li" key={bank.sourceId} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
+                <Stack
+                  direction="row"
+                  sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+                >
+                  <Typography>
+                    {bank.bankName ?? 'Conexão bancária'}
+                    {bank.sandbox ? ' · Sandbox' : ''}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      border: 1,
+                      px: 2,
+                      color: statusTones[bank.status]?.color ?? 'text.secondary',
+                    }}
+                  >
+                    <span aria-hidden="true">{statusTones[bank.status]?.symbol} </span>
+                    {bank.status === 'Pending' && bank.lastSuccessAt
+                      ? 'Aguardando uma nova leitura.'
+                      : (labels[bank.status] ?? 'Estado da conexão indisponível.')}
+                  </Typography>
+                </Stack>
                 {bank.institutionDeclared != null && (
-                  <Typography color="text.secondary">
+                  <Typography variant="body2" color="text.secondary">
                     {bank.institutionDeclared
                       ? 'Instituição informada pelo titular.'
                       : 'Instituição identificada pelo provedor.'}
                   </Typography>
                 )}
-                {bank.lastSuccessAt && (
-                  <Typography color="text.secondary">
-                    Última leitura em {dateTime.format(new Date(bank.lastSuccessAt))}
-                  </Typography>
-                )}
-                <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                  {bank.lastSuccessAt && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto' }}>
+                      Última leitura em {dateTime.format(new Date(bank.lastSuccessAt))}
+                    </Typography>
+                  )}
                   <Button
                     size="small"
                     disabled={
@@ -292,21 +311,23 @@ export function BankSyncPanel({ onRead, personal = false }: { onRead?: () => voi
             ))}
           </Stack>
         ))}
-      {!pending && !linkForm && (
-        <Button
-          variant="outlined"
-          disabled={disabled}
-          sx={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            start();
-          }}
-        >
-          {result.status === 'ready' && result.data.length > 0 ? 'Conectar outro banco' : 'Conectar banco'}
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
+        {!pending && !linkForm && (
+          <Button
+            variant="outlined"
+            disabled={disabled}
+            sx={{ alignSelf: 'flex-start' }}
+            onClick={() => {
+              start();
+            }}
+          >
+            {result.status === 'ready' && result.data.length > 0 ? 'Conectar outro banco' : 'Conectar banco'}
+          </Button>
+        )}
+        <Button onClick={refresh} disabled={result.status === 'loading'} sx={{ alignSelf: 'flex-start' }}>
+          Atualizar estado
         </Button>
-      )}
-      <Button onClick={refresh} disabled={result.status === 'loading'} sx={{ alignSelf: 'flex-start' }}>
-        Atualizar estado
-      </Button>
+      </Stack>
     </Stack>
   );
 }

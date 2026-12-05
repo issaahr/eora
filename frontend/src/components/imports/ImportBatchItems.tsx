@@ -407,7 +407,7 @@ export function ImportBatchItems({
                   />
                 )}
                 {item.status === 'PossibleDuplicate' && (
-                  <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+                  <Stack spacing={2}>
                     {item.matches.length === 0 && (
                       <Typography>
                         As correspondências mudaram. Para registrar um novo lançamento, escolha Manter distinto.
@@ -416,8 +416,11 @@ export function ImportBatchItems({
                     {item.matches.map((match) => (
                       <Stack
                         key={match.id}
-                        direction={{ xs: 'column', sm: 'row' }}
-                        sx={{ gap: 2, alignItems: { sm: 'center' } }}
+                        sx={{
+                          display: 'grid',
+                          gap: 2,
+                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0,1fr))' },
+                        }}
                       >
                         <Stack sx={{ border: 1, borderColor: 'divider', p: 2, minWidth: 0 }}>
                           <Typography variant="button">Lançamento no Livro-caixa</Typography>
@@ -429,7 +432,17 @@ export function ImportBatchItems({
                               ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
                           </Typography>
                         </Stack>
+                        <Stack sx={{ border: 1, borderColor: 'divider', p: 2, minWidth: 0 }}>
+                          <Typography variant="button">Movimento na origem</Typography>
+                          <Typography>
+                            {item.description} ·{' '}
+                            {item.currency === 'BRL'
+                              ? formatDecimalCurrency(item.amountDecimal)
+                              : `${item.amountDecimal} ${item.currency}`}
+                          </Typography>
+                        </Stack>
                         <Button
+                          sx={{ gridColumn: { sm: 2 } }}
                           variant="contained"
                           disabled={disabled}
                           onClick={() =>
@@ -444,7 +457,12 @@ export function ImportBatchItems({
                         </Button>
                       </Stack>
                     ))}
-                    <Button disabled={disabled} onClick={() => onReview(item, { decision: 'KeepSeparate' })}>
+                    <Button
+                      variant="outlined"
+                      sx={{ alignSelf: 'start' }}
+                      disabled={disabled}
+                      onClick={() => onReview(item, { decision: 'KeepSeparate' })}
+                    >
                       Manter distinto
                     </Button>
                   </Stack>

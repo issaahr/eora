@@ -93,7 +93,7 @@ export function ImportsPage({
   }
 
   return (
-    <Stack spacing={6}>
+    <Stack>
       <Typography component="h1" hidden={Boolean(batchId)} sx={visuallyHidden}>
         Importar
       </Typography>
@@ -102,6 +102,7 @@ export function ImportsPage({
           display: batchId ? 'none' : 'grid',
           gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 57fr) minmax(0, 43fr)' },
           gap: 6,
+          alignItems: 'start',
         }}
       >
         <Stack spacing={6} sx={{ minWidth: 0 }}>
@@ -156,7 +157,7 @@ export function ImportsPage({
           </FramedPanel>
         </Stack>
         <FramedPanel labelledBy="recent-batches-title">
-          <Stack spacing={3}>
+          <Stack spacing={3} sx={{ minHeight: { md: 'calc(100dvh - 10rem)' } }}>
             <Typography
               component="h2"
               id="recent-batches-title"
@@ -189,7 +190,12 @@ export function ImportsPage({
                   sx={{ listStyle: 'none', p: 0, m: 0 }}
                 >
                   {list.items.map((batch) => (
-                    <Stack component="li" key={batch.id} spacing={2}>
+                    <Stack
+                      component="li"
+                      key={batch.id}
+                      spacing={1}
+                      sx={{ py: 2, borderBottom: 1, borderColor: 'divider' }}
+                    >
                       <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
                         <Typography>Lote de {dateTime.format(new Date(batch.createdAt))}</Typography>
                         <Button
@@ -236,7 +242,7 @@ export function ImportsPage({
                 aria-label="Páginas de lotes"
                 direction="row"
                 spacing={2}
-                sx={{ alignItems: 'center' }}
+                sx={{ justifyContent: 'space-between', pt: 4, flex: 1, alignItems: 'flex-end' }}
               >
                 <Button disabled={imports.busy || page === 1} onClick={() => changePage(page - 1)}>
                   Anterior

@@ -384,7 +384,7 @@ it('escolhe a aba, valida a prévia e envia a confirmação antes de abrir o res
   await user.selectOptions(screen.getByLabelText('Tipo da conta'), 'BankAccount');
   await user.click(screen.getByRole('button', { name: 'Gerar prévia' }));
 
-  expect(await screen.findByText('Data — Informe uma data válida.')).toBeVisible();
+  expect(await screen.findByText('Linha 3 · Data — Informe uma data válida.')).toBeVisible();
   expect(screen.getByText(/83,42/)).toBeVisible();
   expect(api.postForm).toHaveBeenCalledTimes(3);
   await user.click(screen.getByRole('button', { name: 'Confirmar 1 linha' }));

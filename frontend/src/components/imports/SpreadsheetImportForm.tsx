@@ -1,5 +1,19 @@
-import { Alert, Box, Button, CircularProgress, Divider, Stack, TextField, Typography } from '@mui/material';
-import { useId, useRef } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Link,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { Fragment, useId, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { type AccountChoice, useSpreadsheetImport } from '../../hooks/useSpreadsheetImport';
@@ -86,32 +100,61 @@ function AccountFields({
 
 function PreviewRows({ rows }: { rows: SpreadsheetRowPreview[] }) {
   return (
-    <Stack component="ul" spacing={2} sx={{ listStyle: 'none', p: 0, m: 0 }}>
-      {rows.map((row) => {
-        const issues = Object.entries(row.errors);
-        const amount = row.amountDecimal === null ? row.cells.valor : formatDecimalCurrency(row.amountDecimal);
-        const details = [row.cells.data, amount, row.cells.tipo, row.accountName ?? row.cells.conta].filter(Boolean);
-        return (
-          <Stack component="li" key={row.number} spacing={1} sx={{ overflowWrap: 'anywhere' }}>
-            <Divider />
-            <Typography sx={{ fontWeight: 'medium' }}>
-              Linha {row.number}
-              {row.cells.descricao ? ` · ${row.cells.descricao}` : ''}
-            </Typography>
-            {details.length > 0 && <Typography color="text.secondary">{details.join(' · ')}</Typography>}
-            {row.cells.vencimento_fatura && (
-              <Typography color="text.secondary">Vencimento da fatura {row.cells.vencimento_fatura}</Typography>
-            )}
-            {issues.map(([field, error]) => (
-              <Typography key={field} color="error.main">
-                {labels[field] ?? field} — {error}
-              </Typography>
+    <Table
+      size="small"
+      aria-label="Linhas da prévia"
+      sx={{
+        tableLayout: 'fixed',
+        border: 2,
+        borderColor: 'text.primary',
+        '& td, & th': { px: 2, py: 1, overflowWrap: 'anywhere' },
+      }}
+    >
+      <TableHead>
+        <TableRow>
+          {['Linha', 'Valor', 'Descrição', 'Vencimento'].map((label) => (
+            <TableCell key={label}>{label}</TableCell>
+          ))}
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {rows.map((row) => (
+          <Fragment key={row.number}>
+            <TableRow>
+              <TableCell component="th" scope="row">
+                {row.number}
+              </TableCell>
+              <TableCell>
+                {row.amountDecimal === null ? row.cells.valor : formatDecimalCurrency(row.amountDecimal)}
+              </TableCell>
+              <TableCell>
+                {row.cells.descricao}
+                <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+                  {[row.cells.data, row.cells.tipo, row.accountName ?? row.cells.conta].filter(Boolean).join(' · ')}
+                </Typography>
+              </TableCell>
+              <TableCell>{row.cells.vencimento_fatura || '—'}</TableCell>
+            </TableRow>
+            {Object.entries(row.errors).map(([field, error]) => (
+              <TableRow key={field}>
+                <TableCell colSpan={4}>
+                  <Alert severity="error">
+                    Linha {row.number} · {labels[field] ?? field} — {error}
+                  </Alert>
+                </TableCell>
+              </TableRow>
             ))}
-            {row.warning && <Typography color="warning.main">{row.warning}</Typography>}
-          </Stack>
-        );
-      })}
-    </Stack>
+            {row.warning && (
+              <TableRow>
+                <TableCell colSpan={4}>
+                  <Alert severity="warning">{row.warning}</Alert>
+                </TableCell>
+              </TableRow>
+            )}
+          </Fragment>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -127,73 +170,100 @@ export function SpreadsheetImportForm({ onImported }: { onImported: (batch: Impo
   return (
     <Stack component="section" id="spreadsheet-import" spacing={3} aria-label="Importar planilha" aria-busy={busy}>
       <Stack component="fieldset" disabled={busy} spacing={2} sx={{ border: 0, minWidth: 0, p: 0, m: 0 }}>
-        <Typography component="label" htmlFor={`${id}-file`}>
-          Arquivo CSV ou XLSX
-        </Typography>
         <Box
-          component="input"
-          id={`${id}-file`}
-          ref={fileInput}
-          type="file"
-          accept=".csv,.xlsx"
-          onChange={(event) => flow.chooseFile(event.currentTarget.files?.[0])}
-          sx={{ maxWidth: '100%' }}
-        />
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <Button component="a" href={`${import.meta.env.BASE_URL}modelo-importacao.xlsx`} download>
-            Baixar modelo Excel
-          </Button>
-          <Button component="a" href={`${import.meta.env.BASE_URL}modelo-importacao.csv`} download>
-            Baixar modelo CSV
-          </Button>
-        </Stack>
-        <Typography color="text.secondary">
-          Marque pagamentos de fatura como pagamento_fatura na coluna operacao. Exclua transferências entre contas
-          próprias.
-        </Typography>
-
-        {flow.file && (
-          <Button
-            sx={{ alignSelf: 'flex-start' }}
-            onClick={() => {
-              if (fileInput.current) {
-                fileInput.current.value = '';
-                fileInput.current.focus();
-              }
-              flow.chooseFile(undefined);
-            }}
-          >
-            Limpar arquivo
-          </Button>
-        )}
-        {flow.file && !flow.inspection && (
-          <Button sx={{ alignSelf: { sm: 'flex-start' } }} variant="outlined" onClick={() => void flow.inspect()}>
-            Ler arquivo
-          </Button>
-        )}
-
-        {flow.inspection && flow.inspection.sheets.length > 1 && (
-          <TextField
-            id={`${id}-sheet`}
-            label="Aba do Excel"
-            select
-            value={flow.sheet ?? ''}
-            onChange={(event) => {
-              if (event.target.value) void flow.inspect(event.target.value);
-            }}
-            slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-          >
-            <option value="" disabled>
-              Selecione uma aba
-            </option>
-            {flow.inspection.sheets.map((sheet) => (
-              <option key={sheet} value={sheet}>
-                {sheet}
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: 'minmax(0,1fr)',
+              sm:
+                flow.inspection && flow.inspection.sheets.length > 1 ? 'minmax(0,2fr) minmax(0,1fr)' : 'minmax(0,1fr)',
+            },
+            gap: 3,
+            alignItems: 'end',
+          }}
+        >
+          <Box>
+            <Typography component="label" variant="button" htmlFor={`${id}-file`}>
+              Arquivo CSV ou XLSX
+            </Typography>
+            <Box
+              sx={{
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                minHeight: 44,
+                border: 2,
+                borderColor: 'text.primary',
+                px: 3,
+                '&:focus-within': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+              }}
+            >
+              <Typography aria-hidden="true">{flow.file?.name ?? 'Escolher arquivo'}</Typography>
+              <Box
+                component="input"
+                id={`${id}-file`}
+                ref={fileInput}
+                type="file"
+                accept=".csv,.xlsx"
+                onChange={(event) => flow.chooseFile(event.currentTarget.files?.[0])}
+                sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+              />
+            </Box>
+          </Box>
+          {flow.inspection && flow.inspection.sheets.length > 1 && (
+            <TextField
+              id={`${id}-sheet`}
+              label="Aba do Excel"
+              select
+              value={flow.sheet ?? ''}
+              onChange={(event) => {
+                if (event.target.value) void flow.inspect(event.target.value);
+              }}
+              slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+            >
+              <option value="" disabled>
+                Selecione uma aba
               </option>
-            ))}
-          </TextField>
-        )}
-
+              {flow.inspection.sheets.map((sheet) => (
+                <option key={sheet} value={sheet}>
+                  {sheet}
+                </option>
+              ))}
+            </TextField>
+          )}
+        </Box>
+        <Typography variant="body2" color="text.secondary">
+          Sem planilha? Baixe o modelo em{' '}
+          <Link aria-label="Baixar modelo Excel" href={`${import.meta.env.BASE_URL}modelo-importacao.xlsx`} download>
+            xlsx
+          </Link>{' '}
+          ou{' '}
+          <Link aria-label="Baixar modelo CSV" href={`${import.meta.env.BASE_URL}modelo-importacao.csv`} download>
+            csv
+          </Link>
+          .
+        </Typography>
+        <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
+          {flow.file && (
+            <Button
+              sx={{ alignSelf: 'flex-start' }}
+              onClick={() => {
+                if (fileInput.current) {
+                  fileInput.current.value = '';
+                  fileInput.current.focus();
+                }
+                flow.chooseFile(undefined);
+              }}
+            >
+              Limpar arquivo
+            </Button>
+          )}
+          {flow.file && !flow.inspection && (
+            <Button sx={{ alignSelf: { sm: 'flex-start' } }} variant="outlined" onClick={() => void flow.inspect()}>
+              Ler arquivo
+            </Button>
+          )}
+        </Stack>
         {tableReady && flow.inspection?.rowCount === 0 && (
           <Typography role="status">A planilha está sem movimentos.</Typography>
         )}
@@ -263,7 +333,7 @@ export function SpreadsheetImportForm({ onImported }: { onImported: (batch: Impo
 
         {flow.preview && (
           <Stack spacing={2}>
-            <Typography component="h3" variant="h2">
+            <Typography component="h3" variant="button">
               Prévia da importação
             </Typography>
             {flow.preview.incomplete && (
@@ -289,6 +359,10 @@ export function SpreadsheetImportForm({ onImported }: { onImported: (batch: Impo
             </Button>
           </Stack>
         )}
+        <Typography variant="body2" color="text.secondary">
+          Marque pagamentos de fatura como pagamento_fatura na coluna operacao. Exclua transferências entre contas
+          próprias.
+        </Typography>
       </Stack>
       {flow.pending && (
         <Stack role="status" direction="row" spacing={2} sx={{ alignItems: 'center' }}>

@@ -86,7 +86,7 @@ function EntryCategory({ transaction, categoryActionsDisabled, onClassify, revie
         />
       )}
       <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
-        {label}
+        {reviewingCategories ? label : (categoryName ?? uncategorizedLabel)}
       </Box>
     </Button>
   );
@@ -119,25 +119,28 @@ function EntryActions({ transaction, editDisabled, onEdit, onDelete, onReviewBil
         <>
           <Button
             size="small"
+            variant="outlined"
+            title="Editar lançamento"
             aria-label={'Editar ' + transaction.description}
             aria-haspopup="dialog"
             disabled={editDisabled}
+            sx={{ minWidth: 44, px: 1 }}
             onClick={() => onEdit(transaction)}
           >
-            Editar
+            ✎
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            title={transaction.isImported ? 'Riscar lançamento' : 'Excluir lançamento'}
+            aria-label={(transaction.isImported ? 'Riscar ' : 'Excluir ') + transaction.description}
+            aria-haspopup="dialog"
+            sx={{ minWidth: 44, px: 1 }}
+            onClick={() => onDelete(transaction)}
+          >
+            ×
           </Button>
         </>
-      )}
-      {(transaction.isImported || manual) && (
-        <Button
-          size="small"
-          color="error"
-          aria-label={(transaction.isImported ? 'Riscar ' : 'Excluir ') + transaction.description}
-          aria-haspopup="dialog"
-          onClick={() => onDelete(transaction)}
-        >
-          {transaction.isImported ? 'Riscar' : 'Excluir'}
-        </Button>
       )}
     </Stack>
   );
@@ -192,8 +195,8 @@ function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
     <Typography
       component="span"
       variant="amount"
-      color={isIncome ? 'success.main' : isExpense ? 'error.main' : 'text.primary'}
-      sx={{ overflowWrap: 'anywhere' }}
+      color={isIncome ? 'success.main' : isExpense ? eoraTokens.summary.expenseInk : 'text.primary'}
+      sx={{ display: 'inline-block', overflowWrap: 'anywhere', maxWidth: '100%' }}
     >
       {isIncome && <span aria-hidden="true">▲ +</span>}
       {isExpense && <span aria-hidden="true">▼ −</span>}
@@ -279,7 +282,10 @@ export function HistoryEntries({
       <Table
         aria-label="Lançamentos do mês"
         size="small"
-        sx={{ '& .MuiTableCell-root': { px: 2, py: 2, overflowWrap: 'break-word' } }}
+        sx={{
+          '& .MuiTableCell-root': { px: 2, py: 1, overflowWrap: 'anywhere' },
+          '& td:last-child': { width: '7rem' },
+        }}
       >
         <TableHead
           sx={{
@@ -294,7 +300,6 @@ export function HistoryEntries({
           <TableRow>
             <TableCell scope="col">Data</TableCell>
             <TableCell scope="col">Descrição</TableCell>
-            <TableCell scope="col">Conta</TableCell>
             <TableCell scope="col">Categoria</TableCell>
             <TableCell scope="col" align="right">
               Entradas
@@ -315,6 +320,9 @@ export function HistoryEntries({
               </TableCell>
               <TableCell>
                 <Typography>{transaction.description}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {accountLabel(transaction)}
+                </Typography>
                 <BillingStatus transaction={transaction} />
                 {transaction.type === TransactionType.Transfer && (
                   <Typography component="div" variant="body2" color="text.secondary">
@@ -322,7 +330,6 @@ export function HistoryEntries({
                   </Typography>
                 )}
               </TableCell>
-              <TableCell>{accountLabel(transaction)}</TableCell>
               <TableCell>
                 <EntryCategory
                   transaction={transaction}

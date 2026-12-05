@@ -9,7 +9,7 @@ type HistoryTotalsProps = Pick<MonthlyHistory, 'incomeDecimal' | 'expenseDecimal
 export function HistoryTotals({ incomeDecimal, expenseDecimal, netMovementDecimal }: HistoryTotalsProps) {
   const totals = [
     { label: 'Receitas', amount: incomeDecimal, color: 'success.main' },
-    { label: 'Despesas', amount: expenseDecimal, color: 'error.main' },
+    { label: 'Despesas', amount: expenseDecimal, color: eoraTokens.summary.expenseInk },
     { label: 'Movimentação líquida', amount: netMovementDecimal, color: 'text.primary' },
   ];
 

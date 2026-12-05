@@ -12,7 +12,8 @@ export function FramedPanel({ labelledBy, children }: { labelledBy: string; chil
       variant="outlined"
       sx={(theme) => ({
         minWidth: 0,
-        p: { xs: 4, sm: 7, lg: 8 },
+        p: { xs: 4, sm: 5 },
+        overflowWrap: 'anywhere',
         borderColor: 'text.primary',
         borderWidth: width,
         boxShadow: `0 0 0 ${inset} ${theme.palette.background.paper}, 0 0 0 ${outer} ${theme.palette.text.primary}`,

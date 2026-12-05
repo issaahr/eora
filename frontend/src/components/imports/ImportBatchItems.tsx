@@ -458,7 +458,8 @@ export function ImportBatchItems({
           onClick={() => setShowCompleted(!showCompleted)}
           sx={{ alignSelf: 'flex-start' }}
         >
-          {showCompleted ? 'Ocultar' : 'Mostrar'} movimentos concluídos ({completed.length})
+          {showCompleted ? 'Ocultar' : 'Mostrar'}{' '}
+          {completed.length === 1 ? 'movimento concluído' : 'movimentos concluídos'} ({completed.length})
         </Button>
       )}
     </Stack>

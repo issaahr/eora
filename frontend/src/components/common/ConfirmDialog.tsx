@@ -21,6 +21,7 @@ interface ConfirmDialogProps {
   isConfirming?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  onExited?: () => void;
 }
 
 /**
@@ -40,6 +41,7 @@ export function ConfirmDialog({
   isConfirming = false,
   onConfirm,
   onCancel,
+  onExited,
 }: ConfirmDialogProps) {
   const messageId = useId();
 
@@ -49,6 +51,7 @@ export function ConfirmDialog({
       fullWidth
       maxWidth="xs"
       aria-describedby={messageId}
+      slotProps={{ transition: { onExited } }}
       onClose={isConfirming ? undefined : onCancel}
     >
       <DialogTitle>{title}</DialogTitle>

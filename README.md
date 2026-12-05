@@ -49,7 +49,7 @@ A homologação com uma conta e um cartão reais é acompanhada na [HEM-11](http
 
 ## Executando com Docker
 
-Crie os arquivos de ambiente locais a partir dos modelos. O Compose publica os serviços apenas em loopback e cada serviço lê seu próprio arquivo.
+Na primeira instalação, crie apenas os arquivos de ambiente que ainda faltam a partir dos modelos. O Compose publica os serviços apenas em loopback e cada serviço lê seu próprio arquivo.
 
 ```bash
 cp env/frontend/.env.example env/frontend/.env
@@ -59,14 +59,14 @@ cp env/backend/postgres/.env.example env/backend/postgres/.env
 
 Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e a porta interna `5432`, com o mesmo banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API.
 
-Se você já tem `env/backend/.env`, inclua `ASPNETCORE_ENVIRONMENT=Development` para rodar a API localmente. Se usava `EORA_FRONTEND_ORIGIN`, transfira a origem para `Security__AllowedOrigins__0` no arquivo da API.
+Para desenvolvimento, a API usa `ASPNETCORE_ENVIRONMENT=Development` em `env/backend/.env`. Cada modo do Compose define a lista completa de origens permitidas. Arquivos locais existentes podem conservar as antigas entradas `Security__AllowedOrigins__0` e `__1`.
 
-O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT` e `EORA_POSTGRES_PORT` para mudar as portas publicadas no host. Se trocar a porta do frontend, ajuste as origens `Security__AllowedOrigins__0` e `Security__AllowedOrigins__1` em `env/backend/.env`. Se trocar a porta pública da API, atualize `VITE_API_URL` em `env/frontend/.env`.
+O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT` e `EORA_POSTGRES_PORT` para mudar as portas publicadas no host. As origens HTTP de desenvolvimento para `localhost` e `127.0.0.1` acompanham a porta publicada do frontend. Se trocar a porta pública da API, atualize `VITE_API_URL` em `env/frontend/.env`.
 
 Suba a aplicação:
 
 ```bash
-docker compose up --build
+docker compose -f docker-compose.yml up --build
 ```
 
 Após a primeira inicialização em um banco vazio, [provisione um usuário](./backend/README.md#acesso-individual). Se já houver dados no Livro-caixa, siga o [procedimento de migração](./backend/README.md#banco-com-livro-caixa-existente) antes de iniciar a API atualizada.
@@ -87,27 +87,33 @@ O Caddy serve o frontend compilado e encaminha a API em Production. O projeto `e
 reutiliza os volumes existentes do PostgreSQL e das chaves de sessão. Antes de atualizar
 um banco existente, faça backup e aplique as migrations da versão com `dotnet ef database update`.
 
-Na raiz do checkout, com PowerShell 7.4 ou posterior, inicialize o certificado local e
-ative o override. O primeiro comando gera um certificado de servidor para `localhost`
-com validade de um ano, guarda a chave em um volume privado do Docker e adiciona o
-certificado público ao repositório de confiança do usuário Windows. O volume externo
-`eora_private-tls` acompanha o projeto `eora`. A rede do proxy usa `172.29.83.0/28`.
+Na primeira instalação, execute `./scripts/private-local/Initialize-LocalTls.ps1` na raiz
+do checkout com PowerShell 7.4 ou posterior. O comando gera o certificado para
+`localhost` com validade de um ano, guarda a chave no volume externo `eora_private-tls` e adiciona o
+certificado público ao repositório de confiança do usuário Windows.
+
+Para selecionar o Compose privado nesta sessão do PowerShell e reutilizar o projeto
+`eora`, execute:
 
 ```powershell
-./scripts/private-local/Initialize-LocalTls.ps1
-Copy-Item -LiteralPath docker-compose.private.yml -Destination docker-compose.override.yml
+$env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.private.yml'
 docker compose -p eora config --quiet
 docker compose -p eora up -d --build
 ```
 
-O Compose carrega essa cópia local automaticamente nas próximas inicializações. Se atualizar
-o arquivo privado do repositório, atualize também a cópia. Para repetir o aceite com Node 24,
+Para usar essa seleção nas próximas sessões no Windows, a mesma configuração pode ser
+incluída no `.env` da raiz como `COMPOSE_FILE=docker-compose.yml;docker-compose.private.yml`.
+A seleção explícita usa o arquivo privado versionado diretamente, inclusive em
+instalações que ainda têm a cópia antiga `docker-compose.override.yml`. O único endereço
+autorizado pelo CORS nesse modo é `https://localhost:8443`. A rede do proxy usa `172.29.83.0/28`.
+
+Para repetir o aceite com Node 24,
 execute `node --use-system-ca scripts/hem11-local/verify.mjs --private-local`. Cada execução
 cria duas identidades e dois lançamentos fictícios no banco da instalação.
 
 Para publicar frontend e API em origens diferentes, passe a origem HTTPS da API ao build
 do frontend com `--build-arg VITE_API_URL=https://api.example.com` e autorize a origem
-exata do frontend na API com `Security__AllowedOrigins__0=https://app.example.com`.
+exata do frontend na API com `Security__Production__AllowedOrigins__0=https://app.example.com` na configuração da implantação.
 Os cookies de sessão e CSRF usam `SameSite=Lax`. Subdomínios HTTPS do mesmo domínio
 registrável atendem a essa configuração. Domínios registráveis distintos exigem uma
 decisão sobre o fluxo de autenticação antes da publicação.

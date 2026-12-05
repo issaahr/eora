@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const privateLocal = process.argv[2] === '--private-local';
 const project = privateLocal ? 'eora' : process.env.EORA_H11_PROJECT;
 if (!privateLocal) assert.match(project, /^eora-hem11-[a-f0-9]{32}$/, 'Use o projeto descartável criado pelo roteiro.');
-const composeArgs = privateLocal ? ['compose', '-p', project] :
+const composeArgs = privateLocal ? ['compose', '-p', project, '-f', 'docker-compose.yml', '-f', 'docker-compose.private.yml'] :
   ['compose', '--env-file', join(process.env.EORA_H11_ENV_DIR, 'frontend', '.env'),
     '-p', project, '-f', 'scripts/hem11-local/compose.yml'];
 const proxyService = privateLocal ? 'frontend' : 'proxy';

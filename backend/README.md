@@ -65,7 +65,7 @@ dotnet run
 
 Para exposição em rede, termine HTTPS no proxy reverso e mantenha a API e o PostgreSQL em rede privada. Injete `ConnectionStrings__DefaultConnection` no servidor pelo gerenciador de segredos do ambiente e configure `AllowedHosts` com os hosts da API. Configure os IPs de proxies confiáveis em `Security__TrustedProxies__0`, `Security__TrustedProxies__1` e assim por diante. O proxy deve substituir `X-Forwarded-For` e `X-Forwarded-Proto` ao encaminhar a requisição. A API considera apenas o proxy imediato configurado. Fora de desenvolvimento a API redireciona HTTP para HTTPS.
 
-Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. No Compose, configure o ambiente da API e as origens personalizadas em `env/backend/.env`. O Swagger está disponível em desenvolvimento.
+Para frontend e API em origens diferentes, configure `Security__AllowedOrigins__0`, `Security__AllowedOrigins__1` e assim por diante com as origens completas, incluindo porta quando aplicável e sem barra final. Use origens HTTPS em produção. O desenvolvimento aceita `http://localhost:5173` e `http://127.0.0.1:5173` por padrão. O Compose define listas próprias em `Security__Development__AllowedOrigins__0`, `__1` e `Security__Production__AllowedOrigins__0`. A lista do ambiente ativo tem precedência sobre toda a lista compartilhada, inclusive quando o arquivo local da API contém índices antigos. O Swagger está disponível em desenvolvimento.
 
 ## Publicação e Pluggy Sandbox
 

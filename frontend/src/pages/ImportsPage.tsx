@@ -63,6 +63,11 @@ export function ImportsPage({
     else (lastBatchButton.current?.isConnected ? lastBatchButton.current : recentHeading.current)?.focus();
   }, [importRevision, batchId]);
 
+  function focusAfterBillingReview(saved: boolean) {
+    if (saved) setImportRevision((revision) => revision + 1);
+    return saved;
+  }
+
   function showBatch(id: string) {
     setPage(1);
     setBatchId(id);
@@ -317,12 +322,10 @@ export function ImportsPage({
                 onOpenBatch={showBatch}
                 onReviewOperation={imports.reviewOperation}
                 onConfirmBillingDate={(number, due) => void imports.confirmBillingDate(number, due)}
-                onReviewBillingMonth={imports.reviewBillingMonth}
-                onReviewBillingMonths={async (request) => {
-                  const saved = await imports.reviewBillingMonths(request);
-                  if (saved) setImportRevision((revision) => revision + 1);
-                  return saved;
-                }}
+                onReviewBillingMonth={(number, request) =>
+                  imports.reviewBillingMonth(number, request).then(focusAfterBillingReview)
+                }
+                onReviewBillingMonths={(request) => imports.reviewBillingMonths(request).then(focusAfterBillingReview)}
                 onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
               />
             </Box>

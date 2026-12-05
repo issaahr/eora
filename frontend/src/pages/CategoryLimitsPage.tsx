@@ -32,11 +32,11 @@ export function CategoryLimitsPage() {
   const available = catalog.status === 'ready' ? catalog.data.filter(({ id }) => !usedCategories.has(id)) : [];
 
   useEffect(() => {
-    if (restoreFocus.current && !dialog && usage.status !== 'loading') {
+    if (restoreFocus.current && !dialog) {
       restoreFocus.current = false;
       title.current?.focus();
     }
-  }, [dialog, usage.status]);
+  }, [dialog]);
 
   function closeDialog() {
     if (dialog?.type === 'create' && dialog.refreshOnClose) {

@@ -147,7 +147,10 @@ it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async (
   await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
   await user.click(await screen.findByRole('button', { name: 'Associar mês da fatura' }));
   fireEvent.change(screen.getByLabelText('Mês da fatura'), { target: { value: '2026-11' } });
-  await user.click(screen.getByRole('button', { name: 'Salvar mês' }));
+  screen.getByRole('button', { name: 'Salvar mês' }).focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByText('Nenhuma pendência neste lote.')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
   expect(api.post).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/billing-month', {
     month: '2026-11-01',
     version: null,

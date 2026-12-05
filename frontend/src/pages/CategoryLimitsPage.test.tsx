@@ -41,9 +41,12 @@ it.each([
       })),
     );
     let amount: string | undefined;
+    let pendingReload: Promise<void> | undefined;
+    let finishReload!: () => void;
     vi.mocked(api.get).mockImplementation(async (url, config) => {
       if (url === '/api/category') return { data: [{ id: 2, name: 'Mercado' }] };
       const month = (config?.params as { month: string } | undefined)?.month;
+      await pendingReload;
       const october = month === '2026-10-01';
       const items = amount
         ? [
@@ -70,6 +73,9 @@ it.each([
     });
     vi.mocked(api.delete).mockImplementation(async () => {
       amount = undefined;
+      pendingReload = new Promise<void>((resolve) => {
+        finishReload = resolve;
+      });
       return { data: null };
     });
 
@@ -124,11 +130,17 @@ it.each([
       await user.click(screen.getByRole('button', { name: 'Excluir limite de Mercado' }));
       confirmation = within(await screen.findByRole('dialog'));
       await user.click(confirmation.getByRole('button', { name: 'Excluir limite' }));
+      expect(await screen.findByText('Carregando limites do mês…')).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Limites de novembro de 2026' })).toHaveFocus();
+      await user.tab();
+      const monthField = screen.getByLabelText('Mês');
+      expect(monthField).toHaveFocus();
+      finishReload();
       expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
       expect(api.delete).toHaveBeenCalledWith('/api/category-limits/2', {
         headers: { 'X-Category-Limit-Version': 'a6bafb84-03ab-4bf6-9415-2adece04a091' },
       });
-      expect(screen.getByRole('heading', { name: 'Limites de novembro de 2026' })).toHaveFocus();
+      expect(monthField).toHaveFocus();
     } finally {
       vi.unstubAllGlobals();
     }

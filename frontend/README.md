@@ -86,7 +86,9 @@ Use um PostgreSQL descartável com dados fictícios e repita o fluxo em desktop 
 
 ## Entrada de demonstração
 
-O botão **Experimentar a demonstração** abre o endereço público configurado em `VITE_DEMO_URL` no build. Use o endereço da instalação isolada com dados fictícios. Quando o endereço está ausente, a entrada informa a indisponibilidade e oferece o login pessoal.
+No Compose normal, **Experimentar a demonstração** abre `/demo/summary` sem cadastro. O visitante navega por um cenário fictício de novembro de 2026, simula a importação de uma compra e acompanha a mudança no Livro-caixa e no Resumo. A simulação usa a memória da aba e recomeça ao sair ou atualizar a página. Essa área funciona localmente no navegador. Para apontar o botão para outra instalação de demonstração, configure seu endereço público em `VITE_DEMO_URL` no build.
+
+**Entrar com minha conta** usa a sessão da API e abre o espaço pessoal. O alvo Docker `private-local` compila com `VITE_PRIVATE_ENTRY=true`: na raiz, uma sessão válida abre o Resumo e um visitante sem sessão vê apenas o formulário de login. As rotas de demonstração ficam fora desse build.
 
 ## Executando sem Docker
 

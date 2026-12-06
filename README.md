@@ -26,6 +26,8 @@ As entregas e os critérios de aceite são acompanhados no [GitHub Project](http
 
 ## Demonstração
 
+Na entrada do Compose normal, **Experimentar a demonstração** abre um Resumo com dados fictícios no navegador e **Entrar com minha conta** abre o login pessoal. No Compose privado, a raiz abre o Resumo quando a sessão está válida e o formulário de login quando é preciso entrar. O [guia do frontend](frontend/README.md#entrada-de-demonstração) descreve a simulação e seu reinício.
+
 Em uma instalação com o modo demo habilitado e um usuário fictício, abra **Importar**:
 
 1. Execute **Simular primeira sincronização** para conferir as contas, a despesa do mês e uma parcela provisória.

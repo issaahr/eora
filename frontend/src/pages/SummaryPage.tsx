@@ -6,6 +6,7 @@ import { MonthControls } from '../components/common/MonthControls';
 import { RetryButton } from '../components/common/RetryButton';
 import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryLimits } from '../components/summary/SummaryLimits';
+import { SummaryTotals } from '../components/summary/SummaryTotals';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
 import { EoraMark } from '../layout/EoraMark';
 import { eoraTokens } from '../theme/eoraTokens';
@@ -25,73 +26,6 @@ const sectionRule = {
   borderBottom: eoraTokens.summary.panelRule,
   borderColor: 'text.primary',
 };
-
-function SummaryTotals({ data }: { data: MonthlySummary }) {
-  const rows = [
-    { label: 'Receitas', amount: data.incomeDecimal, color: 'success.main', symbol: '▲' },
-    { label: 'Despesas', amount: data.expenseDecimal, color: eoraTokens.summary.expenseInk, symbol: '▼' },
-  ];
-
-  return (
-    <Box component="section" aria-label="Totais do mês">
-      <Typography component="h2" variant="button">
-        Movimentação líquida
-      </Typography>
-      <Typography
-        component="p"
-        variant="amount"
-        sx={{ fontSize: '2rem', fontWeight: 700, mb: 2, overflowWrap: 'anywhere' }}
-      >
-        {formatDecimalCurrency(data.netMovementDecimal)}
-      </Typography>
-      <Stack component="dl" spacing={2} sx={{ m: 0 }}>
-        {rows.map(({ label, amount, color, symbol }) => (
-          <Box
-            key={label}
-            sx={{
-              display: 'flex',
-              gap: 2,
-              flexWrap: 'wrap',
-              alignItems: 'baseline',
-            }}
-          >
-            <Typography
-              component="dt"
-              sx={{
-                fontWeight: 'inherit',
-                fontSize: { sm: eoraTokens.summary.totalSize },
-              }}
-            >
-              {label}
-            </Typography>
-            <Box
-              aria-hidden="true"
-              sx={{ flex: 1, minWidth: 8, borderBottom: eoraTokens.summary.guideRule, borderColor: 'text.secondary' }}
-            />
-            <Typography
-              component="dd"
-              variant="amount"
-              sx={{
-                color,
-                m: 0,
-                ml: 'auto',
-                textAlign: 'right',
-                fontWeight: 'inherit',
-                fontSize: { sm: eoraTokens.summary.totalSize },
-                overflowWrap: 'anywhere',
-              }}
-            >
-              <Box component="span" aria-hidden="true">
-                {symbol}{' '}
-              </Box>
-              {formatDecimalCurrency(amount)}
-            </Typography>
-          </Box>
-        ))}
-      </Stack>
-    </Box>
-  );
-}
 
 function cents(amount: string) {
   return BigInt(amount.replace('.', ''));

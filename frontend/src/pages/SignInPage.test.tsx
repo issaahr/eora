@@ -198,3 +198,38 @@ it('abre o Resumo ao trocar de usuário depois de sair do Livro-caixa', async ()
   expect(await screen.findByRole('heading', { name: /Balanço de/ })).toBeVisible();
   expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
 });
+
+it('abre a demonstração sem autenticar e atualiza o resumo com a importação fictícia', async () => {
+  vi.mocked(sessionService.get).mockResolvedValue(null);
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  await user.click(await screen.findByRole('link', { name: 'Experimentar a demonstração' }));
+  const before = await screen.findByRole('region', { name: 'Totais do mês' });
+  expect(before).toHaveTextContent(/3\.713,50/);
+  await user.click(screen.getByRole('link', { name: 'Importar' }));
+  await user.click(screen.getByRole('button', { name: 'Simular importação' }));
+  await user.click(screen.getByRole('link', { name: 'Ver resumo do mês' }));
+  expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/3\.624,50/);
+  expect(sessionService.login).not.toHaveBeenCalled();
+  expect(api.get).not.toHaveBeenCalled();
+});
+
+it('mostra apenas o login ao abrir uma rota de demonstração no privado', async () => {
+  vi.stubEnv('VITE_PRIVATE_ENTRY', 'true');
+  try {
+    vi.mocked(sessionService.get).mockResolvedValue(null);
+    render(
+      <MemoryRouter initialEntries={['/demo/summary']}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Entrar com a sua conta' })).toBeVisible();
+    expect(screen.queryByText(/demonstração/i)).not.toBeInTheDocument();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

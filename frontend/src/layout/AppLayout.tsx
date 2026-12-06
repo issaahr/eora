@@ -24,9 +24,13 @@ function horizontalPadding(theme: Theme, gutter = 4) {
 export function AppLayout({
   width = 'standard',
   onLogout,
+  demo = false,
+  children,
 }: {
   width?: 'standard' | 'wide';
   onLogout(): Promise<void>;
+  demo?: boolean;
+  children?: React.ReactNode;
 }) {
   const inLimits = useMatch('/limits');
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -57,8 +61,12 @@ export function AppLayout({
     <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
       <ConfirmDialog
         open={confirmLogout}
-        title="Sair da Eora?"
-        message="Você precisará entrar novamente para ver seu Livro-caixa."
+        title={demo ? 'Sair da demonstração?' : 'Sair da Eora?'}
+        message={
+          demo
+            ? 'A simulação será reiniciada na próxima visita.'
+            : 'Você precisará entrar novamente para ver seu Livro-caixa.'
+        }
         cancelLabel="Ficar"
         emphasizeCancel
         confirmLabel="Sair"
@@ -84,7 +92,7 @@ export function AppLayout({
           >
             <Link
               component={RouterLink}
-              to="/"
+              to={demo ? '/demo/summary' : '/'}
               aria-label="Eora, início"
               color="text.primary"
               variant="h4"
@@ -116,7 +124,7 @@ export function AppLayout({
                   key={to}
                   data-section-active={to === '/summary' && inLimits ? true : undefined}
                   component={NavLink}
-                  to={to}
+                  to={demo ? `/demo${to}` : to}
                   end
                   variant="button"
                   underline="none"
@@ -173,7 +181,7 @@ export function AppLayout({
             Não foi possível sair. Tente novamente.
           </Alert>
         )}
-        <Outlet />
+        {children ?? <Outlet />}
       </Container>
     </Box>
   );

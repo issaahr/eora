@@ -5,6 +5,7 @@ import type { UserSessionResult } from './hooks/useUserSession';
 import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
 import { CategoryLimitsPage } from './pages/CategoryLimitsPage';
+import { DemoGoals, DemoHistory, DemoImports, DemoSummary, DemoWorkspace } from './pages/DemoWorkspace';
 import { HistoryPage } from './pages/HistoryPage';
 import { ImportsPage } from './pages/ImportsPage';
 import { SavingsGoalsPage } from './pages/SavingsGoalsPage';
@@ -42,11 +43,10 @@ function AfterSignIn() {
   return <Navigate to={path} replace />;
 }
 
-export function App() {
+function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
   const session = useUserSession();
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <>
       {session.result.status === 'loading' || session.result.status === 'error' ? (
         <Stack component="main" sx={{ minHeight: '100dvh', justifyContent: 'center', alignItems: 'center', p: 4 }}>
           {session.result.status === 'loading' ? (
@@ -61,8 +61,15 @@ export function App() {
         <Routes>
           <Route
             path="/login"
-            element={session.result.status === 'ready' ? <AfterSignIn /> : <SignInPage onLogin={session.login} />}
+            element={
+              session.result.status === 'ready' ? (
+                <AfterSignIn />
+              ) : (
+                <SignInPage privateEntry={privateEntry} onLogin={session.login} />
+              )
+            }
           />
+          <Route path="*" element={<Navigate to="/" replace />} />
           <Route element={<RequireSession result={session.result} />}>
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
@@ -92,6 +99,28 @@ export function App() {
           </Route>
         </Routes>
       )}
+    </>
+  );
+}
+
+export function App() {
+  const privateEntry = import.meta.env.VITE_PRIVATE_ENTRY === 'true';
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Routes>
+        {!privateEntry && (
+          <Route path="demo" element={<DemoWorkspace />}>
+            <Route index element={<Navigate to="summary" replace />} />
+            <Route path="summary" element={<DemoSummary />} />
+            <Route path="history" element={<DemoHistory />} />
+            <Route path="imports" element={<DemoImports />} />
+            <Route path="goals" element={<DemoGoals />} />
+            <Route path="*" element={<Navigate to="/demo/summary" replace />} />
+          </Route>
+        )}
+        <Route path="*" element={<PersonalApp privateEntry={privateEntry} />} />
+      </Routes>
     </ThemeProvider>
   );
 }

@@ -3,6 +3,7 @@ import { Alert, Box, Button, Divider, Link, Stack, TextField, Typography } from 
 import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link as RouterLink } from 'react-router-dom';
 import { z } from 'zod';
 
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -18,7 +19,7 @@ const signInSchema = z.object({
 
 function DemoWelcome({ onAccount }: { onAccount(): void }) {
   const demoUrl = import.meta.env.VITE_DEMO_URL;
-  const [unavailable, setUnavailable] = useState(false);
+
   return (
     <Stack spacing={3} sx={{ textAlign: { xs: 'center', sm: 'left' } }}>
       <Box sx={{ display: { sm: 'none' } }}>
@@ -28,8 +29,8 @@ function DemoWelcome({ onAccount }: { onAccount(): void }) {
         Veja a Eora funcionando
       </Typography>
       <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '1.25rem' }}>
-        Entre com uma conta de demonstração já cheia de lançamentos fictícios. Sem cadastro, e você pode mexer à
-        vontade.
+        Explore uma conta com lançamentos fictícios. Simule uma importação e acompanhe o resultado no balanço do mês.
+        Sem cadastro.
       </Typography>
       <Typography sx={{ display: { sm: 'none' } }}>
         Conta de demonstração com lançamentos fictícios. Sem cadastro.
@@ -39,11 +40,10 @@ function DemoWelcome({ onAccount }: { onAccount(): void }) {
           Experimentar a demonstração
         </Button>
       ) : (
-        <Button variant="contained" sx={{ minHeight: 60 }} onClick={() => setUnavailable(true)}>
+        <Button variant="contained" sx={{ minHeight: 60 }} component={RouterLink} to="/demo/summary">
           Experimentar a demonstração
         </Button>
       )}
-      {unavailable && <Alert severity="info">A demonstração está indisponível nesta instalação.</Alert>}
       <Typography align="center" variant="body2" color="text.secondary">
         Você vai ver: Resumo · Livro-caixa · Importar · Metas
       </Typography>
@@ -63,8 +63,14 @@ function DemoWelcome({ onAccount }: { onAccount(): void }) {
   );
 }
 
-export function SignInPage({ onLogin }: { onLogin(request: LoginRequest): Promise<void> }) {
-  const [account, setAccount] = useState(false);
+export function SignInPage({
+  privateEntry,
+  onLogin,
+}: {
+  privateEntry: boolean;
+  onLogin(request: LoginRequest): Promise<void>;
+}) {
+  const [account, setAccount] = useState(privateEntry);
   const [error, setError] = useState('');
   const { handleSubmit, register, formState } = useForm<LoginRequest>({
     resolver: zodResolver(signInSchema),
@@ -133,15 +139,17 @@ export function SignInPage({ onLogin }: { onLogin(request: LoginRequest): Promis
               </Box>
               {account ? (
                 <Stack spacing={3} component="form" onSubmit={(event) => void signIn(event)} noValidate>
-                  <Link
-                    component="button"
-                    type="button"
-                    color="text.secondary"
-                    onClick={() => changeMode(false)}
-                    sx={{ alignSelf: 'start' }}
-                  >
-                    ‹ Voltar para a demonstração
-                  </Link>
+                  {!privateEntry && (
+                    <Link
+                      component="button"
+                      type="button"
+                      color="text.secondary"
+                      onClick={() => changeMode(false)}
+                      sx={{ alignSelf: 'start' }}
+                    >
+                      ‹ Voltar para a demonstração
+                    </Link>
+                  )}
                   <Typography id="sign-in-title" component="h1" variant="h3">
                     Entrar com a sua conta
                   </Typography>
@@ -167,12 +175,14 @@ export function SignInPage({ onLogin }: { onLogin(request: LoginRequest): Promis
                   <Button type="submit" variant="contained" disabled={formState.isSubmitting}>
                     {formState.isSubmitting ? 'Entrando…' : 'Entrar'}
                   </Button>
-                  <Typography align="center" color="text.secondary">
-                    Só quer conhecer?{' '}
-                    <Link component="button" type="button" onClick={() => changeMode(false)}>
-                      Experimentar a demonstração
-                    </Link>
-                  </Typography>
+                  {!privateEntry && (
+                    <Typography align="center" color="text.secondary">
+                      Só quer conhecer?{' '}
+                      <Link component="button" type="button" onClick={() => changeMode(false)}>
+                        Experimentar a demonstração
+                      </Link>
+                    </Typography>
+                  )}
                 </Stack>
               ) : (
                 <DemoWelcome onAccount={() => changeMode(true)} />

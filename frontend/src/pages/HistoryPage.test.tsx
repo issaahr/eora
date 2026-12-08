@@ -574,20 +574,20 @@ it.each([
   fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-03' } });
   await user.click(await screen.findByRole('combobox', { name: 'Filtrar por conta' }));
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
-  await screen.findByText('Página 1 de 2');
+  await screen.findByRole('button', { name: 'Carregar mais lançamentos' });
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
-  const nextPage = screen.getByRole('button', { name: 'Próxima página' });
+  const nextPage = screen.getByRole('button', { name: 'Carregar mais lançamentos' });
   if (desktop) {
     nextPage.focus();
     await user.keyboard('{Enter}');
-    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Tentar novamente' });
-    expect(retry).toHaveFocus();
-    expect(screen.queryByRole('region', { name: 'Totais do mês' })).not.toBeInTheDocument();
-    await user.keyboard('{Enter}');
+    const retry = await screen.findByRole('button', { name: 'Tentar novamente' });
+    expect(monthlyTotal('Receitas')).toHaveTextContent(/500,10/);
+    await user.click(retry);
   } else {
     await user.pointer({ keys: '[TouchA]', target: nextPage });
   }
 
+  await screen.findByText('Mover para reserva');
   const entries = await screen.findByRole(desktop ? 'table' : 'list', { name: 'Lançamentos do mês' });
   const entry = within(entries)
     .getAllByRole(itemRole)
@@ -599,7 +599,8 @@ it.each([
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
   expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*550,11/);
-  if (desktop) expect(screen.getByRole('button', { name: 'Página 2', current: 'page' })).toHaveFocus();
+  expect(within(entries).getByText('Transferência mais recente')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Carregar mais lançamentos' })).not.toBeInTheDocument();
   expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/paged',
     expect.objectContaining({ params: { month: '2024-03-01', accountId: 2, page: 2 } }),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { historyService } from '../services/historyService';
@@ -44,6 +44,8 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
   const [historyStatus, setHistoryStatus] = useState<LoadStatus>('loading');
   const [accountsRevision, setAccountsRevision] = useState(0);
   const [categoriesRevision, setCategoriesRevision] = useState(0);
+  const [moreStatus, setMoreStatus] = useState<LoadStatus>('ready');
+  const nextRequest = useRef<AbortController | null>(null);
   const [historyRevision, setHistoryRevision] = useState(0);
 
   useEffect(() => {
@@ -83,6 +85,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
   useEffect(() => {
     const controller = new AbortController();
     setHistoryStatus('loading');
+    setMoreStatus('ready');
     void historyService
       .getHistory(query, controller.signal)
       .then((data) => {
@@ -94,8 +97,31 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
         if (!controller.signal.aborted) setHistoryStatus('error');
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      nextRequest.current?.abort();
+      nextRequest.current = null;
+    };
   }, [query, historyRevision]);
+
+  const hasMore = result !== null && result.page * result.pageSize < result.totalCount;
+  const loadMore = useCallback(async () => {
+    if (!result || !hasMore || historyStatus !== 'ready' || nextRequest.current) return;
+    const controller = new AbortController();
+    nextRequest.current = controller;
+    setMoreStatus('loading');
+    try {
+      const data = await historyService.getHistory({ ...query, page: result.page + 1 }, controller.signal);
+      if (controller.signal.aborted) return;
+      const seen = new Set(result.items.map((item) => item.id));
+      setResult({ ...data, items: [...result.items, ...data.items.filter((item) => !seen.has(item.id))] });
+      setMoreStatus('ready');
+    } catch {
+      if (!controller.signal.aborted) setMoreStatus('error');
+    } finally {
+      if (nextRequest.current === controller) nextRequest.current = null;
+    }
+  }, [hasMore, historyStatus, query, result]);
 
   async function createAccount(name: string, kind: AccountKind) {
     const account = await historyService.createAccount(name, kind);
@@ -180,7 +206,9 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setStrickenFilter: (stricken: boolean) => changeQuery({ stricken, pendingCategoryReview: false, page: 1 }),
     setPendingCategoryReview: (pendingCategoryReview: boolean) =>
       changeQuery({ pendingCategoryReview, stricken: false, page: 1 }),
-    setPage: (page: number) => changeQuery({ page }),
+    hasMore,
+    moreStatus,
+    loadMore,
     accounts,
     accountsStatus,
     categories,

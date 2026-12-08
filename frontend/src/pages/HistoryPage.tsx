@@ -6,7 +6,6 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  Pagination,
   Stack,
   Typography,
   useMediaQuery,
@@ -19,6 +18,7 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { CreateCategoryDialog } from '../components/history/CreateCategoryDialog';
 import { HistoryEntries } from '../components/history/HistoryEntries';
 import { HistoryFilters } from '../components/history/HistoryFilters';
+import { HistoryFrame } from '../components/history/HistoryFrame';
 import { HistoryTotals } from '../components/history/HistoryTotals';
 import { ManualAccountDialog } from '../components/history/ManualAccountDialog';
 import { ManualTransactionDialog } from '../components/history/ManualTransactionDialog';
@@ -65,7 +65,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const createEntryKey = useRef<string | null>(null);
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const focusHistoryOnClose = useRef(false);
-  const pagination = useRef<HTMLElement>(null);
   const retryHistoryButton = useRef<HTMLButtonElement>(null);
   const focusHistoryAfterRequest = useRef(false);
   const createCategoryButton = useRef<HTMLButtonElement>(null);
@@ -80,7 +79,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const visibilityAction = pendingDelete?.isImported ? (pendingDelete.isStricken ? 'Restaurar' : 'Riscar') : undefined;
   const { result } = history;
   const historyReady = history.historyStatus === 'ready' && result !== null;
-  const pageCount = result ? Math.ceil(result.totalCount / result.pageSize) : 0;
 
   useEffect(() => {
     if (dialog === null && focusHistoryOnClose.current) {
@@ -95,11 +93,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     focusHistoryAfterRequest.current = false;
     if (document.activeElement !== document.body) return;
 
-    const target =
-      history.historyStatus === 'error'
-        ? retryHistoryButton.current
-        : (pagination.current?.querySelector<HTMLButtonElement>('button[aria-current="page"]') ??
-          historyHeading.current);
+    const target = history.historyStatus === 'error' ? retryHistoryButton.current : historyHeading.current;
     target?.focus();
   }, [history.historyStatus]);
 
@@ -332,21 +326,23 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               </Alert>
             )}
             {historyReady && (
-              <HistoryEntries
-                desktop={desktop}
-                transactions={result.items}
-                hasClassificationFilters={history.query.type !== null || history.query.category !== null}
-                reviewingCategories={reviewingCategories}
-                editDisabled={!accountsReady}
-                categoryActionsDisabled={!categoriesReady}
-                onClassify={(entry) => setDialog({ type: 'classify-entry', entry })}
-                onEdit={(entry) => setDialog({ type: 'edit-entry', entry })}
-                onReviewBillingMonth={(entry) => setDialog({ type: 'review-billing-month', entry })}
-                onDelete={(transaction) => {
-                  setDeleteError(false);
-                  setDialog({ type: 'delete-entry', entry: transaction });
-                }}
-              />
+              <HistoryFrame hasMore={history.hasMore} status={history.moreStatus} onLoadMore={history.loadMore}>
+                <HistoryEntries
+                  desktop={desktop}
+                  transactions={result.items}
+                  hasClassificationFilters={history.query.type !== null || history.query.category !== null}
+                  reviewingCategories={reviewingCategories}
+                  editDisabled={!accountsReady}
+                  categoryActionsDisabled={!categoriesReady}
+                  onClassify={(entry) => setDialog({ type: 'classify-entry', entry })}
+                  onEdit={(entry) => setDialog({ type: 'edit-entry', entry })}
+                  onReviewBillingMonth={(entry) => setDialog({ type: 'review-billing-month', entry })}
+                  onDelete={(transaction) => {
+                    setDeleteError(false);
+                    setDialog({ type: 'delete-entry', entry: transaction });
+                  }}
+                />
+              </HistoryFrame>
             )}
           </Box>
           {historyReady && !reviewingCategories && !history.query.stricken && (
@@ -365,30 +361,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           useFlexGap
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
-          {historyReady && pageCount > 1 && (
-            <Stack spacing={2} sx={{ alignItems: 'center' }}>
-              <Typography variant="body2" color="text.secondary">
-                Página {result.page} de {pageCount}
-              </Typography>
-              <Pagination
-                aria-label={reviewingCategories ? 'Páginas da revisão' : 'Páginas do histórico'}
-                ref={pagination}
-                page={result.page}
-                count={pageCount}
-                siblingCount={desktop ? 1 : 0}
-                onChange={(event, page) => {
-                  focusHistoryAfterRequest.current = isKeyboardActivation(event.nativeEvent);
-                  history.setPage(page);
-                }}
-                getItemAriaLabel={(type, page) => {
-                  if (type === 'previous') return 'Página anterior';
-                  if (type === 'next') return 'Próxima página';
-                  return type === 'page' ? 'Página ' + page : '';
-                }}
-                sx={{ '& .MuiPagination-ul': { justifyContent: 'center' } }}
-              />
-            </Stack>
-          )}
           {!reviewingCategories && (
             <Button
               variant="contained"

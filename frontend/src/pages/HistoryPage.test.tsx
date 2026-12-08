@@ -604,7 +604,13 @@ it.each([
   expect(entry).toHaveTextContent('Carteira → Reserva');
   expect(entry).toHaveTextContent('Transferência');
   expect(entry).toHaveTextContent('50,01');
-  expect(screen.getByRole('button', { name: 'Editar Mover para reserva' })).toBeEnabled();
+  if (desktop) {
+    expect(screen.getByRole('button', { name: 'Editar Mover para reserva' })).toBeEnabled();
+  } else {
+    await user.click(screen.getByRole('button', { name: 'Opções de Mover para reserva' }));
+    expect(screen.getByRole('menuitem', { name: 'Editar' })).toBeEnabled();
+    await user.keyboard('{Escape}');
+  }
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*500,10/);
   expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*0,00/);
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*550,11/);

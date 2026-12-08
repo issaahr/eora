@@ -66,7 +66,7 @@ export const eoraTokens = {
       'repeating-linear-gradient(90deg, transparent 0 3px, currentColor 3px 4px)',
     ],
     headerRule: '3px double',
-    mobileAmountWidth: '42vw',
+    mobileAmountWidth: '50%',
     sidebarWidth: '28%',
   },
 } as const;

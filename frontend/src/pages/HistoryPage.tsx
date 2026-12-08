@@ -323,8 +323,11 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               md: `minmax(0, 1fr) minmax(0, ${eoraTokens.ledger.sidebarWidth})`,
             },
             gridTemplateAreas: {
-              xs: desktop || panel === 'filters' ? '"filters" "entries" "totals"' : '"entries" "totals"',
-              md: '"entries filters" "entries totals" "entries ."',
+              xs:
+                desktop || panel === 'filters'
+                  ? '"filters" "entries" "create" "totals"'
+                  : '"entries" "create" "totals"',
+              md: '"entries filters" "entries totals" "entries ." "create create"',
             },
             gridTemplateRows: { md: 'auto auto 1fr' },
           }}
@@ -389,22 +392,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               </HistoryFrame>
             )}
           </Box>
-          {historyReady && !reviewingCategories && !history.query.stricken && (
-            <Box sx={{ gridArea: 'totals' }}>
-              <HistoryTotals
-                incomeDecimal={result.incomeDecimal}
-                expenseDecimal={result.expenseDecimal}
-                netMovementDecimal={result.netMovementDecimal}
-              />
-            </Box>
-          )}
-        </Box>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={3}
-          useFlexGap
-          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-        >
           {!reviewingCategories && (
             <Button
               variant="contained"
@@ -415,12 +402,21 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
                 setDialog({ type: 'create-entry' });
               }}
               startIcon={<span aria-hidden="true">+</span>}
-              sx={{ ml: { sm: 'auto' } }}
+              sx={{ gridArea: 'create', justifySelf: { sm: 'end' } }}
             >
               Novo lançamento
             </Button>
           )}
-        </Stack>
+          {historyReady && !reviewingCategories && !history.query.stricken && (
+            <Box sx={{ gridArea: 'totals' }}>
+              <HistoryTotals
+                incomeDecimal={result.incomeDecimal}
+                expenseDecimal={result.expenseDecimal}
+                netMovementDecimal={result.netMovementDecimal}
+              />
+            </Box>
+          )}
+        </Box>
       </Stack>
       {dialog?.type === 'create-account' && <ManualAccountDialog onCreate={createAccount} onClose={closeDialog} />}
       {dialog?.type === 'review-billing-month' && (

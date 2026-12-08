@@ -104,7 +104,6 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
   });
   expect(await screen.findByText('Nenhuma pendência neste lote.')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
-  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText('Importado')).toBeVisible();
 });
 
@@ -161,7 +160,6 @@ it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async (
     month: '2026-11-01',
     version: null,
   });
-  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText(/Mês da fatura ·/)).toBeVisible();
 });
 
@@ -276,7 +274,6 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
     decision: 'MatchExisting',
     transactionId: 42,
   });
-  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText(/Vinculado a um lançamento/)).toBeVisible();
 });
 
@@ -307,7 +304,6 @@ it('devolve o foco após confirmar pelo teclado e atualiza as contagens de um lo
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
   expect(screen.getByText(/1 movimento · 1 aplicado$/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Mostrar movimento concluído (1)' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: /Voltar para Importar/ }));
   expect(await screen.findByText('1 aplicado de 1')).toBeVisible();
 });

@@ -278,11 +278,35 @@ export function ImportsPage({
       </Box>
       {batchId && (
         <Stack key={batchId} spacing={4}>
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-            <Button onClick={() => setBatchId(undefined)}>‹ Voltar para Importar</Button>
-            <Typography id="import-batch-title" component="h1" variant="h1" ref={resultHeading} tabIndex={-1}>
-              Resultado do lote
-            </Typography>
+          <Stack
+            component="header"
+            direction="row"
+            sx={{ alignItems: 'center', gap: 3, flexWrap: 'wrap', justifyContent: 'space-between' }}
+          >
+            <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+              <Button onClick={() => setBatchId(undefined)}>‹ Voltar para Importar</Button>
+              <Typography id="import-batch-title" component="h1" variant="h1" ref={resultHeading} tabIndex={-1}>
+                Resultado do lote
+              </Typography>
+            </Stack>
+            {detail && (
+              <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Typography color="text.secondary">
+                  {lastAttempt
+                    ? `Última tentativa em ${dateTime.format(new Date(lastAttempt))}`
+                    : 'Aguardando primeira tentativa'}
+                </Typography>
+                {canProcess && (
+                  <Button
+                    variant="outlined"
+                    disabled={imports.busy}
+                    onClick={() => void finishBatchAction(imports.retry())}
+                  >
+                    {lastAttempt ? 'Reprocessar lote' : 'Processar lote'}
+                  </Button>
+                )}
+              </Stack>
+            )}
           </Stack>
           {imports.actionError && <Alert severity="error">{imports.actionError}</Alert>}
           {imports.detail.status === 'loading' && <Loading label="Carregando resultado…" />}
@@ -295,58 +319,29 @@ export function ImportsPage({
             </Alert>
           )}
           {detail && (
-            <Box
-              sx={{
-                display: 'grid',
-                alignItems: 'start',
-                gap: 6,
-                gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0, 1fr) minmax(0, 2.6fr)' },
-              }}
-            >
-              <FramedPanel labelledBy="batch-summary">
-                <Stack spacing={3}>
-                  <Typography id="batch-summary" component="h2" variant="button" sx={panelTitle}>
-                    Resumo do lote
-                  </Typography>
-                  <Typography>
-                    {dateTime.format(new Date(detail.batch.createdAt))} · {detail.batch.itemCount}{' '}
-                    {detail.batch.itemCount === 1 ? 'movimento' : 'movimentos'} · {detail.batch.appliedCount}{' '}
-                    {detail.batch.appliedCount === 1 ? 'aplicado' : 'aplicados'}
-                  </Typography>
-                  {detail.batch.reviewCount > 0 && (
-                    <Typography color="warning.main">{detail.batch.reviewCount} em revisão</Typography>
-                  )}
-                  {detail.batch.failureCount > 0 && (
-                    <Typography color="error.main">{detail.batch.failureCount} com falha</Typography>
-                  )}
-                  {detail.batch.pendingCount > 0 && <Typography>{detail.batch.pendingCount} a processar</Typography>}
-                  <Stack sx={{ gap: 2 }}>
-                    <Typography color="text.secondary">
-                      {lastAttempt
-                        ? `Última tentativa em ${dateTime.format(new Date(lastAttempt))}`
-                        : 'Aguardando primeira tentativa'}
-                    </Typography>
-                    {canProcess && (
-                      <Button
-                        variant="contained"
-                        disabled={imports.busy}
-                        onClick={() => void finishBatchAction(imports.retry())}
-                      >
-                        {lastAttempt ? 'Reprocessar lote' : 'Processar lote'}
-                      </Button>
-                    )}
-                  </Stack>
-                  {imports.busy && !review && <Loading label="Processando lote…" />}
-                  {detail.refresh && (
-                    <Alert severity={detail.refresh.missingItems.length ? 'warning' : 'info'}>
-                      Movimentos reobservados: {detail.refresh.reobserved}. Ausentes:{' '}
-                      {detail.refresh.missingItems.length}.
-                      {detail.refresh.missingItems.length > 0 &&
-                        ` Itens preservados: ${detail.refresh.missingItems.join(', ')}. Confira as ações de revisão disponíveis em cada item.`}
-                    </Alert>
-                  )}
-                </Stack>
-              </FramedPanel>
+            <Stack spacing={4}>
+              <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap' }}>
+                <Typography color="text.secondary">
+                  {dateTime.format(new Date(detail.batch.createdAt))} · {detail.batch.itemCount}{' '}
+                  {detail.batch.itemCount === 1 ? 'movimento' : 'movimentos'} · {detail.batch.appliedCount}{' '}
+                  {detail.batch.appliedCount === 1 ? 'aplicado' : 'aplicados'}
+                </Typography>
+                {detail.batch.reviewCount > 0 && (
+                  <Typography color="warning.main">{detail.batch.reviewCount} em revisão</Typography>
+                )}
+                {detail.batch.failureCount > 0 && (
+                  <Typography color="error.main">{detail.batch.failureCount} com falha</Typography>
+                )}
+                {detail.batch.pendingCount > 0 && <Typography>{detail.batch.pendingCount} a processar</Typography>}
+              </Stack>
+              {imports.busy && !review && <Loading label="Processando lote…" />}
+              {detail.refresh && (
+                <Alert severity={detail.refresh.missingItems.length ? 'warning' : 'info'}>
+                  Movimentos reobservados: {detail.refresh.reobserved}. Ausentes: {detail.refresh.missingItems.length}.
+                  {detail.refresh.missingItems.length > 0 &&
+                    ` Itens preservados: ${detail.refresh.missingItems.join(', ')}. Confira as ações de revisão disponíveis em cada item.`}
+                </Alert>
+              )}
               <ImportBatchItems
                 key={batchId}
                 items={detail.items}
@@ -363,7 +358,7 @@ export function ImportsPage({
                 onReviewBillingMonths={(request) => finishBatchAction(imports.reviewBillingMonths(request))}
                 onReview={(item, request, matchLabel) => setReview({ number: item.number, request, matchLabel })}
               />
-            </Box>
+            </Stack>
           )}
         </Stack>
       )}

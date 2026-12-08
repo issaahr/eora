@@ -2,6 +2,7 @@ import { Button, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { z } from 'zod';
 
+import { eoraTokens } from '../../theme/eoraTokens';
 import type {
   CardOperationDecision,
   ImportItem,
@@ -295,198 +296,183 @@ export function ImportBatchItems({
   onReviewBillingMonth: (number: number, request: ReviewCardMonthRequest) => Promise<boolean>;
   onReviewBillingMonths: (request: ReviewCardMonthBatchRequest) => Promise<boolean>;
 }) {
-  const [showCompleted, setShowCompleted] = useState(false);
   const isCompleted = ({ status }: ImportItem) =>
     status === 'Imported' || status === 'AlreadyImported' || status === 'ReviewedOutsideLedger';
-  const completed = items.filter(isCompleted);
-  const outstanding = items.filter((item) => !isCompleted(item));
-  const visible = showCompleted ? [...outstanding, ...completed] : outstanding;
+  const ordered = [...items].sort((first, second) => first.number - second.number);
   return (
-    <Stack spacing={2}>
-      <BillingMonthGroupActions items={items} disabled={disabled} onSave={onReviewBillingMonths} />
-      <Stack component="ul" spacing={5} sx={{ listStyle: 'none', p: 0, m: 0 }}>
-        {visible.map((item) => (
-          <li key={item.number}>
-            <FramedPanel labelledBy={`movement-${item.number}`}>
-              <Stack spacing={2}>
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  sx={{ justifyContent: 'space-between', alignItems: { sm: 'baseline' }, gap: 2 }}
-                >
-                  <Typography
-                    id={`movement-${item.number}`}
-                    component="h2"
-                    variant="h6"
-                    sx={{ overflowWrap: 'anywhere' }}
-                  >
-                    {item.description || `Movimento ${item.number}`}
-                  </Typography>
-                  <Typography
-                    sx={{ alignSelf: 'flex-start', border: 1, px: 2, color: itemTone[item.status] ?? 'text.secondary' }}
-                  >
-                    {Object.prototype.hasOwnProperty.call(statuses, item.status)
-                      ? statuses[item.status]
-                      : 'Estado indisponível'}
-                  </Typography>
-                </Stack>
+    <FramedPanel labelledBy="batch-movements">
+      <Stack spacing={3}>
+        <Typography
+          id="batch-movements"
+          component="h2"
+          variant="button"
+          sx={{ pb: 2, borderBottom: eoraTokens.summary.panelRule }}
+        >
+          Movimentos do lote
+        </Typography>
+        {items.length === 0 && <Typography role="status">Nenhum movimento neste lote.</Typography>}
+        {items.length > 0 && items.every(isCompleted) && (
+          <Typography role="status">Nenhuma pendência neste lote.</Typography>
+        )}
+        <BillingMonthGroupActions items={items} disabled={disabled} onSave={onReviewBillingMonths} />
+        <Stack
+          component="ul"
+          sx={{ listStyle: 'none', p: 0, m: 0, '& > li + li': { borderTop: 1, borderColor: 'divider' } }}
+        >
+          {ordered.map((item) => (
+            <Stack component="li" key={item.number} spacing={2} sx={{ py: 3, minWidth: 0 }}>
+              <Stack direction="row" useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap', gap: 2 }}>
+                <Typography component="h3" sx={{ overflowWrap: 'anywhere' }}>
+                  {item.description || `Movimento ${item.number}`}
+                </Typography>
                 <Typography variant="amount">
                   {item.currency === 'BRL'
                     ? formatDecimalCurrency(item.amountDecimal)
                     : `${item.amountDecimal} ${item.currency}`}{' '}
                   · {dateLabel(item.date)}
                 </Typography>
-                {item.status === 'Provisional' && item.forecastBillingMonth && (
-                  <Typography color="text.secondary">
-                    Previsão de fatura para {monthLabel(item.forecastBillingMonth.slice(0, 7))}.
-                    {item.billingForecastEvidence && ` ${forecastEvidenceLabels[item.billingForecastEvidence]}`}
-                  </Typography>
-                )}
-                {item.status !== 'Provisional' && item.billingMonthReview?.month && (
-                  <Typography color="text.secondary">
-                    Mês da fatura · {monthLabel(item.billingMonthReview.month.slice(0, 7))}
-                  </Typography>
-                )}
-                {item.billingMonthReview && (
-                  <BillingMonthReview
-                    option={item.billingMonthReview}
-                    disabled={disabled}
-                    onSave={(request) => onReviewBillingMonth(item.number, request)}
-                  />
-                )}
-                {item.reason && item.reason !== 'PossibleDuplicate' && (
-                  <Typography color="text.secondary">{messageFor(item.reason)}</Typography>
-                )}
-                {!item.reason &&
-                  item.issues.map(({ code, field }) => (
-                    <Typography key={`${field}:${code}`} color="text.secondary">
-                      {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
-                        ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
-                        : code === 'UnknownBillingMonth' && item.monthIssue
-                          ? (monthIssues[item.monthIssue] ?? messageFor(code))
-                          : messageFor(code)}
-                    </Typography>
-                  ))}
-                {item.currentReviewBatch && (
-                  <Button onClick={() => onOpenBatch(item.currentReviewBatch!)}>Abrir revisão mais recente</Button>
-                )}
-                {item.sourceStatementMonth && (
-                  <Typography>
-                    Fatura identificada pela origem · {monthLabel(item.sourceStatementMonth.slice(0, 7))}
-                  </Typography>
-                )}
-                {item.reviewedOperation && (
-                  <Typography>
-                    Decisão registrada · {operationLabels[item.reviewedOperation] ?? 'Natureza revisada'}
-                  </Typography>
-                )}
-                {item.operationChoices?.length ? (
-                  <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                    {item.operationChoices
-                      .filter((decision) => Object.prototype.hasOwnProperty.call(operationLabels, decision))
-                      .map((decision) => (
-                        <Button
-                          key={decision}
-                          disabled={disabled}
-                          onClick={() => void onReviewOperation(item.number, decision)}
-                        >
-                          {operationLabels[decision]}
-                        </Button>
-                      ))}
-                  </Stack>
-                ) : null}
-                {item.canConfirmBillingDate &&
-                  !item.reason &&
-                  item.issues.some(({ code }) => code === 'UnknownBillingMonth') && (
-                    <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
-                  )}
-                {item.sourceChange && (
-                  <SourceChangeActions
-                    change={item.sourceChange}
-                    disabled={disabled}
-                    onResolve={(accept, version) => onResolveSourceChange(item.number, accept, version)}
-                  />
-                )}
-                {item.status === 'PossibleDuplicate' && (
-                  <Stack spacing={2}>
-                    {item.matches.length === 0 && (
-                      <Typography>
-                        As correspondências mudaram. Para registrar um novo lançamento, escolha Manter distinto.
-                      </Typography>
-                    )}
-                    {item.matches.map((match) => (
-                      <Stack
-                        key={match.id}
-                        sx={{
-                          display: 'grid',
-                          gap: 2,
-                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0,1fr))' },
-                        }}
-                      >
-                        <Stack sx={{ border: 1, borderColor: 'divider', p: 2, minWidth: 0 }}>
-                          <Typography variant="button">Lançamento no Livro-caixa</Typography>
-                          <Typography sx={{ overflowWrap: 'anywhere' }}>
-                            {match.description} · {formatDecimalCurrency(match.amountDecimal)}
-                            {match.isStricken && ' · Lançamento riscado'}
-                            {match.date && ` · ${dateLabel(match.date)}`}
-                            {match.billingDueDateToApply &&
-                              ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
-                          </Typography>
-                        </Stack>
-                        <Stack sx={{ border: 1, borderColor: 'divider', p: 2, minWidth: 0 }}>
-                          <Typography variant="button">Movimento na origem</Typography>
-                          <Typography>
-                            {item.description} ·{' '}
-                            {item.currency === 'BRL'
-                              ? formatDecimalCurrency(item.amountDecimal)
-                              : `${item.amountDecimal} ${item.currency}`}
-                          </Typography>
-                        </Stack>
-                        <Button
-                          sx={{ gridColumn: { sm: 2 } }}
-                          variant="contained"
-                          disabled={disabled}
-                          onClick={() =>
-                            onReview(
-                              item,
-                              { decision: 'MatchExisting', transactionId: match.id },
-                              match.isStricken ? match.description + ' (riscado)' : match.description,
-                            )
-                          }
-                        >
-                          Confirmar correspondência
-                        </Button>
-                      </Stack>
-                    ))}
-                    <Button
-                      variant="outlined"
-                      sx={{ alignSelf: 'start' }}
-                      disabled={disabled}
-                      onClick={() => onReview(item, { decision: 'KeepSeparate' })}
-                    >
-                      Manter distinto
-                    </Button>
-                  </Stack>
-                )}
+                <Typography variant="body2" sx={{ border: 1, px: 2, color: itemTone[item.status] ?? 'text.secondary' }}>
+                  {Object.prototype.hasOwnProperty.call(statuses, item.status)
+                    ? statuses[item.status]
+                    : 'Estado indisponível'}
+                </Typography>
               </Stack>
-            </FramedPanel>
-          </li>
-        ))}
+              {item.status === 'Provisional' && item.forecastBillingMonth && (
+                <Typography color="text.secondary">
+                  Previsão de fatura para {monthLabel(item.forecastBillingMonth.slice(0, 7))}.
+                  {item.billingForecastEvidence && ` ${forecastEvidenceLabels[item.billingForecastEvidence]}`}
+                </Typography>
+              )}
+              {item.status !== 'Provisional' && item.billingMonthReview?.month && (
+                <Typography color="text.secondary">
+                  Mês da fatura · {monthLabel(item.billingMonthReview.month.slice(0, 7))}
+                </Typography>
+              )}
+              {item.billingMonthReview && (
+                <BillingMonthReview
+                  option={item.billingMonthReview}
+                  disabled={disabled}
+                  onSave={(request) => onReviewBillingMonth(item.number, request)}
+                />
+              )}
+              {item.reason && item.reason !== 'PossibleDuplicate' && (
+                <Typography color="text.secondary">{messageFor(item.reason)}</Typography>
+              )}
+              {!item.reason &&
+                item.issues.map(({ code, field }) => (
+                  <Typography key={`${field}:${code}`} color="text.secondary">
+                    {code === 'UnknownBillingMonth' && item.canConfirmBillingDate
+                      ? 'Informe o vencimento confirmado da fatura que contém esta cobrança.'
+                      : code === 'UnknownBillingMonth' && item.monthIssue
+                        ? (monthIssues[item.monthIssue] ?? messageFor(code))
+                        : messageFor(code)}
+                  </Typography>
+                ))}
+              {item.currentReviewBatch && (
+                <Button onClick={() => onOpenBatch(item.currentReviewBatch!)}>Abrir revisão mais recente</Button>
+              )}
+              {item.sourceStatementMonth && (
+                <Typography>
+                  Fatura identificada pela origem · {monthLabel(item.sourceStatementMonth.slice(0, 7))}
+                </Typography>
+              )}
+              {item.reviewedOperation && (
+                <Typography>
+                  Decisão registrada · {operationLabels[item.reviewedOperation] ?? 'Natureza revisada'}
+                </Typography>
+              )}
+              {item.operationChoices?.length ? (
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  {item.operationChoices
+                    .filter((decision) => Object.prototype.hasOwnProperty.call(operationLabels, decision))
+                    .map((decision) => (
+                      <Button
+                        key={decision}
+                        disabled={disabled}
+                        onClick={() => void onReviewOperation(item.number, decision)}
+                      >
+                        {operationLabels[decision]}
+                      </Button>
+                    ))}
+                </Stack>
+              ) : null}
+              {item.canConfirmBillingDate &&
+                !item.reason &&
+                item.issues.some(({ code }) => code === 'UnknownBillingMonth') && (
+                  <BillingDateForm item={item} disabled={disabled} onConfirm={onConfirmBillingDate} />
+                )}
+              {item.sourceChange && (
+                <SourceChangeActions
+                  change={item.sourceChange}
+                  disabled={disabled}
+                  onResolve={(accept, version) => onResolveSourceChange(item.number, accept, version)}
+                />
+              )}
+              {item.status === 'PossibleDuplicate' && (
+                <Stack spacing={2}>
+                  {item.matches.length === 0 && (
+                    <Typography>
+                      As correspondências mudaram. Para registrar um novo lançamento, escolha Manter distinto.
+                    </Typography>
+                  )}
+                  {item.matches.map((match) => (
+                    <Stack
+                      key={match.id}
+                      sx={{
+                        display: 'grid',
+                        gap: 2,
+                        gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))' },
+                      }}
+                    >
+                      <Stack sx={{ border: 1, borderColor: 'divider', p: 2, minWidth: 0 }}>
+                        <Typography variant="button">Lançamento no Livro-caixa</Typography>
+                        <Typography sx={{ overflowWrap: 'anywhere' }}>
+                          {match.description} · {formatDecimalCurrency(match.amountDecimal)}
+                          {match.isStricken && ' · Lançamento riscado'}
+                          {match.date && ` · ${dateLabel(match.date)}`}
+                          {match.billingDueDateToApply &&
+                            ` · Ao vincular, fatura de ${dateLabel(match.billingDueDateToApply)}`}
+                        </Typography>
+                      </Stack>
+                      <Stack sx={{ border: 1, borderColor: 'divider', p: 2, minWidth: 0 }}>
+                        <Typography variant="button">Movimento na origem</Typography>
+                        <Typography>
+                          {item.description} ·{' '}
+                          {item.currency === 'BRL'
+                            ? formatDecimalCurrency(item.amountDecimal)
+                            : `${item.amountDecimal} ${item.currency}`}
+                        </Typography>
+                      </Stack>
+                      <Button
+                        sx={{ gridColumn: '1 / -1', justifySelf: 'start' }}
+                        variant="contained"
+                        disabled={disabled}
+                        onClick={() =>
+                          onReview(
+                            item,
+                            { decision: 'MatchExisting', transactionId: match.id },
+                            match.isStricken ? match.description + ' (riscado)' : match.description,
+                          )
+                        }
+                      >
+                        Confirmar correspondência
+                      </Button>
+                    </Stack>
+                  ))}
+                  <Button
+                    variant="outlined"
+                    sx={{ alignSelf: 'start' }}
+                    disabled={disabled}
+                    onClick={() => onReview(item, { decision: 'KeepSeparate' })}
+                  >
+                    Manter lançamento distinto
+                  </Button>
+                </Stack>
+              )}
+            </Stack>
+          ))}
+        </Stack>
       </Stack>
-      {outstanding.length === 0 && (
-        <Typography role="status">
-          {items.length ? 'Nenhuma pendência neste lote.' : 'Nenhum movimento neste lote.'}
-        </Typography>
-      )}
-      {completed.length > 0 && (
-        <Button
-          aria-expanded={showCompleted}
-          onClick={() => setShowCompleted(!showCompleted)}
-          sx={{ alignSelf: 'flex-start' }}
-        >
-          {showCompleted ? 'Ocultar' : 'Mostrar'}{' '}
-          {completed.length === 1 ? 'movimento concluído' : 'movimentos concluídos'} ({completed.length})
-        </Button>
-      )}
-    </Stack>
+    </FramedPanel>
   );
 }

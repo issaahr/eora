@@ -49,7 +49,7 @@ export function SummaryLimits({ month }: { month: string }) {
                     {limit.exceededDecimal === '0.00' ? (
                       <Typography>{formatDecimalCurrency(limit.remainingDecimal)} restantes</Typography>
                     ) : (
-                      <Typography color={eoraTokens.summary.expenseInk}>
+                      <Typography sx={{ color: eoraTokens.summary.expenseInk }}>
                         <span aria-hidden="true">▲ </span>
                         {formatDecimalCurrency(limit.exceededDecimal)} excedidos
                       </Typography>

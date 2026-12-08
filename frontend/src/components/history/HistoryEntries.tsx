@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 
+import { EoraMark } from '../../layout/EoraMark';
 import { eoraTokens } from '../../theme/eoraTokens';
 import type { AccountTransaction } from '../../types/history';
 import { categoryLabel, uncategorizedLabel } from '../../types/history';
@@ -212,9 +213,12 @@ export function HistoryEntries({
       ? 'Nenhum lançamento com estes filtros.'
       : 'Nenhum lançamento neste mês.';
     return (
-      <Typography role="status" color="text.secondary">
-        {reviewingCategories ? 'Nenhuma classificação pendente neste mês.' : historyEmpty}
-      </Typography>
+      <Stack role="status" spacing={2} sx={{ alignItems: 'center', textAlign: 'center', py: 4 }}>
+        <EoraMark size={72} />
+        <Typography color="text.secondary">
+          {reviewingCategories ? 'Nenhuma classificação pendente neste mês.' : historyEmpty}
+        </Typography>
+      </Stack>
     );
   }
 

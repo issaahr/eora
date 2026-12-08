@@ -86,7 +86,7 @@ function LimitCategory({ limit }: { limit: CategoryLimitUsage }) {
 function LimitSituation({ limit }: { limit: CategoryLimitUsage }) {
   const exceeded = limit.exceededDecimal !== '0.00';
   return (
-    <Typography color={exceeded ? eoraTokens.summary.expenseInk : 'text.primary'}>
+    <Typography sx={{ color: exceeded ? eoraTokens.summary.expenseInk : 'text.primary' }}>
       {exceeded ? 'Excedente' : 'Restante'} {exceeded && <span aria-hidden="true">▲ </span>}
       {formatDecimalCurrency(exceeded ? limit.exceededDecimal : limit.remainingDecimal)}
     </Typography>

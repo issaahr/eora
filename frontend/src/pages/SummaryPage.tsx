@@ -57,19 +57,21 @@ function SpendingShare({ data, compact, isNewMonth }: { data: MonthlySummary; co
           <Typography component="h2" variant="button" id="summary-share">
             Estresse da casa
           </Typography>
-          {isNewMonth ? (
+          {percent === null ? (
             <>
               <Typography variant="h2" component="p">
                 &ndash;
               </Typography>
               <Box aria-hidden="true" sx={{ height: eoraTokens.summary.shareBarHeight, border: 1 }} />
-              <Typography sx={{ fontStyle: 'italic' }}>
-                Sem dados em {monthLabel(data.month, false)} ainda.
-                <br />A gata dorme.
-              </Typography>
+              {isNewMonth ? (
+                <Typography sx={{ fontStyle: 'italic' }}>
+                  Sem dados em {monthLabel(data.month, false)} ainda.
+                  <br />A gata dorme.
+                </Typography>
+              ) : (
+                <Typography>Sem receita consolidada neste mês.</Typography>
+              )}
             </>
-          ) : percent === null ? (
-            <Typography>Sem receita consolidada neste mês.</Typography>
           ) : (
             <>
               <Typography variant="h2" component="p" sx={{ overflowWrap: 'anywhere' }}>

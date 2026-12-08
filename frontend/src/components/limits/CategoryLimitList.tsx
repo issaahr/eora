@@ -12,6 +12,7 @@ import {
   useTheme,
 } from '@mui/material';
 
+import { eoraTokens } from '../../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../../types/categoryLimit';
 import { formatDecimalCurrency } from '../../utils/currency';
 import { LimitConsumption } from './LimitConsumption';
@@ -54,17 +55,39 @@ function LimitActions({ disabled, limit, onEdit, onRemove }: LimitActionsProps) 
 
 function LimitAmount({ value }: { value: string }) {
   return (
-    <Typography component="span" variant="amount" sx={{ overflowWrap: 'anywhere' }}>
+    <Typography component="span" variant="amount" sx={{ overflowWrap: 'anywhere', fontSize: { md: '0.9375rem' } }}>
       {formatDecimalCurrency(value)}
     </Typography>
+  );
+}
+
+function LimitCategory({ limit }: { limit: CategoryLimitUsage }) {
+  const hatches = eoraTokens.ledger.categoryHatches;
+  return (
+    <Stack component="span" direction="row" sx={{ alignItems: 'baseline', gap: 2 }}>
+      <Box
+        aria-hidden="true"
+        component="span"
+        sx={{
+          flexShrink: 0,
+          width: '0.8em',
+          height: '0.8em',
+          border: 1,
+          backgroundImage: hatches[limit.categoryId % hatches.length],
+        }}
+      />
+      <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        {limit.categoryName}
+      </Box>
+    </Stack>
   );
 }
 
 function LimitSituation({ limit }: { limit: CategoryLimitUsage }) {
   const exceeded = limit.exceededDecimal !== '0.00';
   return (
-    <Typography color={exceeded ? 'warning.main' : 'text.primary'}>
-      {exceeded ? 'Excedente' : 'Restante'}{' '}
+    <Typography color={exceeded ? eoraTokens.summary.expenseInk : 'text.primary'}>
+      {exceeded ? 'Excedente' : 'Restante'} {exceeded && <span aria-hidden="true">▲ </span>}
       {formatDecimalCurrency(exceeded ? limit.exceededDecimal : limit.remainingDecimal)}
     </Typography>
   );
@@ -85,25 +108,32 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
         sx={{
           tableLayout: 'fixed',
           overflowWrap: 'anywhere',
-          '& .MuiTableCell-root': { px: 2 },
+          '& .MuiTableCell-root': { px: 1, py: 2 },
+          '& thead .MuiTableCell-root': { borderBottom: eoraTokens.summary.panelRule, borderColor: 'text.primary' },
           '& .MuiButton-root': { whiteSpace: 'nowrap', px: 1, minWidth: 44 },
         }}
       >
         <TableHead>
           <TableRow>
-            <TableCell>Categoria</TableCell>
-            <TableCell align="right">Teto</TableCell>
-            <TableCell>Consumo</TableCell>
-            <TableCell align="right">Gasto</TableCell>
+            <TableCell sx={{ width: '20%' }}>Categoria</TableCell>
+            <TableCell align="right" sx={{ width: '18%' }}>
+              Teto mensal
+            </TableCell>
+            <TableCell sx={{ width: '14%' }}>Consumo</TableCell>
+            <TableCell align="right" sx={{ width: '18%' }}>
+              Gasto
+            </TableCell>
             <TableCell align="right">Situação</TableCell>
-            <TableCell align="right">Ações</TableCell>
+            <TableCell align="right" sx={{ width: 104 }}>
+              Ações
+            </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {items.map((limit) => (
             <TableRow key={limit.categoryId}>
               <TableCell component="th" scope="row">
-                {limit.categoryName}
+                <LimitCategory limit={limit} />
               </TableCell>
               <TableCell align="right">
                 <LimitAmount value={limit.amountDecimal} />
@@ -134,10 +164,16 @@ export function CategoryLimitList({ items, ...actions }: CategoryLimitListProps)
           key={limit.categoryId}
           component="li"
           spacing={2}
-          sx={{ borderTop: 1, borderColor: 'divider', pt: 3, overflowWrap: 'anywhere' }}
+          sx={{
+            borderTop: 1,
+            '&:first-of-type': { borderTop: 0, pt: 0 },
+            borderColor: 'divider',
+            pt: 3,
+            overflowWrap: 'anywhere',
+          }}
         >
-          <Typography component="h2" variant="h2">
-            {limit.categoryName}
+          <Typography component="h2" sx={{ fontSize: eoraTokens.summary.totalSize }}>
+            <LimitCategory limit={limit} />
           </Typography>
           <LimitConsumption limit={limit} />
           <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2, m: 0 }}>

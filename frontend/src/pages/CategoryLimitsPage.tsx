@@ -84,13 +84,16 @@ export function CategoryLimitsPage() {
             Limites de {monthLabel(month)}
           </Typography>
         </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3 }}>
+        <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
           <MonthControls month={month} onChange={setMonth} />
           <Button
             variant="contained"
             disabled={!!dialog || usage.status !== 'ready' || available.length === 0}
             onClick={() => setDialog({ type: 'create' })}
           >
+            <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
+              +
+            </Box>{' '}
             Novo limite
           </Button>
         </Stack>
@@ -142,6 +145,11 @@ export function CategoryLimitsPage() {
                   />
                 ) : (
                   <Typography role="status">Nenhum teto mensal cadastrado.</Typography>
+                )}
+                {items.length > 0 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                    O consumo reinicia a cada mês. O teto se repete todos os meses.
+                  </Typography>
                 )}
                 {catalog.status === 'ready' && available.length === 0 && (
                   <Typography color="text.secondary">

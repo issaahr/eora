@@ -11,7 +11,7 @@ interface HistoryFiltersProps {
   categories: Category[];
   accountsReady: boolean;
   categoriesReady: boolean;
-  onMonthChange(month: string): void;
+  onMonthChange?(month: string): void;
   onAccountChange(accountId: number | null): void;
   onTypeChange(type: TransactionType | null): void;
   onCategoryChange(category: CategoryFilter): void;
@@ -39,11 +39,11 @@ export function HistoryFilters({
         borderColor: 'text.primary',
         display: 'grid',
         gap: 3,
-        gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', md: 'minmax(0,1fr)' },
+        gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2,minmax(0,1fr))', md: 'minmax(0,1fr)' },
         '& .MuiFormControl-root': { minWidth: 0 },
       }}
     >
-      <MonthField month={query.month} onChange={onMonthChange} />
+      {onMonthChange && <MonthField month={query.month} onChange={onMonthChange} />}
       <TextField
         select
         label="Filtrar por conta"

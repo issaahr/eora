@@ -107,7 +107,7 @@ export function AppLayout({
               sx={(theme) => ({
                 display: { xs: 'grid', sm: 'flex' },
                 gridAutoFlow: 'column',
-                gridAutoColumns: 'minmax(0, 1fr)',
+                gridAutoColumns: 'auto',
                 gap: { sm: 4 },
                 position: { xs: 'fixed', sm: 'static' },
                 inset: { xs: 'auto 0 0', sm: 'auto' },
@@ -139,6 +139,7 @@ export function AppLayout({
                     },
                     px: { xs: 0.5, sm: 2 },
                     textAlign: 'center',
+                    whiteSpace: 'nowrap',
                     fontSize: { xs: eoraTokens.typography.small, sm: eoraTokens.typography.label },
                     lineHeight: eoraTokens.typography.bodyLineHeight,
                     color: 'text.secondary',

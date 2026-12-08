@@ -11,10 +11,12 @@ import {
   useMediaQuery,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
 
 import { BillingMonthForm } from '../components/common/BillingMonthForm';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { MonthControls } from '../components/common/MonthControls';
 import { CreateCategoryDialog } from '../components/history/CreateCategoryDialog';
 import { HistoryEntries } from '../components/history/HistoryEntries';
 import { HistoryFilters } from '../components/history/HistoryFilters';
@@ -53,6 +55,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('sm'), { defaultMatches: true, noSsr: true });
   const history = useHistory(initialFilters);
+  const [panel, setPanel] = useState<'actions' | 'filters' | null>(null);
   const [draft, setDraft] = useState<{ accountId: number | null; date: string }>({
     accountId: null,
     date: history.today,
@@ -67,6 +70,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const focusHistoryOnClose = useRef(false);
   const retryHistoryButton = useRef<HTMLButtonElement>(null);
   const focusHistoryAfterRequest = useRef(false);
+  const actionsButton = useRef<HTMLButtonElement>(null);
   const createCategoryButton = useRef<HTMLButtonElement>(null);
   const retryCategoriesButton = useRef<HTMLButtonElement>(null);
   const focusCategoriesAfterRetry = useRef(false);
@@ -103,7 +107,10 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
     focusCategoriesAfterRetry.current = false;
     if (document.activeElement !== document.body) return;
 
-    const target = history.categoriesStatus === 'error' ? retryCategoriesButton.current : createCategoryButton.current;
+    const target =
+      history.categoriesStatus === 'error'
+        ? retryCategoriesButton.current
+        : (createCategoryButton.current ?? actionsButton.current);
     target?.focus();
   }, [history.categoriesStatus]);
 
@@ -170,7 +177,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   }
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }} useFlexGap>
       {editConflict && !editingEntry && (
         <Alert severity="warning" onClose={() => setEditConflict('')}>
           {editConflict}
@@ -183,58 +190,86 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
       )}
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
+        spacing={{ xs: 1, sm: 2 }}
+        useFlexGap
         sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
       >
-        <Typography variant="h4" component="h1">
+        <Typography variant="h4" component="h1" sx={desktop ? undefined : visuallyHidden}>
           Livro-caixa
         </Typography>
-        <Stack
-          direction="row"
-          useFlexGap
-          sx={{
-            display: { xs: 'grid', sm: 'flex' },
-            gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
-            gap: 2,
-            flexWrap: 'wrap',
-          }}
-        >
-          <Button
-            variant={history.query.stricken ? 'contained' : 'outlined'}
-            aria-pressed={!!history.query.stricken}
-            onClick={() => history.setStrickenFilter(!history.query.stricken)}
-          >
-            Lançamentos riscados
-          </Button>
-          <Button
-            variant={reviewingCategories ? 'contained' : 'outlined'}
-            aria-pressed={reviewingCategories}
-            sx={{ minHeight: { xs: eoraTokens.touchTarget } }}
-            onClick={() => {
-              setCategoryReviewed(false);
-              history.setPendingCategoryReview(!reviewingCategories);
+        {!desktop && (
+          <>
+            <MonthControls fullMonth month={history.query.month} onChange={history.setMonth} />
+            <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+              <Button
+                variant="outlined"
+                aria-expanded={panel === 'filters'}
+                onClick={() => setPanel(panel === 'filters' ? null : 'filters')}
+              >
+                Filtros
+                {history.query.accountId || history.query.category !== null || history.query.type !== null
+                  ? ' · ativos'
+                  : ''}
+              </Button>
+              <Button
+                ref={actionsButton}
+                variant="outlined"
+                aria-expanded={panel === 'actions'}
+                onClick={() => setPanel(panel === 'actions' ? null : 'actions')}
+              >
+                Ações
+              </Button>
+            </Stack>
+          </>
+        )}
+        {(desktop || panel === 'actions') && (
+          <Stack
+            direction="row"
+            useFlexGap
+            sx={{
+              display: { xs: 'grid', sm: 'flex' },
+              gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+              gap: 2,
+              flexWrap: 'wrap',
             }}
           >
-            Revisar classificações
-          </Button>
-          <Button
-            variant="outlined"
-            aria-haspopup="dialog"
-            disabled={!accountsReady}
-            onClick={() => setDialog({ type: 'create-account' })}
-          >
-            Nova conta
-          </Button>
-          <Button
-            ref={createCategoryButton}
-            variant="outlined"
-            aria-haspopup="dialog"
-            disabled={!categoriesReady}
-            onClick={() => setDialog({ type: 'create-category' })}
-          >
-            Nova categoria
-          </Button>
-        </Stack>
+            <Button
+              variant={history.query.stricken ? 'contained' : 'outlined'}
+              aria-pressed={!!history.query.stricken}
+              onClick={() => history.setStrickenFilter(!history.query.stricken)}
+            >
+              Lançamentos riscados
+            </Button>
+            <Button
+              variant={reviewingCategories ? 'contained' : 'outlined'}
+              aria-pressed={reviewingCategories}
+              sx={{ minHeight: { xs: eoraTokens.touchTarget } }}
+              onClick={() => {
+                setCategoryReviewed(false);
+                history.setPendingCategoryReview(!reviewingCategories);
+              }}
+            >
+              Revisar classificações
+            </Button>
+            <Button
+              variant="outlined"
+              aria-haspopup="dialog"
+              disabled={!accountsReady}
+              onClick={() => setDialog({ type: 'create-account' })}
+            >
+              Nova conta
+            </Button>
+            <Button
+              ref={createCategoryButton}
+              variant="outlined"
+              aria-haspopup="dialog"
+              disabled={!categoriesReady}
+              onClick={() => setDialog({ type: 'create-category' })}
+            >
+              Nova categoria
+            </Button>
+          </Stack>
+        )}
       </Stack>
 
       {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
@@ -263,8 +298,15 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
         </Alert>
       )}
 
-      <Stack spacing={2} component="section" aria-labelledby="history-title">
-        <Typography variant="h6" component="h2" id="history-title" tabIndex={-1} ref={historyHeading}>
+      <Stack spacing={2} useFlexGap component="section" aria-labelledby="history-title">
+        <Typography
+          variant="h6"
+          component="h2"
+          id="history-title"
+          sx={!desktop && !reviewingCategories && !history.query.stricken ? visuallyHidden : undefined}
+          tabIndex={-1}
+          ref={historyHeading}
+        >
           {reviewingCategories
             ? 'Revisão de classificações'
             : history.query.stricken
@@ -281,23 +323,25 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               md: `minmax(0, 1fr) minmax(0, ${eoraTokens.ledger.sidebarWidth})`,
             },
             gridTemplateAreas: {
-              xs: '"filters" "entries" "totals"',
+              xs: desktop || panel === 'filters' ? '"filters" "entries" "totals"' : '"entries" "totals"',
               md: '"entries filters" "entries totals" "entries ."',
             },
             gridTemplateRows: { md: 'auto auto 1fr' },
           }}
         >
-          <HistoryFilters
-            query={history.query}
-            accounts={history.accounts}
-            categories={history.categories}
-            accountsReady={accountsReady}
-            categoriesReady={categoriesReady}
-            onMonthChange={history.setMonth}
-            onAccountChange={history.setAccount}
-            onTypeChange={history.setType}
-            onCategoryChange={history.setCategoryFilter}
-          />
+          {(desktop || panel === 'filters') && (
+            <HistoryFilters
+              query={history.query}
+              accounts={history.accounts}
+              categories={history.categories}
+              accountsReady={accountsReady}
+              categoriesReady={categoriesReady}
+              onMonthChange={desktop ? history.setMonth : undefined}
+              onAccountChange={history.setAccount}
+              onTypeChange={history.setType}
+              onCategoryChange={history.setCategoryFilter}
+            />
+          )}
           <Box sx={{ gridArea: 'entries', minWidth: 0 }} aria-busy={history.historyStatus === 'loading'}>
             {history.historyStatus === 'loading' && (
               <CircularProgress

@@ -6,10 +6,11 @@ import { MonthField } from './MonthField';
 
 interface MonthControlsProps {
   month: string;
+  fullMonth?: boolean;
   onChange(month: string): void;
 }
 
-export function MonthControls({ month, onChange }: MonthControlsProps) {
+export function MonthControls({ month, onChange, fullMonth = false }: MonthControlsProps) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [draft, setDraft] = useState(month);
   const previous = offsetMonth(month, -1);
@@ -25,16 +26,32 @@ export function MonthControls({ month, onChange }: MonthControlsProps) {
         direction="row"
         role="group"
         aria-label="Período"
-        sx={{ alignItems: 'center', flexShrink: 0, '& button': { whiteSpace: 'nowrap', px: 1 } }}
+        sx={{
+          alignItems: 'center',
+          justifyContent: fullMonth ? 'space-between' : undefined,
+          flexShrink: 0,
+          '& button': { whiteSpace: 'nowrap', px: 1 },
+        }}
       >
         {previous && (
           <Button color="inherit" aria-label={monthLabel(previous)} onClick={() => onChange(previous)}>
-            ‹ {monthLabel(previous, false).slice(0, 3)}
+            ‹ {fullMonth ? '' : monthLabel(previous, false).slice(0, 3)}
           </Button>
         )}
         <Button
           color="inherit"
-          aria-label="Escolher mês e ano"
+          sx={
+            fullMonth
+              ? {
+                  typography: 'h4',
+                  fontVariantCaps: 'normal',
+                  letterSpacing: 'normal',
+                  textTransform: 'capitalize',
+                  py: 0,
+                }
+              : undefined
+          }
+          aria-label={fullMonth ? monthLabel(month) + ' · Escolher mês e ano' : 'Escolher mês e ano'}
           aria-haspopup="dialog"
           aria-expanded={Boolean(anchor)}
           onClick={(event) => {
@@ -42,11 +59,11 @@ export function MonthControls({ month, onChange }: MonthControlsProps) {
             setAnchor(event.currentTarget);
           }}
         >
-          {monthLabel(month, false).slice(0, 3)} ▾
+          {fullMonth ? monthLabel(month, false) : monthLabel(month, false).slice(0, 3)} ▾
         </Button>
         {next && (
           <Button color="inherit" aria-label={monthLabel(next)} onClick={() => onChange(next)}>
-            {monthLabel(next, false).slice(0, 3)} ›
+            {fullMonth ? '' : monthLabel(next, false).slice(0, 3)} ›
           </Button>
         )}
       </Stack>

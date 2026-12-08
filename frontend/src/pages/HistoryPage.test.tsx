@@ -29,6 +29,12 @@ async function openNewEntry(user: ReturnType<typeof userEvent.setup>) {
   return within(await screen.findByRole('dialog', { name: 'Novo lançamento' }));
 }
 
+async function chooseHistoryMonth(user: ReturnType<typeof userEvent.setup>, desktop: boolean, month: string) {
+  if (!desktop) await user.click(screen.getByRole('button', { name: /Escolher mês e ano/ }));
+  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: month } });
+  if (!desktop) await user.click(screen.getByRole('button', { name: 'Aplicar mês' }));
+}
+
 function monthlyTotal(label: string) {
   const totals = within(screen.getByRole('region', { name: 'Totais do mês' }));
   return within(totals.getByText(label).closest('div')!).getByRole('definition');
@@ -198,6 +204,7 @@ it.each([true, false])('revisa classificações, com desktop=%s', async (desktop
   });
 
   render(<HistoryPage initialFilters={{ month: '2026-10', type: TransactionType.Income, category: 5 }} />);
+  if (!desktop) await user.click(screen.getByRole('button', { name: 'Ações' }));
   const review = screen.getByRole('button', { name: 'Revisar classificações' });
   await user.click(review);
   expect(review).toHaveAttribute('aria-pressed', 'true');
@@ -233,6 +240,7 @@ it.each([true, false])('revisa classificações, com desktop=%s', async (desktop
   );
   await user.click(review);
   expect(review).toHaveAttribute('aria-pressed', 'false');
+  if (!desktop) await user.click(screen.getByRole('button', { name: /^Filtros/ }));
   expect(screen.getByRole('combobox', { name: 'Filtrar por tipo' })).toHaveTextContent('Receita');
 });
 
@@ -571,7 +579,8 @@ it.each([
     };
   });
   render(<HistoryPage />);
-  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-03' } });
+  await chooseHistoryMonth(user, desktop, '2024-03');
+  if (!desktop) await user.click(screen.getByRole('button', { name: /^Filtros/ }));
   await user.click(await screen.findByRole('combobox', { name: 'Filtrar por conta' }));
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
   await screen.findByRole('button', { name: 'Carregar mais lançamentos' });
@@ -831,6 +840,7 @@ it.each([
     });
 
     render(<HistoryPage />);
+    if (!desktop) await user.click(screen.getByRole('button', { name: 'Ações' }));
     const create = screen.getByRole('button', { name: 'Nova categoria' });
     await waitFor(() => expect(create).toBeEnabled());
     await user.click(create);
@@ -859,7 +869,8 @@ it.each([
       await user.click(screen.getByRole('button', { name: 'Salvar categoria' }));
     }
 
-    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-05' } });
+    await chooseHistoryMonth(user, desktop, '2024-05');
+    if (!desktop) await user.click(screen.getByRole('button', { name: /^Filtros/ }));
     await select('Filtrar por conta', 'Carteira');
     await select('Filtrar por tipo', 'Despesa');
     await select('Filtrar por categoria', 'Sem categoria');

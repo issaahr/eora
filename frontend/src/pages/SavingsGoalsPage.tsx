@@ -9,6 +9,7 @@ import { SavingsContributionForm } from '../components/goals/SavingsContribution
 import { SavingsGoalForm } from '../components/goals/SavingsGoalForm';
 import { useSavingsContributions, useSavingsGoals } from '../hooks/useSavingsGoals';
 import { savingsGoalConflict } from '../services/savingsGoalService';
+import { eoraTokens } from '../theme/eoraTokens';
 import type { SavingsContribution, SavingsGoal } from '../types/savingsGoal';
 import { formatDecimalCurrency } from '../utils/currency';
 import { savingsTransferLabel } from '../utils/savingsTransferLabel';
@@ -52,12 +53,17 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
   }
 
   return (
-    <Stack spacing={2} sx={{ height: '100%' }}>
-      <Stack direction="row" useFlexGap sx={{ gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography ref={heading} tabIndex={-1} id="goal-contributions" component="h2" variant="button">
-          Aportes · {goal.name}
-        </Typography>
-      </Stack>
+    <Stack useFlexGap spacing={2} sx={{ height: '100%' }}>
+      <Typography
+        ref={heading}
+        tabIndex={-1}
+        id="goal-contributions"
+        component="h2"
+        variant="button"
+        sx={{ borderBottom: eoraTokens.summary.panelRule, pb: 1 }}
+      >
+        Aportes · {goal.name}
+      </Typography>
       {result.status === 'loading' && <Typography role="status">Carregando aportes…</Typography>}
       {result.status === 'error' && (
         <Alert severity="error" action={<RetryButton headingId="goal-contributions" onRetry={retry} />}>
@@ -75,7 +81,15 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
                 component="li"
                 direction="row"
                 useFlexGap
-                sx={{ gap: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+                sx={{
+                  gap: 2,
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  py: 2,
+                  borderBottom: 1,
+                  borderColor: 'divider',
+                }}
               >
                 <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   {contribution.transfer && (
@@ -123,12 +137,17 @@ function Contributions({ goal, onChanged }: { goal: SavingsGoal; onChanged(notic
             ))}
           </Stack>
         ))}
-      <Typography color="text.secondary" sx={{ fontStyle: 'italic', pt: 3, flex: 1, alignContent: 'end' }}>
-        Vincule o aporte a uma transferência própria para não duplicar a despesa.
-      </Typography>
-      <Button variant="contained" sx={{ alignSelf: 'start' }} onClick={() => setDialog({})}>
-        Novo aporte
-      </Button>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{ mt: 'auto', pt: 3, alignItems: { xs: 'start', sm: 'end' }, gap: 2 }}
+      >
+        <Typography color="text.secondary" sx={{ fontStyle: 'italic', flex: 1 }}>
+          Vincule o aporte a uma transferência própria para não duplicar a despesa.
+        </Typography>
+        <Button variant="contained" sx={{ flexShrink: 0 }} onClick={() => setDialog({})}>
+          Novo aporte
+        </Button>
+      </Stack>
       {dialog && (
         <SavingsContributionForm
           contribution={dialog.contribution}
@@ -172,18 +191,33 @@ function GoalCard({
 
   return (
     <FramedPanel labelledBy={heading}>
-      <Stack spacing={3}>
+      <Stack spacing={2}>
         <Box sx={{ overflowWrap: 'anywhere' }}>
-          <Stack direction="row" sx={{ gap: 2, alignItems: 'baseline', flexWrap: 'wrap' }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: 'minmax(0,auto) minmax(1em,1fr)',
+                sm: 'minmax(0,auto) minmax(1em,1fr) minmax(0,auto)',
+              },
+              columnGap: 2,
+              alignItems: 'baseline',
+            }}
+          >
             <Typography id={heading} component="h2" sx={{ fontSize: '1.35rem' }}>
               {goal.name}
             </Typography>
-            <Box aria-hidden="true" sx={{ flex: 1, borderBottom: '2px dotted', borderColor: 'text.secondary' }} />
-            <Typography variant="amount">
+            <Box
+              aria-hidden="true"
+              sx={{ flex: 1, borderBottom: eoraTokens.summary.guideRule, borderColor: 'text.secondary' }}
+            />
+            <Typography variant="amount" sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}>
               {formatDecimalCurrency(goal.reservedAmountDecimal)} de {formatDecimalCurrency(goal.targetAmountDecimal)}
             </Typography>
-          </Stack>
-          <Typography color="text.secondary">Prazo em {goal.targetDate.split('-').reverse().join('/')}</Typography>
+          </Box>
+          <Typography color="text.secondary" sx={{ fontStyle: 'italic' }}>
+            Prazo em {goal.targetDate.split('-').reverse().join('/')}
+          </Typography>
         </Box>
         <GoalProgress goal={goal} />
         <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -205,7 +239,7 @@ export function SavingsGoalsPage() {
   const [expandedId, setExpandedId] = useState<number>();
   const [notice, setNotice] = useState('');
   return (
-    <Stack spacing={4}>
+    <Stack spacing={4} sx={{ minWidth: 0 }}>
       <Stack
         direction="row"
         useFlexGap
@@ -221,6 +255,9 @@ export function SavingsGoalsPage() {
             setDialog({});
           }}
         >
+          <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
+            +
+          </Box>{' '}
           Nova meta
         </Button>
       </Stack>
@@ -251,6 +288,7 @@ export function SavingsGoalsPage() {
               <Fragment key={goal.id}>
                 <Box
                   sx={{
+                    minWidth: 0,
                     gridColumn: 1,
                     '& > section': { borderColor: expandedId === goal.id ? 'primary.main' : undefined },
                   }}
@@ -268,6 +306,7 @@ export function SavingsGoalsPage() {
                 {expandedId === goal.id && (
                   <Box
                     sx={{
+                      minWidth: 0,
                       gridColumn: { md: 2 },
                       gridRow: { md: `1 / span ${result.data.length}` },
                       alignSelf: 'stretch',

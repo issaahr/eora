@@ -15,6 +15,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { FramedPanel } from '../components/common/FramedPanel';
 import { MonthControls } from '../components/common/MonthControls';
 import { RetryButton } from '../components/common/RetryButton';
+import { NewMonthBalance, PreviousMonthEntries } from '../components/summary/NewMonthSummary';
 import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryLimits } from '../components/summary/SummaryLimits';
 import { SummaryTotals } from '../components/summary/SummaryTotals';
@@ -24,7 +25,7 @@ import { EoraMark } from '../layout/EoraMark';
 import { eoraTokens } from '../theme/eoraTokens';
 import { uncategorizedLabel } from '../types/history';
 import type { MonthlySummary } from '../types/monthlySummary';
-import { monthLabel, todayInFortaleza } from '../utils/calendar';
+import { monthLabel, offsetMonth, todayInFortaleza } from '../utils/calendar';
 import { formatDecimalCurrency } from '../utils/currency';
 import { historyLink } from '../utils/historyLinks';
 
@@ -43,20 +44,31 @@ function cents(amount: string) {
   return BigInt(amount.replace('.', ''));
 }
 
-function SpendingShare({ data, compact }: { data: MonthlySummary; compact: boolean }) {
+function SpendingShare({ data, compact, isNewMonth }: { data: MonthlySummary; compact: boolean; isNewMonth: boolean }) {
   const income = cents(data.incomeDecimal);
   const percent = income > 0n ? (cents(data.expenseDecimal) * 100n + income / 2n) / income : null;
   return (
     <FramedPanel labelledBy="summary-share">
       <Stack direction="row" sx={{ alignItems: 'center', gap: 3 }}>
         <Box sx={{ flexShrink: 0, alignSelf: compact ? 'flex-start' : 'center' }}>
-          <EoraMark size={compact ? 84 : 120} />
+          <EoraMark size={compact ? 84 : isNewMonth ? 176 : 120} />
         </Box>
         <Stack spacing={1} sx={{ minWidth: 0, flex: 1 }}>
           <Typography component="h2" variant="button" id="summary-share">
             Estresse da casa
           </Typography>
-          {percent === null ? (
+          {isNewMonth ? (
+            <>
+              <Typography variant="h2" component="p">
+                &ndash;
+              </Typography>
+              <Box aria-hidden="true" sx={{ height: eoraTokens.summary.shareBarHeight, border: 1 }} />
+              <Typography sx={{ fontStyle: 'italic' }}>
+                Sem dados em {monthLabel(data.month, false)} ainda.
+                <br />A gata dorme.
+              </Typography>
+            </>
+          ) : percent === null ? (
             <Typography>Sem receita consolidada neste mês.</Typography>
           ) : (
             <>
@@ -253,10 +265,14 @@ export function SummaryPage() {
   const { month, setMonth } = useReportingMonth();
   const currentMonth = todayInFortaleza().slice(0, 7);
   const heading = 'Balanço de ' + monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4));
-  const { result, retry } = useMonthlySummary(month);
+  const { result, retry } = useMonthlySummary(month, currentMonth);
+  const isNewMonth = result.status === 'ready' && result.isNewMonth;
+  const previousMonth = offsetMonth(month, -1);
   const comparison = result.status === 'ready' ? result.data.comparison : null;
 
-  const share = result.status === 'ready' && <SpendingShare data={result.data} compact={mobile} />;
+  const share = result.status === 'ready' && (
+    <SpendingShare data={result.data} compact={mobile} isNewMonth={isNewMonth} />
+  );
   const details = (
     <>
       {result.status === 'ready' && cents(result.data.expenseDecimal) > 0n && <SpendingByCategory data={result.data} />}
@@ -284,7 +300,10 @@ export function SummaryPage() {
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: eoraTokens.summary.columns },
+        gridTemplateColumns: {
+          xs: 'minmax(0, 1fr)',
+          md: isNewMonth ? 'minmax(0, 58fr) minmax(0, 42fr)' : eoraTokens.summary.columns,
+        },
         alignItems: 'start',
         gap: 6,
       }}
@@ -323,7 +342,8 @@ export function SummaryPage() {
                 Não foi possível carregar o resumo do mês.
               </Alert>
             )}
-            {result.status === 'ready' && (
+            {isNewMonth && previousMonth && <NewMonthBalance previousMonth={previousMonth} />}
+            {result.status === 'ready' && !isNewMonth && (
               <>
                 <SummaryTotals data={result.data} compact={mobile} />
                 {cents(result.data.incomeDecimal) === 0n && cents(result.data.expenseDecimal) === 0n && (
@@ -331,16 +351,17 @@ export function SummaryPage() {
                 )}
               </>
             )}
-            {!mobile && details}
+            {!mobile && !isNewMonth && details}
           </Stack>
         </FramedPanel>
         {mobile && share}
-        {mobile && details}
+        {mobile && !isNewMonth && details}
       </Stack>
       <Stack spacing={6} sx={{ minWidth: 0 }}>
         {!mobile && share}
-        {compare && comparison && <SpendingIncreases comparison={comparison} month={month} />}
-        <SummaryLimits month={month} />
+        {isNewMonth && previousMonth && <PreviousMonthEntries month={previousMonth} />}
+        {!isNewMonth && compare && comparison && <SpendingIncreases comparison={comparison} month={month} />}
+        {!isNewMonth && <SummaryLimits month={month} />}
       </Stack>
     </Box>
   );

@@ -73,6 +73,8 @@ No Resumo pessoal, abra o mês no título do celular ou no controle ao lado do t
 
 Resumo, Livro-caixa e Limites usam o mês do endereço, por exemplo `/summary?mes=2026-11`. Os links entre essas telas levam o mês escolhido. Recarregar mantém o mês; Voltar e Avançar recuperam a tela e o mês daquela visita. Endereços antigos com `?month=` continuam válidos. Ao entrar sem mês válido, a aplicação usa o mês atual em Fortaleza.
 
+Quando o mês atual ainda não tem lançamentos ativos, o Resumo mostra os totais zerados, a gata dormindo e até quatro lançamentos do mês anterior. O link de revisão abre esse mês no Livro-caixa. Uma transferência ativa já encerra o estado inicial, mesmo com receitas e despesas zeradas.
+
 Os meses com lançamentos ativos recebem destaque. Meses passados vazios continuam acessíveis. A opção de comparar com o mês anterior controla a exibição das maiores altas de gastos quando a API retorna uma comparação. Esc fecha o seletor e devolve o foco ao botão de abertura.
 
 ### Limites mensais por categoria

@@ -8,7 +8,7 @@ import { api } from '../services/api';
 import type { MonthlySummary } from '../types/monthlySummary';
 import type { SavingsGoal } from '../types/savingsGoal';
 import { TransactionType } from '../types/transaction';
-import { todayInFortaleza } from '../utils/calendar';
+import { offsetMonth, todayInFortaleza } from '../utils/calendar';
 
 vi.mock('../services/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../services/sessionService', () => ({
@@ -127,7 +127,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/savings-goals') return { data: [] };
     if (url === '/api/category-limits/usage') return { data: { items: [] } };
-    if (url === '/api/transaction/history/months') return { data: [11] };
+    if (url === '/api/transaction/history/months') return { data: [11, 12] };
     monthLoads++;
     if (monthLoads === 1) {
       return new Promise<never>((_resolve, reject) => {
@@ -274,4 +274,40 @@ it('leva o mês do Livro-caixa a Limites e recupera a seleção anterior ao volt
   expect(limits).toHaveAttribute('href', '/limits?mes=2026-09');
   await user.click(limits);
   expect(await screen.findByRole('heading', { name: 'Limites de setembro de 2026' })).toBeVisible();
+});
+
+it('abre o estado de início somente no mês atual sem lançamentos ativos e aponta para o livro anterior', async () => {
+  const month = todayInFortaleza().slice(0, 7);
+  const previous = offsetMonth(month, -1)!;
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url.endsWith('/months') || url.endsWith('/savings-goals')) return { data: [] };
+    if (url.endsWith('/paged')) return { data: emptyHistory };
+    if (url.endsWith('/usage')) return { data: { items: [] } };
+    return {
+      data: {
+        ...summary,
+        month: month + '-01',
+        incomeDecimal: '0.00',
+        expenseDecimal: '0.00',
+        netMovementDecimal: '0.00',
+        categories: [],
+        comparison: null,
+      },
+    };
+  });
+  render(
+    <MemoryRouter initialEntries={['/summary?mes=' + month]}>
+      <App />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText('A despensa está vazia.')).toBeVisible();
+  expect(screen.getByRole('link', { name: /Revisar .* no Livro-caixa/ })).toHaveAttribute(
+    'href',
+    '/history?mes=' + previous,
+  );
+  expect(await screen.findByText('Nenhum lançamento neste mês.')).toBeVisible();
+  expect(api.get).toHaveBeenCalledWith(
+    '/api/transaction/history/paged',
+    expect.objectContaining({ params: expect.objectContaining({ month: previous + '-01' }) }),
+  );
 });

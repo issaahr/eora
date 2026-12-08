@@ -22,7 +22,7 @@ import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
 import { forecastEvidenceLabels } from '../../utils/billingMonth';
 import { monthLabel } from '../../utils/calendar';
-import { formatDecimalCurrency } from '../../utils/currency';
+import { EntryAmount } from './EntryAmount';
 
 interface HistoryEntriesProps {
   desktop: boolean;
@@ -194,24 +194,6 @@ function BillingStatus({ transaction }: { transaction: AccountTransaction }) {
       </Typography>
     );
   return transaction.isBillingPending ? <Typography color="warning.main">Fatura pendente</Typography> : null;
-}
-
-function EntryAmount({ transaction }: { transaction: AccountTransaction }) {
-  const isIncome = transaction.type === TransactionType.Income;
-  const isExpense = transaction.type === TransactionType.Expense;
-
-  return (
-    <Typography
-      component="span"
-      variant="amount"
-      color={isIncome ? 'success.main' : isExpense ? eoraTokens.summary.expenseInk : 'text.primary'}
-      sx={{ display: 'inline-block', overflowWrap: 'anywhere', maxWidth: '100%' }}
-    >
-      {isIncome && <span aria-hidden="true">▲ +</span>}
-      {isExpense && <span aria-hidden="true">▼ −</span>}
-      {formatDecimalCurrency(transaction.amountDecimal)}
-    </Typography>
-  );
 }
 
 export function HistoryEntries({

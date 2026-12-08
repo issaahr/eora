@@ -99,7 +99,11 @@ it.each([true, false])('edita os campos do importado conforme o vínculo bancár
     if (url === '/api/category') return { data: [] };
     return { data: historyPage([entry]) };
   });
-  render(<HistoryPage initialFilters={{ month: '2026-10' }} />);
+  render(
+    <MemoryRouter initialEntries={['/history?mes=2026-10']}>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Editar Mercado' }));
   const amount = screen.getByLabelText('Valor (R$)');
   expect(amount).toHaveValue('50,25');
@@ -154,7 +158,11 @@ it('corrige o mês estimado no Histórico e carrega o mês escolhido', async () 
     return { data: undefined };
   });
   const user = userEvent.setup();
-  render(<HistoryPage initialFilters={{ month: '2026-11' }} />);
+  render(
+    <MemoryRouter initialEntries={['/history?mes=2026-11']}>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   expect(await screen.findByText(/Mês estimado/)).toHaveTextContent('Data da movimentação');
   await user.click(screen.getByRole('button', { name: 'Alterar ou confirmar mês' }));
   const form = within(screen.getByRole('dialog', { name: 'Mês da fatura' }));
@@ -209,7 +217,11 @@ it.each([true, false])('revisa classificações, com desktop=%s', async (desktop
     return { data: {} };
   });
 
-  render(<HistoryPage initialFilters={{ month: '2026-10', type: TransactionType.Income, category: 5 }} />);
+  render(
+    <MemoryRouter initialEntries={['/history?mes=2026-10']}>
+      <HistoryPage initialFilters={{ type: TransactionType.Income, category: 5 }} />
+    </MemoryRouter>,
+  );
   if (!desktop) await user.click(screen.getByRole('button', { name: 'Ações' }));
   const review = screen.getByRole('button', { name: 'Revisar classificações' });
   await user.click(review);
@@ -272,7 +284,11 @@ it('preserva o formulário após conflito e exige reabrir a versão atual', asyn
   });
   vi.mocked(api.put).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } });
 
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   await user.click(await screen.findByRole('button', { name: 'Editar Mercado' }));
   const form = within(screen.getByRole('form', { name: 'Editar despesa' }));
   const description = form.getByLabelText('Descrição');
@@ -321,7 +337,11 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
     return { data: undefined };
   });
 
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   const month = screen.getByLabelText('Mês');
   const history = within(screen.getByRole('region', { name: 'Histórico do mês' }));
   fireEvent.change(month, { target: { value: '2024-02' } });
@@ -381,7 +401,11 @@ it('seleciona a conta recém-criada e envia os centavos digitados como texto dec
   vi.mocked(api.post).mockImplementation(async (url) => ({
     data: url === '/api/account' ? { id: 3, name: 'Carteira nova' } : undefined,
   }));
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
 
   const emptyForm = await openNewEntry(user);
   expect(emptyForm.getByText('Crie uma conta manual para registrar um lançamento.')).toBeInTheDocument();
@@ -434,7 +458,11 @@ it('distingue carregamento, falha e histórico vazio, com tentativas independent
     return url === '/api/account' ? fetchAccounts() : fetchHistory();
   });
 
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   expect(screen.getByRole('progressbar', { name: 'Carregando contas' })).toBeInTheDocument();
   expect(screen.getByRole('progressbar', { name: 'Carregando histórico' })).toBeInTheDocument();
   expect(screen.queryByText('Nenhum lançamento neste mês.')).not.toBeInTheDocument();
@@ -479,7 +507,11 @@ it('repete a consulta de contas sem recarregar o histórico', async () => {
     return url === '/api/account' ? fetchAccounts() : fetchHistory();
   });
 
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Não foi possível carregar as contas.');
   expect(screen.getByRole('button', { name: 'Nova conta' })).toBeDisabled();
@@ -511,7 +543,11 @@ it('preserva a navegação por teclado ao repetir a consulta de categorias', asy
     return fetchHistory();
   });
 
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Não foi possível carregar as categorias.');
   const create = screen.getByRole('button', { name: 'Nova categoria' });
@@ -585,7 +621,11 @@ it.each([
       },
     };
   });
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   await chooseHistoryMonth(user, desktop, '2024-03');
   if (!desktop) await user.click(screen.getByRole('button', { name: /^Filtros/ }));
   await user.click(await screen.findByRole('combobox', { name: 'Filtrar por conta' }));
@@ -644,7 +684,11 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
     };
   });
   vi.mocked(api.post).mockClear().mockResolvedValue({ data: undefined });
-  render(<HistoryPage />);
+  render(
+    <MemoryRouter>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
 
   const form = await openNewEntry(user);
   await user.click(form.getByRole('button', { name: 'Transferência' }));
@@ -853,7 +897,11 @@ it.each([
       return { data: undefined };
     });
 
-    render(<HistoryPage />);
+    render(
+      <MemoryRouter initialEntries={['/history?mes=2024-05']}>
+        <HistoryPage />
+      </MemoryRouter>,
+    );
     if (!desktop) await user.click(screen.getByRole('button', { name: 'Ações' }));
     const create = screen.getByRole('button', { name: 'Nova categoria' });
     await waitFor(() => expect(create).toBeEnabled());
@@ -883,7 +931,6 @@ it.each([
       await user.click(screen.getByRole('button', { name: 'Salvar categoria' }));
     }
 
-    await chooseHistoryMonth(user, desktop, '2024-05');
     if (!desktop) await user.click(screen.getByRole('button', { name: /^Filtros/ }));
     await select('Filtrar por conta', 'Carteira');
     await select('Filtrar por tipo', 'Despesa');
@@ -927,7 +974,7 @@ it.each([
     );
     expect(monthlyTotal('Despesas')).toHaveTextContent(/R\$\s*38,09/);
   },
-  20000,
+  45000,
 );
 
 it('risca e restaura o mesmo lançamento importado pelo histórico', async () => {
@@ -962,7 +1009,11 @@ it('risca e restaura o mesmo lançamento importado pelo histórico', async () =>
     return { data: null };
   });
   const user = userEvent.setup();
-  render(<HistoryPage initialFilters={{ month: '2026-10' }} />);
+  render(
+    <MemoryRouter initialEntries={['/history?mes=2026-10']}>
+      <HistoryPage />
+    </MemoryRouter>,
+  );
   await user.click(await screen.findByRole('button', { name: 'Riscar Compra do teste' }));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Riscar' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

@@ -71,11 +71,13 @@ Use uma instância local com PostgreSQL e dados fictícios. Para incluir um regi
 
 No Resumo pessoal, abra o mês no título do celular ou no controle ao lado do título no desktop. **Ano** abre a escolha do ano e volta à grade de meses. Selecionar um mês atualiza o Resumo. **Ir para hoje** usa o mês atual em Fortaleza. A aba **Período** fica indisponível enquanto a API oferece somente o Resumo mensal.
 
+Resumo, Livro-caixa e Limites usam o mês do endereço, por exemplo `/summary?mes=2026-11`. Os links entre essas telas levam o mês escolhido. Recarregar mantém o mês; Voltar e Avançar recuperam a tela e o mês daquela visita. Endereços antigos com `?month=` continuam válidos. Ao entrar sem mês válido, a aplicação usa o mês atual em Fortaleza.
+
 Os meses com lançamentos ativos recebem destaque. Meses passados vazios continuam acessíveis. A opção de comparar com o mês anterior controla a exibição das maiores altas de gastos quando a API retorna uma comparação. Esc fecha o seletor e devolve o foco ao botão de abertura.
 
 ### Limites mensais por categoria
 
-Com uma sessão ativa, abra `/limits`. O seletor começa no mês atual em Fortaleza e atualiza a consulta ao trocar de período. Também é possível abrir um mês diretamente, por exemplo `/limits?month=2026-10`. A entrada pelo Resumo será integrada na HEM-06.
+Com uma sessão ativa, abra `/limits`. O seletor começa no mês atual em Fortaleza e atualiza a consulta ao trocar de período. Também é possível abrir um mês diretamente, por exemplo `/limits?mes=2026-10`.
 
 Se o navegador apresentar um campo de texto para o mês, digite no formato `AAAA-MM`. A consulta muda quando o valor está completo e válido.
 
@@ -85,7 +87,7 @@ Use **Novo limite** para escolher uma categoria sem teto e informar o valor em r
 
 Use um PostgreSQL descartável com dados fictícios e repita o fluxo em desktop e celular.
 
-1. Crie as categorias **Mercado** e **Transporte** no Livro-caixa. Em `/limits?month=2026-10`, crie tetos de R$ 500 e R$ 200. Confira os estados vazio e de carregamento e repita a consulta após uma falha de rede simulada. Tente salvar um valor com três casas decimais.
+1. Crie as categorias **Mercado** e **Transporte** no Livro-caixa. Em `/limits?mes=2026-10`, crie tetos de R$ 500 e R$ 200. Confira os estados vazio e de carregamento e repita a consulta após uma falha de rede simulada. Tente salvar um valor com três casas decimais.
 2. Classifique R$ 450 em despesas de Mercado no mês e confira R$ 50 restantes. Acrescente R$ 100 em despesas e confira R$ 50 excedidos. Em novembro, o teto é o mesmo e o gasto começa em zero.
 3. Volte para outubro. Recategorize a despesa de R$ 100 para Transporte no Livro-caixa e confira os dois limites. Uma transferência própria fica fora do gasto. Use a [carga relacional do cartão](../backend/README.md#verificação-relacional-de-faturas) para conferir compras que caem em meses posteriores.
 4. Edite um teto e confira o novo valor em ambos os meses. Cancele uma exclusão, depois confirme e veja o teto desaparecer nos dois meses. Confira que os lançamentos continuam no Livro-caixa.

@@ -4,6 +4,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { useCategoryLimitUsage } from '../../hooks/useCategoryLimits';
 import { eoraTokens } from '../../theme/eoraTokens';
 import { formatDecimalCurrency } from '../../utils/currency';
+import { monthlyLink } from '../../utils/reportingMonth';
 import { FramedPanel } from '../common/FramedPanel';
 import { RetryButton } from '../common/RetryButton';
 import { LimitConsumption } from '../limits/LimitConsumption';
@@ -58,7 +59,7 @@ export function SummaryLimits({ month }: { month: string }) {
               ))}
             </Stack>
           ))}
-        <Link component={RouterLink} to={`/limits?month=${month}`} sx={{ alignSelf: 'flex-start' }}>
+        <Link component={RouterLink} to={monthlyLink('/limits', month)} sx={{ alignSelf: 'flex-start' }}>
           Gerenciar limites
         </Link>
       </Stack>

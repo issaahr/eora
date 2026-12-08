@@ -10,7 +10,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
 import { MonthControls } from '../components/common/MonthControls';
@@ -19,11 +19,12 @@ import { SummaryGoals } from '../components/summary/SummaryGoals';
 import { SummaryLimits } from '../components/summary/SummaryLimits';
 import { SummaryTotals } from '../components/summary/SummaryTotals';
 import { useMonthlySummary } from '../hooks/useMonthlySummary';
+import { useReportingMonth } from '../hooks/useReportingMonth';
 import { EoraMark } from '../layout/EoraMark';
 import { eoraTokens } from '../theme/eoraTokens';
 import { uncategorizedLabel } from '../types/history';
 import type { MonthlySummary } from '../types/monthlySummary';
-import { isCalendarMonth, monthLabel, todayInFortaleza } from '../utils/calendar';
+import { monthLabel, todayInFortaleza } from '../utils/calendar';
 import { formatDecimalCurrency } from '../utils/currency';
 import { historyLink } from '../utils/historyLinks';
 
@@ -249,10 +250,8 @@ function SpendingIncreases({
 export function SummaryPage() {
   const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [compare, setCompare] = useState(true);
-  const [search, setSearch] = useSearchParams();
-  const requestedMonth = search.get('month');
+  const { month, setMonth } = useReportingMonth();
   const currentMonth = todayInFortaleza().slice(0, 7);
-  const month = isCalendarMonth(requestedMonth) ? requestedMonth : currentMonth;
   const heading = 'Balanço de ' + monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4));
   const { result, retry } = useMonthlySummary(month);
   const comparison = result.status === 'ready' ? result.data.comparison : null;
@@ -277,9 +276,7 @@ export function SummaryPage() {
       latestMonth={currentMonth}
       comparison={{ enabled: compare, available: !!comparison, onChange: setCompare }}
       month={month}
-      onChange={(value) => {
-        if (value !== month) setSearch({ month: value });
-      }}
+      onChange={setMonth}
     />
   );
 

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -116,7 +116,7 @@ it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async 
   expect(limits).toHaveTextContent(/5,35 excedidos/);
   expect(within(limits).getByRole('link', { name: 'Gerenciar limites' })).toHaveAttribute(
     'href',
-    `/limits?month=${todayInFortaleza().slice(0, 7)}`,
+    `/limits?mes=${todayInFortaleza().slice(0, 7)}`,
   );
 });
 
@@ -246,4 +246,32 @@ it.each([
     ),
   );
   expect(screen.getByRole('heading', { level: 1, name: /Balanço de novembro/ })).toBeVisible();
+});
+
+it('leva o mês do Livro-caixa a Limites e recupera a seleção anterior ao voltar', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (url === '/api/transaction/history/insights') return { data: summary };
+    if (url === '/api/category-limits/usage') return { data: { items: [] } };
+    if (url === '/api/transaction/history/paged') return { data: emptyHistory };
+    return { data: [] };
+  });
+  render(
+    <MemoryRouter initialEntries={['/summary?month=2026-11']}>
+      <App />
+      <BackButton />
+    </MemoryRouter>,
+  );
+  await user.click(await screen.findByRole('link', { name: 'Livro-caixa' }));
+  const field = await screen.findByLabelText('Mês');
+  expect(field).toHaveValue('2026-11');
+  fireEvent.change(field, { target: { value: '2026-10' } });
+  await user.click(screen.getByRole('button', { name: 'Voltar no navegador' }));
+  await waitFor(() => expect(field).toHaveValue('2026-11'));
+  fireEvent.change(field, { target: { value: '2026-09' } });
+  await user.click(screen.getByRole('link', { name: 'Resumo' }));
+  const limits = await screen.findByRole('link', { name: 'Gerenciar limites' });
+  expect(limits).toHaveAttribute('href', '/limits?mes=2026-09');
+  await user.click(limits);
+  expect(await screen.findByRole('heading', { name: 'Limites de setembro de 2026' })).toBeVisible();
 });

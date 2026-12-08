@@ -1,6 +1,6 @@
 import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -9,18 +9,18 @@ import { RetryButton } from '../components/common/RetryButton';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
+import { useReportingMonth } from '../hooks/useReportingMonth';
 import { isCategoryLimitConflict, isStaleCategoryLimit } from '../services/categoryLimitService';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
-import { isCalendarMonth, monthLabel, todayInFortaleza } from '../utils/calendar';
+import { monthLabel } from '../utils/calendar';
+import { monthlyLink } from '../utils/reportingMonth';
 
 type LimitDialog =
   { type: 'create'; refreshOnClose?: boolean } | { type: 'edit' | 'remove'; limit: CategoryLimitUsage };
 
 export function CategoryLimitsPage() {
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'), { noSsr: true });
-  const [search, setSearch] = useSearchParams();
-  const selectedMonth = search.get('month');
-  const month = isCalendarMonth(selectedMonth) ? selectedMonth : todayInFortaleza().slice(0, 7);
+  const { month, setMonth } = useReportingMonth();
   const { usage, catalog, retryUsage, retryCatalog, saveLimit, removeLimit } = useCategoryLimits(month);
   const [dialog, setDialog] = useState<LimitDialog>();
   const [removing, setRemoving] = useState(false);
@@ -77,7 +77,7 @@ export function CategoryLimitsPage() {
         sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 3 }}
       >
         <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-          <Button component={RouterLink} to={`/summary?month=${month}`}>
+          <Button component={RouterLink} to={monthlyLink('/summary', month)}>
             ‹ Resumo
           </Button>
           <Typography ref={title} tabIndex={-1} id="category-limits-title" component="h1" variant="h1">
@@ -85,7 +85,7 @@ export function CategoryLimitsPage() {
           </Typography>
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3 }}>
-          <MonthControls month={month} onChange={(value) => value !== month && setSearch({ month: value })} />
+          <MonthControls month={month} onChange={setMonth} />
           <Button
             variant="contained"
             disabled={!!dialog || usage.status !== 'ready' || available.length === 0}

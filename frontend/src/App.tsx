@@ -13,10 +13,26 @@ import { SignInPage } from './pages/SignInPage';
 import { SummaryPage } from './pages/SummaryPage';
 import { theme } from './theme';
 import { historyLinkFilters } from './utils/historyLinks';
+import { reportingMonth, withReportingMonth } from './utils/reportingMonth';
 
 function HistoryRoute() {
   const [search] = useSearchParams();
-  return <HistoryPage key={search.toString()} initialFilters={historyLinkFilters(search)} />;
+  const filters = historyLinkFilters(search);
+  return <HistoryPage key={JSON.stringify(filters)} initialFilters={filters} />;
+}
+
+function MonthlyRoute() {
+  const location = useLocation();
+  const [search] = useSearchParams();
+  const month = reportingMonth(search);
+  if (search.getAll('mes').length === 1 && search.get('mes') === month && !search.has('month')) return <Outlet />;
+  return (
+    <Navigate
+      replace
+      state={location.state}
+      to={{ pathname: location.pathname, search: withReportingMonth(search, month).toString(), hash: location.hash }}
+    />
+  );
 }
 
 function RequireSession({ result }: { result: UserSessionResult }) {
@@ -73,7 +89,9 @@ function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
           <Route element={<RequireSession result={session.result} />}>
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
-              <Route path="/history" element={<HistoryRoute />} />
+              <Route element={<MonthlyRoute />}>
+                <Route path="/history" element={<HistoryRoute />} />
+              </Route>
               <Route path="/person" element={<Navigate to="/history" replace />} />
               <Route path="/transactions" element={<Navigate to="/history" replace />} />
               <Route path="/transactions/:personId" element={<Navigate to="/history" replace />} />
@@ -92,9 +110,11 @@ function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
                   />
                 }
               />
-              <Route path="/summary" element={<SummaryPage />} />
+              <Route element={<MonthlyRoute />}>
+                <Route path="/summary" element={<SummaryPage />} />
+                <Route path="/limits" element={<CategoryLimitsPage />} />
+              </Route>
               <Route path="/goals" element={<SavingsGoalsPage />} />
-              <Route path="/limits" element={<CategoryLimitsPage />} />
             </Route>
           </Route>
         </Routes>

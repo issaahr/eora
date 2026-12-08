@@ -1,10 +1,11 @@
 import { Alert, AppBar, Box, Button, Container, Link, Toolbar } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
 import { useState } from 'react';
-import { Link as RouterLink, NavLink, Outlet, useMatch } from 'react-router-dom';
+import { Link as RouterLink, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { eoraTokens } from '../theme/eoraTokens';
+import { monthlyLink, reportingMonth } from '../utils/reportingMonth';
 import { EoraBrand } from './EoraBrand';
 
 const navigation = [
@@ -32,6 +33,8 @@ export function AppLayout({
   demo?: boolean;
   children?: React.ReactNode;
 }) {
+  const location = useLocation();
+  const month = reportingMonth(new URLSearchParams(location.search));
   const inLimits = useMatch('/limits');
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -92,7 +95,7 @@ export function AppLayout({
           >
             <Link
               component={RouterLink}
-              to={demo ? '/demo/summary' : '/'}
+              to={demo ? '/demo/summary' : monthlyLink('/summary', month)}
               aria-label="Eora, início"
               color="text.primary"
               variant="h4"
@@ -124,7 +127,7 @@ export function AppLayout({
                   key={to}
                   data-section-active={to === '/summary' && inLimits ? true : undefined}
                   component={NavLink}
-                  to={demo ? `/demo${to}` : to}
+                  to={demo ? `/demo${to}` : to === '/summary' || to === '/history' ? monthlyLink(to, month) : to}
                   end
                   variant="button"
                   underline="none"

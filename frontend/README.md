@@ -63,7 +63,7 @@ Ao paginar por teclado, o foco segue para a página carregada. Se a consulta fal
 Use uma instância local com PostgreSQL e dados fictícios. Para incluir um registro que simula a origem importada antes de os importadores estarem disponíveis, siga o [exemplo do backend](../backend/README.md#verificação-relacional-da-classificação).
 
 1. No desktop e no celular, crie duas categorias. Tente cadastrar novamente um dos nomes e confira a mensagem de duplicidade no diálogo.
-2. Combine o mês e a conta de teste com **Despesa** e **Sem categoria**. Acesse a segunda página e confirme que os totais são iguais aos da primeira. No desktop, ative a paginação com Enter e confira se o foco segue para a página atual.
+2. Combine o mês e a conta de teste com **Despesa** e **Sem categoria**. Role dentro da moldura até o fim da lista ou acione **Carregar mais lançamentos** pelo teclado. Confira que os registros anteriores permanecem na lista, os próximos aparecem abaixo e os totais continuam representando todo o período filtrado.
 3. Use a categoria exibida na linha para classificar um lançamento manual e o registro que simula a importação. Confira se cada lançamento sai de **Sem categoria**, aparece na categoria escolhida e altera os totais dos filtros correspondentes. Troque a categoria e depois salve como **Sem categoria** para limpar.
 4. Simule uma falha de rede na consulta ao histórico e use **Tentar novamente** após restaurar a conexão. Confira se o histórico mantém filtro e página. Se apenas o catálogo falhar, o histórico continua disponível. Ao repetir a consulta do catálogo por teclado, o foco segue para **Nova categoria** quando ela volta a ficar disponível.
 

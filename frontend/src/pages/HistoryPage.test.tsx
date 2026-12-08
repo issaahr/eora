@@ -7,7 +7,7 @@ import { App } from '../App';
 import { api } from '../services/api';
 import type { AccountTransaction, HistoryQuery, ManualTransactionRequest, MonthlyHistory } from '../types/history';
 import { TransactionType } from '../types/transaction';
-import { todayInFortaleza } from '../utils/calendar';
+import { monthLabel, todayInFortaleza } from '../utils/calendar';
 import { HistoryPage } from './HistoryPage';
 
 vi.mock('../services/api', () => ({
@@ -30,9 +30,15 @@ async function openNewEntry(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function chooseHistoryMonth(user: ReturnType<typeof userEvent.setup>, desktop: boolean, month: string) {
-  if (!desktop) await user.click(screen.getByRole('button', { name: /Escolher mês e ano/ }));
-  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: month } });
-  if (!desktop) await user.click(screen.getByRole('button', { name: 'Aplicar mês' }));
+  if (desktop) {
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: month } });
+    return;
+  }
+  await user.click(screen.getByRole('button', { name: /Escolher mês e ano/ }));
+  const picker = within(screen.getByRole('dialog', { name: 'Escolher mês e ano' }));
+  await user.click(picker.getByRole('tab', { name: 'Ano' }));
+  await user.click(picker.getByRole('button', { name: month.slice(0, 4) }));
+  await user.click(picker.getByRole('button', { name: monthLabel(month) }));
 }
 
 function monthlyTotal(label: string) {
@@ -552,6 +558,7 @@ it.each([
     isManualTransfer: true,
   };
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/transaction/history/months') return { data: [3, 5] };
     if (url === '/api/category') return { data: [] };
     if (url === '/api/account')
       return {
@@ -811,6 +818,7 @@ it.each([
     const initialCategory = { id: 2, name: 'Compras' };
     const newCategory = { id: 3, name: 'Mercado' };
     vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url === '/api/transaction/history/months') return { data: [3, 5] };
       if (url === '/api/category') return { data: [initialCategory, { id: 4, name: 'Sem categoria' }] };
       if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
       const query = config?.params as Pick<HistoryQuery, 'month' | 'accountId'> & {

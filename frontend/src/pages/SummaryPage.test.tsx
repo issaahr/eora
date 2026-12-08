@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -127,6 +127,7 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/savings-goals') return { data: [] };
     if (url === '/api/category-limits/usage') return { data: { items: [] } };
+    if (url === '/api/transaction/history/months') return { data: [11] };
     monthLoads++;
     if (monthLoads === 1) {
       return new Promise<never>((_resolve, reject) => {
@@ -164,8 +165,11 @@ it('mostra carregamento, erro, nova tentativa e mês sem receitas ou despesas', 
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Escolher mês e ano' }));
   const picker = await screen.findByRole('dialog', { name: 'Escolher mês e ano' });
-  fireEvent.change(within(picker).getByLabelText('Mês'), { target: { value: '2026-12' } });
-  await user.click(within(picker).getByRole('button', { name: 'Aplicar mês' }));
+  expect(within(picker).getByRole('tab', { name: 'Período' })).toBeDisabled();
+  await user.click(within(picker).getByRole('checkbox', { name: 'Comparar com outubro' }));
+  await user.click(within(picker).getByRole('tab', { name: 'Ano' }));
+  await user.click(within(picker).getByRole('button', { name: '2026' }));
+  await user.click(within(picker).getByRole('button', { name: 'dezembro de 2026' }));
 
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/0,00/);
   expect(screen.getByText('Sem receita consolidada neste mês.')).toBeVisible();

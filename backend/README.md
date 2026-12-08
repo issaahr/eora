@@ -574,3 +574,7 @@ Em um espaço de teste, importe duas compras fictícias e consulte o Livro-caixa
 | Restaurar a mesma linha | `PUT /api/transaction/42/stricken` com `{"isStricken":false}` |
 
 O sucesso retorna 204. Uma versão desatualizada que alteraria o estado retorna 409. Uma transferência vinculada a um aporte exige desvinculação antes de riscar. Na releitura, uma referência já identificada conserva a decisão. Uma possível correspondência com um lançamento riscado aparece na revisão de importação para confirmação. A restauração preserva a categoria e a identidade originais.
+
+### Meses do seletor
+
+Com uma sessão autenticada e lançamentos fictícios ativos em outubro e novembro de 2026, consulte `GET /api/transaction/history/months?year=2026`. A resposta é `[10,11]`. A lista usa o mês de competência do Livro-caixa em todas as contas do espaço pessoal. Um ano sem lançamentos retorna `[]`. Ano ausente ou fora de 1 a 9999 retorna HTTP 400.

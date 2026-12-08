@@ -861,6 +861,10 @@ public sealed partial class ImportReconciliationTests
         Assert.NotEqual(initial.Batch.Id, (await RunAsync(secondClient, 1)).Batch.Id);
 
         var period = initial.Items[0].Date;
+        var calendar = await firstClient.GetFromJsonAsync<int[]>($"/api/transaction/history/months?year={period.Year}");
+        Assert.Contains(period.Month, calendar!);
+        using var invalidYear = await firstClient.GetAsync("/api/transaction/history/months?year=0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidYear.StatusCode);
         var (accountId, categoryId) = await InWorkspaceAsync(factory, first.Workspace.Id, async services =>
         {
             var account = await services.GetRequiredService<IAccountService>()

@@ -8,3 +8,8 @@ export async function getMonthlySummary(month: string, signal: AbortSignal): Pro
   });
   return data;
 }
+
+export async function getLedgerMonths(year: number, signal: AbortSignal): Promise<number[]> {
+  const { data } = await api.get<number[]>('/api/transaction/history/months', { params: { year }, signal });
+  return data;
+}

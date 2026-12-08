@@ -67,6 +67,12 @@ Use uma instância local com PostgreSQL e dados fictícios. Para incluir um regi
 3. Use a categoria exibida na linha para classificar um lançamento manual e o registro que simula a importação. Confira se cada lançamento sai de **Sem categoria**, aparece na categoria escolhida e altera os totais dos filtros correspondentes. Troque a categoria e depois salve como **Sem categoria** para limpar.
 4. Simule uma falha de rede na consulta ao histórico e use **Tentar novamente** após restaurar a conexão. Confira se o histórico mantém filtro e página. Se apenas o catálogo falhar, o histórico continua disponível. Ao repetir a consulta do catálogo por teclado, o foco segue para **Nova categoria** quando ela volta a ficar disponível.
 
+### Seletor de mês
+
+No Resumo pessoal, abra o mês no título do celular ou no controle ao lado do título no desktop. **Ano** abre a escolha do ano e volta à grade de meses. Selecionar um mês atualiza o Resumo. **Ir para hoje** usa o mês atual em Fortaleza. A aba **Período** fica indisponível enquanto a API oferece somente o Resumo mensal.
+
+Os meses com lançamentos ativos recebem destaque. Meses passados vazios continuam acessíveis. A opção de comparar com o mês anterior controla a exibição das maiores altas de gastos quando a API retorna uma comparação. Esc fecha o seletor e devolve o foco ao botão de abertura.
+
 ### Limites mensais por categoria
 
 Com uma sessão ativa, abra `/limits`. O seletor começa no mês atual em Fortaleza e atualiza a consulta ao trocar de período. Também é possível abrir um mês diretamente, por exemplo `/limits?month=2026-10`. A entrada pelo Resumo será integrada na HEM-06.

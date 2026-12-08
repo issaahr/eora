@@ -6,7 +6,9 @@ import { formatDecimalCurrency } from '../../utils/currency';
 
 export function SummaryTotals({
   data,
+  compact = false,
 }: {
+  compact?: boolean;
   data: Pick<MonthlySummary, 'incomeDecimal' | 'expenseDecimal' | 'netMovementDecimal'>;
 }) {
   const rows = [
@@ -14,18 +16,25 @@ export function SummaryTotals({
     { label: 'Despesas', amount: data.expenseDecimal, color: eoraTokens.summary.expenseInk, symbol: '▼' },
   ];
 
+  if (compact)
+    rows.push({ label: 'Saldo do período', amount: data.netMovementDecimal, color: 'text.primary', symbol: '' });
+
   return (
     <Box component="section" aria-label="Totais do mês">
-      <Typography component="h2" variant="button">
-        Movimentação líquida
-      </Typography>
-      <Typography
-        component="p"
-        variant="amount"
-        sx={{ fontSize: '2rem', fontWeight: 700, mb: 2, overflowWrap: 'anywhere' }}
-      >
-        {formatDecimalCurrency(data.netMovementDecimal)}
-      </Typography>
+      {!compact && (
+        <>
+          <Typography component="h2" variant="button">
+            Movimentação líquida
+          </Typography>
+          <Typography
+            component="p"
+            variant="amount"
+            sx={{ fontSize: '2rem', fontWeight: 700, mb: 2, overflowWrap: 'anywhere' }}
+          >
+            {formatDecimalCurrency(data.netMovementDecimal)}
+          </Typography>
+        </>
+      )}
       <Stack component="dl" spacing={2} sx={{ m: 0 }}>
         {rows.map(({ label, amount, color, symbol }) => (
           <Box

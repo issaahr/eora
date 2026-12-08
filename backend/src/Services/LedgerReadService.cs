@@ -14,6 +14,12 @@ namespace Eora.Api.Services;
 public sealed class LedgerReadService(AppDbContext context) : ILedgerReadService
 {
     /// <inheritdoc />
+    public Task<int[]> GetLedgerMonthsAsync(int year, CancellationToken cancellationToken)
+        => LedgerQueries.ForMonths(context, new DateOnly(year, 1, 1), new DateOnly(year, 12, 1))
+            .Select(t => (t.ReviewedBillingMonth ?? t.BillingDueDate ?? t.BillingForecastMonth ?? t.TransactionDate)!.Value.Month)
+            .Distinct().OrderBy(month => month).ToArrayAsync(cancellationToken);
+
+    /// <inheritdoc />
     public async Task<MonthlyInsightsResponse> GetMonthlyInsightsAsync(DateOnly month, CancellationToken cancellationToken)
     {
         DateOnly previousMonth = month == DateOnly.MinValue ? month : month.AddMonths(-1);

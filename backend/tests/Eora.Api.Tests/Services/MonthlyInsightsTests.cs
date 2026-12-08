@@ -37,6 +37,10 @@ public sealed class MonthlyInsightsTests
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
 
+        var ledger = new LedgerReadService(context);
+        Assert.Empty(await ledger.GetLedgerMonthsAsync(2026, default));
+        Assert.Equal(new[] { 1, 2, 3 }, await ledger.GetLedgerMonthsAsync(2027, default));
+
         CategoryLimitService limits = new(context);
         TransactionService transactions = new(context);
         foreach ((DateOnly month, string expected) in new[]

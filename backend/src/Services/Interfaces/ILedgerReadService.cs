@@ -6,6 +6,12 @@ namespace Eora.Api.Services.Interfaces;
 /// <summary>Consulta o Livro-caixa e os agregados mensais do espaço pessoal.</summary>
 public interface ILedgerReadService
 {
+    /// <summary>Lista os meses com lançamentos ativos pela competência usada no Livro-caixa.</summary>
+    /// <param name="year">Ano-calendário consultado.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Meses distintos em ordem crescente.</returns>
+    Task<int[]> GetLedgerMonthsAsync(int year, CancellationToken cancellationToken);
+
     /// <summary>
     /// Consolida receitas, despesas e gastos por categoria e compara com o mês anterior.
     /// </summary>

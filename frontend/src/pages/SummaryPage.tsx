@@ -1,4 +1,15 @@
-import { Alert, Box, CircularProgress, LinearProgress, Link, Stack, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  CircularProgress,
+  LinearProgress,
+  Link,
+  Stack,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material';
+import { useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 
 import { FramedPanel } from '../components/common/FramedPanel';
@@ -31,13 +42,15 @@ function cents(amount: string) {
   return BigInt(amount.replace('.', ''));
 }
 
-function SpendingShare({ data }: { data: MonthlySummary }) {
+function SpendingShare({ data, compact }: { data: MonthlySummary; compact: boolean }) {
   const income = cents(data.incomeDecimal);
   const percent = income > 0n ? (cents(data.expenseDecimal) * 100n + income / 2n) / income : null;
   return (
     <FramedPanel labelledBy="summary-share">
       <Stack direction="row" sx={{ alignItems: 'center', gap: 3 }}>
-        <EoraMark size={120} />
+        <Box sx={{ flexShrink: 0, alignSelf: compact ? 'flex-start' : 'center' }}>
+          <EoraMark size={compact ? 84 : 120} />
+        </Box>
         <Stack spacing={1} sx={{ minWidth: 0, flex: 1 }}>
           <Typography component="h2" variant="button" id="summary-share">
             Estresse da casa
@@ -234,12 +247,41 @@ function SpendingIncreases({
 }
 
 export function SummaryPage() {
+  const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
+  const [compare, setCompare] = useState(true);
   const [search, setSearch] = useSearchParams();
   const requestedMonth = search.get('month');
   const currentMonth = todayInFortaleza().slice(0, 7);
   const month = isCalendarMonth(requestedMonth) ? requestedMonth : currentMonth;
+  const heading = 'Balanço de ' + monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4));
   const { result, retry } = useMonthlySummary(month);
   const comparison = result.status === 'ready' ? result.data.comparison : null;
+
+  const share = result.status === 'ready' && <SpendingShare data={result.data} compact={mobile} />;
+  const details = (
+    <>
+      {result.status === 'ready' && cents(result.data.expenseDecimal) > 0n && <SpendingByCategory data={result.data} />}
+      <SummaryGoals />
+      <Box component="footer">
+        <Link component={RouterLink} to={historyLink(month)} color="text.secondary" sx={ledgerLinkSx}>
+          Ver Livro-caixa do mês
+        </Link>
+      </Box>
+    </>
+  );
+
+  const controls = (
+    <MonthControls
+      fullMonth={mobile}
+      heading={mobile ? { id: 'summary-title', label: heading } : undefined}
+      latestMonth={currentMonth}
+      comparison={{ enabled: compare, available: !!comparison, onChange: setCompare }}
+      month={month}
+      onChange={(value) => {
+        if (value !== month) setSearch({ month: value });
+      }}
+    />
+  );
 
   return (
     <Box
@@ -250,31 +292,29 @@ export function SummaryPage() {
         gap: 6,
       }}
     >
-      <Stack spacing={6} sx={{ minWidth: 0 }}>
+      <Stack spacing={{ xs: 3, sm: 6 }} sx={{ minWidth: 0 }}>
+        {mobile && controls}
         <FramedPanel labelledBy="summary-title">
           <Stack spacing={2}>
-            <Stack
-              component="header"
-              direction={{ xs: 'column', sm: 'row' }}
-              sx={{
-                gap: 1,
-                alignItems: { sm: 'center' },
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                pb: 2,
-                ...sectionRule,
-              }}
-            >
-              <Typography component="h1" variant="h1" id="summary-title" tabIndex={-1}>
-                Balanço de {monthLabel(month, month.slice(0, 4) !== currentMonth.slice(0, 4))}
-              </Typography>
-              <MonthControls
-                month={month}
-                onChange={(value) => {
-                  if (value !== month) setSearch({ month: value });
+            {!mobile && (
+              <Stack
+                component="header"
+                direction={{ xs: 'column', sm: 'row' }}
+                sx={{
+                  gap: 1,
+                  alignItems: { sm: 'center' },
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  pb: 2,
+                  ...sectionRule,
                 }}
-              />
-            </Stack>
+              >
+                <Typography component="h1" variant="h1" id="summary-title" tabIndex={-1}>
+                  {heading}
+                </Typography>
+                {controls}
+              </Stack>
+            )}
             {result.status === 'loading' && (
               <Stack role="status" direction="row" sx={{ alignItems: 'center', gap: 3 }}>
                 <CircularProgress size={20} aria-hidden="true" />
@@ -288,25 +328,21 @@ export function SummaryPage() {
             )}
             {result.status === 'ready' && (
               <>
-                <SummaryTotals data={result.data} />
+                <SummaryTotals data={result.data} compact={mobile} />
                 {cents(result.data.incomeDecimal) === 0n && cents(result.data.expenseDecimal) === 0n && (
                   <Typography>Nenhuma receita ou despesa consolidada neste mês.</Typography>
                 )}
-                {cents(result.data.expenseDecimal) > 0n && <SpendingByCategory data={result.data} />}
               </>
             )}
-            <SummaryGoals />
-            <Box component="footer">
-              <Link component={RouterLink} to={historyLink(month)} color="text.secondary" sx={ledgerLinkSx}>
-                Ver Livro-caixa do mês
-              </Link>
-            </Box>
+            {!mobile && details}
           </Stack>
         </FramedPanel>
+        {mobile && share}
+        {mobile && details}
       </Stack>
       <Stack spacing={6} sx={{ minWidth: 0 }}>
-        {result.status === 'ready' && <SpendingShare data={result.data} />}
-        {comparison && <SpendingIncreases comparison={comparison} month={month} />}
+        {!mobile && share}
+        {compare && comparison && <SpendingIncreases comparison={comparison} month={month} />}
         <SummaryLimits month={month} />
       </Stack>
     </Box>

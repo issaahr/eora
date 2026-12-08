@@ -1,6 +1,7 @@
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack } from '@mui/material';
-import { type FormEventHandler, type ReactNode, useEffect, useId, useState } from 'react';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Stack } from '@mui/material';
+import { type FormEventHandler, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
+import { eoraTokens } from '../../theme/eoraTokens';
 import { FramedPanel } from './FramedPanel';
 
 interface FormDialogProps {
@@ -37,32 +38,45 @@ export function FormDialog({
     [opener],
   );
   const titleId = useId();
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const inlineContainer = useRef<HTMLDivElement>(null);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && document.activeElement === inlineContainer.current) submitButton.current?.focus();
+    wasBusy.current = busy;
+  }, [busy]);
 
   const form = (
     <Box
       component="form"
       aria-labelledby={titleId}
       aria-busy={busy}
-      onSubmit={onSubmit}
+      onSubmit={(event) => {
+        // Mantenha o foco no painel enquanto os controles ficam desativados.
+        inlineContainer.current?.focus();
+        onSubmit(event);
+      }}
       noValidate
       sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}
     >
-      <DialogTitle component="h2" id={titleId}>
+      <DialogTitle
+        component="h2"
+        id={titleId}
+        sx={
+          inline ? { typography: 'button', px: 0, pt: 0, pb: 2, borderBottom: eoraTokens.summary.panelRule } : undefined
+        }
+      >
         {title}
       </DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers sx={inline ? { '&.MuiDialogContent-dividers': { px: 0 } } : undefined}>
         <Stack spacing={3}>{children}</Stack>
       </DialogContent>
-      <DialogActions>
+      {busy && <LinearProgress aria-label="Salvando…" sx={{ mx: inline ? 0 : eoraTokens.dialog.inset }} />}
+      <DialogActions sx={inline ? { px: 0, pb: 0 } : undefined}>
         <Button variant="outlined" type="button" onClick={onClose} disabled={busy}>
           Cancelar
         </Button>
-        <Button
-          type="submit"
-          variant="contained"
-          disabled={submitDisabled || busy}
-          startIcon={busy ? <CircularProgress size="1em" color="inherit" aria-hidden="true" /> : undefined}
-        >
+        <Button type="submit" variant="contained" disabled={submitDisabled || busy}>
           {submitLabel}
         </Button>
       </DialogActions>
@@ -73,6 +87,8 @@ export function FormDialog({
     return (
       <FramedPanel labelledBy={titleId}>
         <Box
+          ref={inlineContainer}
+          tabIndex={-1}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !busy && !event.defaultPrevented) onClose();
           }}

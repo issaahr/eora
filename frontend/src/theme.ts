@@ -190,7 +190,13 @@ export const theme = createTheme({
     },
     MuiDialogTitle: {
       styleOverrides: {
-        root: ({ theme }) => ({ ...theme.typography.h3, padding: theme.spacing(eoraTokens.dialog.inset) }),
+        root: ({ theme }) => ({
+          ...theme.typography.h3,
+          fontSize: typography.dialogTitle,
+          textWrap: 'balance',
+          overflowWrap: 'anywhere',
+          padding: theme.spacing(eoraTokens.dialog.inset),
+        }),
       },
     },
     MuiDialogContent: {
@@ -201,11 +207,14 @@ export const theme = createTheme({
       },
     },
     MuiDialogActions: {
+      defaultProps: { disableSpacing: true },
       styleOverrides: {
         root: ({ theme }) => ({
           flexWrap: 'wrap',
-          rowGap: theme.spacing(2),
+          gap: theme.spacing(2),
           padding: theme.spacing(eoraTokens.dialog.inset),
+          '& > .MuiButton-root': { minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
+          [theme.breakpoints.down('sm')]: { '& > .MuiButton-root': { flexGrow: 1 } },
         }),
       },
     },

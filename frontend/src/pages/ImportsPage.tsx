@@ -1,4 +1,4 @@
-import { Alert, Box, Button, CircularProgress, Divider, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
 import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
 
@@ -9,9 +9,10 @@ import { BankSyncPanel } from '../components/imports/BankSyncPanel';
 import { ImportBatchItems } from '../components/imports/ImportBatchItems';
 import { SpreadsheetImportForm } from '../components/imports/SpreadsheetImportForm';
 import { useImports } from '../hooks/useImports';
+import { eoraTokens } from '../theme/eoraTokens';
 import type { ImportReviewRequest } from '../types/imports';
 
-const panelTitle = { pb: 2, borderBottom: '3px double', borderColor: 'text.primary' };
+const panelTitle = { pb: 2, borderBottom: eoraTokens.summary.panelRule, borderColor: 'text.primary' };
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
@@ -101,11 +102,11 @@ export function ImportsPage({
         sx={{
           display: batchId ? 'none' : 'grid',
           gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 57fr) minmax(0, 43fr)' },
-          gap: 6,
+          gap: { xs: 5, md: 6 },
           alignItems: 'start',
         }}
       >
-        <Stack spacing={6} sx={{ minWidth: 0 }}>
+        <Stack spacing={5} sx={{ minWidth: 0 }}>
           {(bankConfigurationUnavailable || pluggyEnabled || personalLinkEnabled || demoEnabled) && (
             <FramedPanel labelledBy="bank-panel-title">
               <Stack spacing={3}>
@@ -185,9 +186,8 @@ export function ImportsPage({
               ) : (
                 <Stack
                   component="ul"
-                  divider={<Divider component="li" />}
                   spacing={2}
-                  sx={{ listStyle: 'none', p: 0, m: 0 }}
+                  sx={{ listStyle: 'none', p: 0, m: 0, '& > li:last-child': { borderBottom: 0 } }}
                 >
                   {list.items.map((batch) => (
                     <Stack
@@ -196,11 +196,16 @@ export function ImportsPage({
                       spacing={1}
                       sx={{ py: 2, borderBottom: 1, borderColor: 'divider' }}
                     >
-                      <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
-                        <Typography>Lote de {dateTime.format(new Date(batch.createdAt))}</Typography>
+                      <Stack
+                        direction="row"
+                        sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+                      >
+                        <Typography component="time" dateTime={batch.createdAt}>
+                          Lote de {dateTime.format(new Date(batch.createdAt))}
+                        </Typography>
                         <Button
                           disabled={imports.busy}
-                          sx={{ flexShrink: 0 }}
+                          sx={{ flexShrink: 0, textDecoration: 'underline', textUnderlineOffset: '0.2em' }}
                           onClick={(event) => {
                             lastBatchButton.current = event.currentTarget;
                             setBatchId(batch.id);
@@ -223,6 +228,9 @@ export function ImportsPage({
                               : 'success.main',
                         }}
                       >
+                        <span aria-hidden="true">
+                          {batch.failureCount ? '×' : batch.reviewCount || batch.pendingCount ? '!' : '✓'}{' '}
+                        </span>
                         {[
                           batch.failureCount > 0 && `${batch.failureCount} com falha`,
                           batch.reviewCount > 0 && `${batch.reviewCount} em revisão`,
@@ -244,12 +252,24 @@ export function ImportsPage({
                 spacing={2}
                 sx={{ justifyContent: 'space-between', pt: 4, flex: 1, alignItems: 'flex-end' }}
               >
-                <Button disabled={imports.busy || page === 1} onClick={() => changePage(page - 1)}>
-                  Anterior
+                <Button
+                  variant="outlined"
+                  aria-label="Anterior"
+                  disabled={imports.busy || page === 1}
+                  onClick={() => changePage(page - 1)}
+                >
+                  ‹
                 </Button>
-                <Typography>Página {page}</Typography>
-                <Button disabled={imports.busy || !list.hasNext} onClick={() => changePage(page + 1)}>
-                  Próxima
+                <Typography color="text.secondary" sx={{ fontStyle: 'italic', alignSelf: 'end', pb: 2 }}>
+                  Página {page}
+                </Typography>
+                <Button
+                  variant="outlined"
+                  aria-label="Próxima"
+                  disabled={imports.busy || !list.hasNext}
+                  onClick={() => changePage(page + 1)}
+                >
+                  ›
                 </Button>
               </Stack>
             )}

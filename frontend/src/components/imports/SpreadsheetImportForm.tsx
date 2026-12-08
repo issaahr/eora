@@ -12,6 +12,8 @@ import {
   TableRow,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import { Fragment, useId, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
@@ -99,6 +101,7 @@ function AccountFields({
 }
 
 function PreviewRows({ rows }: { rows: SpreadsheetRowPreview[] }) {
+  const compact = useMediaQuery(useTheme().breakpoints.down('sm'));
   return (
     <Table
       size="small"
@@ -107,14 +110,15 @@ function PreviewRows({ rows }: { rows: SpreadsheetRowPreview[] }) {
         tableLayout: 'fixed',
         border: 2,
         borderColor: 'text.primary',
-        '& td, & th': { px: 2, py: 1, overflowWrap: 'anywhere' },
+        '& td, & th': { px: { xs: 1, sm: 2 }, py: 1, overflowWrap: 'anywhere' },
       }}
     >
       <TableHead>
         <TableRow>
-          {['Linha', 'Valor', 'Descrição', 'Vencimento'].map((label) => (
-            <TableCell key={label}>{label}</TableCell>
-          ))}
+          <TableCell sx={{ width: { xs: '3.4rem', sm: '11%' } }}>Linha</TableCell>
+          <TableCell sx={{ width: { xs: '35%', sm: '24%' } }}>Valor</TableCell>
+          <TableCell>Descrição</TableCell>
+          {!compact && <TableCell sx={{ width: '24%' }}>Vencimento</TableCell>}
         </TableRow>
       </TableHead>
       <TableBody>
@@ -132,12 +136,17 @@ function PreviewRows({ rows }: { rows: SpreadsheetRowPreview[] }) {
                 <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
                   {[row.cells.data, row.cells.tipo, row.accountName ?? row.cells.conta].filter(Boolean).join(' · ')}
                 </Typography>
+                {compact && row.cells.vencimento_fatura && (
+                  <Typography variant="body2" color="text.secondary">
+                    Vencimento: {row.cells.vencimento_fatura}
+                  </Typography>
+                )}
               </TableCell>
-              <TableCell>{row.cells.vencimento_fatura || '—'}</TableCell>
+              {!compact && <TableCell>{row.cells.vencimento_fatura || '—'}</TableCell>}
             </TableRow>
             {Object.entries(row.errors).map(([field, error]) => (
               <TableRow key={field}>
-                <TableCell colSpan={4}>
+                <TableCell colSpan={compact ? 3 : 4}>
                   <Alert severity="error">
                     Linha {row.number} · {labels[field] ?? field} — {error}
                   </Alert>
@@ -146,7 +155,7 @@ function PreviewRows({ rows }: { rows: SpreadsheetRowPreview[] }) {
             ))}
             {row.warning && (
               <TableRow>
-                <TableCell colSpan={4}>
+                <TableCell colSpan={compact ? 3 : 4}>
                   <Alert severity="warning">{row.warning}</Alert>
                 </TableCell>
               </TableRow>
@@ -192,6 +201,7 @@ export function SpreadsheetImportForm({ onImported }: { onImported: (batch: Impo
                 display: 'flex',
                 alignItems: 'center',
                 minHeight: 44,
+                overflowWrap: 'anywhere',
                 border: 2,
                 borderColor: 'text.primary',
                 px: 3,

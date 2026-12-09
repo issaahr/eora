@@ -24,11 +24,13 @@ help:
 
 normal:
 	docker compose -p "$(PROJECT)" -f docker-compose.yml config --quiet
-	docker compose -p "$(PROJECT)" -f docker-compose.yml up -d --build --remove-orphans
+	docker compose -p "$(PROJECT)" -f docker-compose.yml build backend frontend
+	docker compose -p "$(PROJECT)" -f docker-compose.yml up -d --no-build --remove-orphans
 
 private:
 	docker compose -p "$(PROJECT)" -f docker-compose.yml -f docker-compose.private.yml config --quiet
-	docker compose -p "$(PROJECT)" -f docker-compose.yml -f docker-compose.private.yml up -d --build --remove-orphans
+	docker compose -p "$(PROJECT)" -f docker-compose.yml -f docker-compose.private.yml build backend frontend
+	docker compose -p "$(PROJECT)" -f docker-compose.yml -f docker-compose.private.yml up -d --no-build --remove-orphans
 
 stop:
 	$(COMPOSE) stop

@@ -93,7 +93,12 @@ Para outra instalação, informe o mesmo `PROJECT` em todas as chamadas, por exe
 
 Cada alvo seleciona os arquivos Compose explicitamente, inclusive quando houver
 `COMPOSE_FILE` no ambiente ou um `docker-compose.override.yml` local.
-Se a validação falhar, o Make interrompe o alvo antes de subir os serviços.
+Cada subida executa validação, build de `backend` e `frontend` e depois
+`up --no-build`. Se a validação ou o build falhar, o Make interrompe o alvo.
+API, frontend e migrations usam imagens locais com `pull_policy: never`.
+As migrations reutilizam a imagem da API do mesmo projeto.
+PostgreSQL, imagens-base e dependências do build precisam estar disponíveis
+localmente ou ser baixados na primeira preparação.
 A ordem de inicialização continua definida no Compose. No modo privado, a API
 aguarda as migrations concluírem com sucesso.
 
@@ -112,7 +117,8 @@ make normal
 O comando Docker equivalente é:
 
 ```bash
-docker compose -p eora -f docker-compose.yml up -d --build --remove-orphans
+docker compose -p eora -f docker-compose.yml build backend frontend
+docker compose -p eora -f docker-compose.yml up -d --no-build --remove-orphans
 ```
 
 Após a primeira inicialização em um banco vazio, [provisione um usuário](./backend/README.md#acesso-individual). Se já houver dados no Livro-caixa, siga o [procedimento de migração](./backend/README.md#banco-com-livro-caixa-existente) antes de iniciar a API atualizada.
@@ -146,7 +152,8 @@ Para selecionar o Compose privado nesta sessão do PowerShell e reutilizar o pro
 ```powershell
 $env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.private.yml'
 docker compose -p eora config --quiet
-docker compose -p eora up -d --build
+docker compose -p eora build backend frontend
+docker compose -p eora up -d --no-build --remove-orphans
 ```
 
 Depois que o `up` terminar, crie o primeiro login no terminal:

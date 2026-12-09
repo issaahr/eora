@@ -1,51 +1,24 @@
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Stack,
-  Typography,
-  useMediaQuery,
-} from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
 
-import { BillingMonthForm } from '../components/common/BillingMonthForm';
-import { ConfirmDialog } from '../components/common/ConfirmDialog';
-import { MonthControls } from '../components/common/MonthControls';
-import { PageHeader } from '../components/common/PageHeader';
-import { CreateCategoryDialog } from '../components/history/CreateCategoryDialog';
+import { HistoryActions, type HistoryPanel } from '../components/history/HistoryActions';
+import { HistoryDialogs, type LedgerDialog } from '../components/history/HistoryDialogs';
 import { HistoryEntries } from '../components/history/HistoryEntries';
 import { HistoryFilters } from '../components/history/HistoryFilters';
 import { HistoryFrame } from '../components/history/HistoryFrame';
 import { HistoryTotals } from '../components/history/HistoryTotals';
-import { ManualAccountDialog } from '../components/history/ManualAccountDialog';
-import { ManualTransactionDialog } from '../components/history/ManualTransactionDialog';
-import { TransactionCategoryDialog } from '../components/history/TransactionCategoryDialog';
 import { useHistory } from '../hooks/useHistory';
 import { eoraTokens } from '../theme/eoraTokens';
 import type {
   AccountKind,
-  AccountTransaction,
   ManualTransactionKind,
   ManualTransactionRequest,
   ManualTransferRequest,
 } from '../types/history';
-import { manualKindByType, manualTransactionLabels } from '../types/history';
+import { manualKindByType } from '../types/history';
 import type { HistoryLinkFilters } from '../utils/historyLinks';
-
-type LedgerDialog =
-  | { type: 'create-entry' }
-  | { type: 'create-account' }
-  | { type: 'create-category' }
-  | { type: 'classify-entry'; entry: AccountTransaction }
-  | { type: 'edit-entry'; entry: AccountTransaction }
-  | { type: 'review-billing-month'; entry: AccountTransaction }
-  | { type: 'delete-entry'; entry: AccountTransaction };
 
 function isKeyboardActivation(event: Event) {
   // O navegador usa detalhe zero para um clique disparado por teclado.
@@ -56,7 +29,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('sm'), { defaultMatches: true, noSsr: true });
   const history = useHistory(initialFilters);
-  const [panel, setPanel] = useState<'actions' | 'filters' | null>(null);
+  const [panel, setPanel] = useState<HistoryPanel>(null);
   const [draft, setDraft] = useState<{ accountId: number | null; date: string }>({
     accountId: null,
     date: history.today,
@@ -80,8 +53,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
   const reviewingCategories = history.query.pendingCategoryReview;
   const editingEntry = dialog?.type === 'edit-entry' ? dialog.entry : null;
   const pendingDelete = dialog?.type === 'delete-entry' ? dialog.entry : null;
-  const entryToDelete = pendingDelete ? manualTransactionLabels[manualKindByType[pendingDelete.type]] : '';
-  const visibilityAction = pendingDelete?.isImported ? (pendingDelete.isStricken ? 'Restaurar' : 'Riscar') : undefined;
   const { result } = history;
   const historyReady = history.historyStatus === 'ready' && result !== null;
 
@@ -189,107 +160,28 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           Classificação revisada.
         </Alert>
       )}
-      <PageHeader
-        actions={
-          <>
-            {desktop && <MonthControls month={history.query.month} onChange={history.setMonth} />}
-            {!reviewingCategories && (
-              <Button
-                variant="contained"
-                aria-haspopup="dialog"
-                disabled={!accountsReady}
-                startIcon={<span aria-hidden="true">+</span>}
-                onClick={() => {
-                  createEntryKey.current = null;
-                  setDialog({ type: 'create-entry' });
-                }}
-              >
-                Novo lançamento
-              </Button>
-            )}
-          </>
-        }
-      >
-        <Typography variant="h1" component="h1">
-          Livro-caixa
-        </Typography>
-      </PageHeader>
-      <Stack spacing={2}>
-        {!desktop && (
-          <>
-            <MonthControls fullMonth month={history.query.month} onChange={history.setMonth} />
-            <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-              <Button
-                variant="outlined"
-                aria-expanded={panel === 'filters'}
-                onClick={() => setPanel(panel === 'filters' ? null : 'filters')}
-              >
-                Filtros
-                {history.query.accountId || history.query.category !== null || history.query.type !== null
-                  ? ' · ativos'
-                  : ''}
-              </Button>
-              <Button
-                ref={actionsButton}
-                variant="outlined"
-                aria-expanded={panel === 'actions'}
-                onClick={() => setPanel(panel === 'actions' ? null : 'actions')}
-              >
-                Ações
-              </Button>
-            </Stack>
-          </>
-        )}
-        {(desktop || panel === 'actions') && (
-          <Stack
-            direction="row"
-            useFlexGap
-            sx={{
-              display: { xs: 'grid', sm: 'flex' },
-              gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
-              gap: 2,
-              flexWrap: 'wrap',
-            }}
-          >
-            <Button
-              variant={history.query.stricken ? 'contained' : 'outlined'}
-              aria-pressed={!!history.query.stricken}
-              onClick={() => history.setStrickenFilter(!history.query.stricken)}
-            >
-              Lançamentos riscados
-            </Button>
-            <Button
-              variant={reviewingCategories ? 'contained' : 'outlined'}
-              aria-pressed={reviewingCategories}
-              sx={{ minHeight: { xs: eoraTokens.touchTarget } }}
-              onClick={() => {
-                setCategoryReviewed(false);
-                history.setPendingCategoryReview(!reviewingCategories);
-              }}
-            >
-              Revisar classificações
-            </Button>
-            <Button
-              variant="outlined"
-              aria-haspopup="dialog"
-              disabled={!accountsReady}
-              onClick={() => setDialog({ type: 'create-account' })}
-            >
-              Nova conta
-            </Button>
-            <Button
-              ref={createCategoryButton}
-              variant="outlined"
-              aria-haspopup="dialog"
-              disabled={!categoriesReady}
-              onClick={() => setDialog({ type: 'create-category' })}
-            >
-              Nova categoria
-            </Button>
-          </Stack>
-        )}
-      </Stack>
-
+      <HistoryActions
+        desktop={desktop}
+        query={history.query}
+        panel={panel}
+        accountsReady={accountsReady}
+        categoriesReady={categoriesReady}
+        actionsButtonRef={actionsButton}
+        createCategoryButtonRef={createCategoryButton}
+        onPanelChange={setPanel}
+        onMonthChange={history.setMonth}
+        onCreateEntry={() => {
+          createEntryKey.current = null;
+          setDialog({ type: 'create-entry' });
+        }}
+        onToggleStricken={() => history.setStrickenFilter(!history.query.stricken)}
+        onReviewCategories={() => {
+          setCategoryReviewed(false);
+          history.setPendingCategoryReview(!reviewingCategories);
+        }}
+        onCreateAccount={() => setDialog({ type: 'create-account' })}
+        onCreateCategory={() => setDialog({ type: 'create-category' })}
+      />
       {history.accountsStatus === 'loading' && <CircularProgress size={24} aria-label="Carregando contas" />}
       {history.accountsStatus === 'error' && (
         <Alert severity="error" action={<Button onClick={history.retryAccounts}>Tentar novamente</Button>}>
@@ -417,75 +309,30 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           )}
         </Box>
       </Stack>
-      {dialog?.type === 'create-account' && <ManualAccountDialog onCreate={createAccount} onClose={closeDialog} />}
-      {dialog?.type === 'review-billing-month' && (
-        <Dialog open onClose={closeDialog} aria-labelledby="billing-month-title" fullWidth maxWidth="xs">
-          <DialogTitle id="billing-month-title">Mês da fatura</DialogTitle>
-          <DialogContent>
-            <BillingMonthForm
-              month={
-                dialog.entry.reviewedBillingMonth ?? dialog.entry.billingDueDate ?? dialog.entry.billingForecastMonth
-              }
-              purchaseDate={dialog.entry.transactionDate}
-              onCancel={closeDialog}
-              onSave={async (month) => {
-                await changeEntry(history.reviewBillingMonth(dialog.entry, month), true);
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
-      {dialog?.type === 'create-category' && (
-        <CreateCategoryDialog
-          onClose={closeDialog}
-          onCreate={async (name) => {
-            await history.createCategory(name);
-            closeDialog();
-          }}
-        />
-      )}
-      {dialog?.type === 'classify-entry' && (
-        <TransactionCategoryDialog
-          transaction={dialog.entry}
-          categories={history.categories}
-          onClose={closeDialog}
-          onSave={async (categoryId) => {
-            setCategoryReviewed(false);
-            const saved = await changeEntry(history.setTransactionCategory(dialog.entry, categoryId));
-            if (reviewingCategories && saved) setCategoryReviewed(true);
-          }}
-        />
-      )}
-      {(dialog?.type === 'create-entry' || dialog?.type === 'edit-entry') && (
-        <ManualTransactionDialog
-          accounts={history.accounts}
-          defaultAccountId={draft.accountId ?? history.query.accountId}
-          defaultDate={draft.date}
-          transaction={editingEntry}
-          conflict={editingEntry ? editConflict : undefined}
-          onSave={saveEntry}
-          onClose={closeDialog}
-        />
-      )}
-      {pendingDelete && (
-        <ConfirmDialog
-          open
-          title={visibilityAction ? visibilityAction + ' lançamento?' : 'Excluir ' + entryToDelete}
-          message={
-            visibilityAction
-              ? pendingDelete.isStricken
-                ? `“${pendingDelete.description}” volta ao Livro-caixa e aos totais.`
-                : `“${pendingDelete.description}” sai do Livro-caixa e dos totais. Você pode restaurar o lançamento em Lançamentos riscados.`
-              : 'Excluir a ' + entryToDelete + ' “' + pendingDelete.description + '” do histórico?'
-          }
-          error={deleteError ? 'Não foi possível concluir a ação. Tente novamente.' : undefined}
-          confirmLabel={visibilityAction ?? 'Excluir'}
-          confirmColor={pendingDelete.isStricken ? 'primary' : 'error'}
-          isConfirming={isDeleting}
-          onConfirm={() => void confirmDelete()}
-          onCancel={closeDialog}
-        />
-      )}
+      <HistoryDialogs
+        dialog={dialog}
+        accounts={history.accounts}
+        categories={history.categories}
+        defaultAccountId={draft.accountId ?? history.query.accountId}
+        defaultDate={draft.date}
+        editConflict={editConflict}
+        deleteError={deleteError}
+        isDeleting={isDeleting}
+        onClose={closeDialog}
+        onCreateAccount={createAccount}
+        onCreateCategory={async (name) => {
+          await history.createCategory(name);
+          closeDialog();
+        }}
+        onSaveEntry={saveEntry}
+        onReviewBillingMonth={(entry, month) => changeEntry(history.reviewBillingMonth(entry, month), true)}
+        onSaveCategory={async (entry, categoryId) => {
+          setCategoryReviewed(false);
+          const saved = await changeEntry(history.setTransactionCategory(entry, categoryId));
+          if (reviewingCategories && saved) setCategoryReviewed(true);
+        }}
+        onConfirmDelete={confirmDelete}
+      />
     </Stack>
   );
 }

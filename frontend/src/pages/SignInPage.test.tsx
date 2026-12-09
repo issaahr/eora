@@ -7,6 +7,8 @@ import { App } from '../App';
 import { api } from '../services/api';
 import { sessionExpiredEvent } from '../services/sessionEvents';
 import { sessionService } from '../services/sessionService';
+import type { MonthlySummary } from '../types/monthlySummary';
+import { todayInFortaleza } from '../utils/calendar';
 
 vi.mock('../services/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../services/sessionService', () => ({
@@ -36,16 +38,16 @@ beforeEach(() => {
       };
     }
     if (url === '/api/transaction/history/insights') {
-      return {
-        data: {
-          incomeDecimal: '0.00',
-          expenseDecimal: '0.00',
-          netMovementDecimal: '0.00',
-          uncategorizedExpenseDecimal: '0.00',
-          categories: [],
-          comparison: null,
-        },
-      };
+      const data = {
+        month: `${todayInFortaleza().slice(0, 7)}-01`,
+        incomeDecimal: '0.00',
+        expenseDecimal: '0.00',
+        netMovementDecimal: '0.00',
+        uncategorizedExpenseDecimal: '0.00',
+        categories: [],
+        comparison: null,
+      } satisfies MonthlySummary;
+      return { data };
     }
     return { data: [] };
   });
@@ -200,7 +202,8 @@ it('abre o Resumo ao trocar de usuário depois de sair do Livro-caixa', async ()
   await user.type(screen.getByLabelText('Senha'), crypto.randomUUID());
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
-  expect(await screen.findByRole('heading', { name: /Balanço de/ })).toBeVisible();
+  expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent('0,00');
+  expect(screen.getByRole('heading', { name: /Balanço de/ })).toBeVisible();
   expect(screen.queryByRole('heading', { name: 'Livro-caixa' })).not.toBeInTheDocument();
 });
 

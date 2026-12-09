@@ -555,7 +555,9 @@ O ritmo mensal inclui o mês corrente em America/Fortaleza e o mês do prazo e a
 
 ### Verificar reconciliação no PostgreSQL
 
-Para reproduzir o aceite com dados fictícios, aponte a aplicação para um PostgreSQL descartável, execute as migrations e rode a suíte abaixo. A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
+A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
+
+Antes de executar os comandos, crie um **banco PostgreSQL descartável, novo e vazio** para esta execução. Aponte `ConnectionStrings__DefaultConnection` para ele no ambiente do terminal. O worker escolhe a próxima conexão agendada entre os espaços do perfil. Em um banco reutilizado, uma conexão fictícia antiga pode ser processada antes da conexão do teste. [Procedimento de verificação](../docs/ingestion-contract.md#verificação-no-postgresql)
 
 ```powershell
 dotnet ef database update --project backend/src

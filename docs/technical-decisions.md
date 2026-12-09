@@ -90,7 +90,7 @@ aproveita classificações de ingestão que concordam. Contas sem classificaçã
 estado `Unclassified`. Uma despesa manual de cartão sem vencimento aparece como pendente no
 Livro-caixa e só entra no consolidado quando o vencimento é confirmado.
 
-A data da movimentação fica em `TransactionDate` e `CreatedAt` registra a criação do lançamento. Quando uma despesa tem vencimento confirmado em `BillingDueDate`, o histórico e os agregados mensais usam o mês desse vencimento. O histórico conserva a data original da compra. Cada parcela segue a sua própria fatura. O contrato de ingestão da HEM-12 deve preencher o vencimento a partir de dados normalizados. As regras de fechamento estão no [escopo do MVP](project-scope.md).
+O Livro-caixa conserva a data da compra em `TransactionDate`. Para consolidar uma despesa de cartão importada, usa primeiro o mês revisado e, na ausência dele, o mês do vencimento confirmado. Uma previsão sozinha permite localizar a compra pendente no histórico. Por exemplo, uma compra de outubro com previsão para novembro aparece no histórico de novembro com impacto zero no total. Se o usuário revisar o mês para dezembro, a despesa passa a compor dezembro e a data da compra continua em outubro. Cada parcela segue a própria fatura. [Contrato de ingestão](ingestion-contract.md#cobranças-de-cartão-e-mês-do-consolidado)
 
 ### Classificação
 

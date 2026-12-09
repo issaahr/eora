@@ -10,7 +10,7 @@ Aplicação web desenvolvida em React utilizando TypeScript, Vite e Material UI.
   <img src="https://img.shields.io/badge/Vitest-4-6E9F18?logo=vitest&logoColor=white" />
 </p>
 
-A versão atual abre no Resumo. Use **Nova conta** para cadastrar uma conta manual. Em **Novo lançamento**, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. **Editar** abre o lançamento para alteração e **Excluir** pede confirmação. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
+A versão atual abre no Resumo. Use **Nova conta** para cadastrar uma conta manual. Em **Novo lançamento**, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. **Editar** abre o lançamento para alteração. Em um lançamento manual, **Excluir** pede confirmação. Em um lançamento importado, **Riscar** retira o valor dos totais e preserva o vínculo com a origem. **Restaurar** devolve o lançamento ao histórico ativo e aos totais para os quais ele é elegível. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
 
 ## Estrutura
 

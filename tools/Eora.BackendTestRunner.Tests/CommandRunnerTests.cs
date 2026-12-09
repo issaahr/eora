@@ -31,6 +31,34 @@ public sealed class CommandRunnerTests
         finally { Environment.SetEnvironmentVariable(variable, previous); }
     }
 
+    [Theory]
+    [InlineData("CUSTOMCONNSTR_")]
+    [InlineData("sqlconnstr_")]
+    [InlineData("SQLAZURECONNSTR_")]
+    [InlineData("MYSQLCONNSTR_")]
+    [InlineData("POSTGRESQLCONNSTR_")]
+    [InlineData("APIHUBCONNSTR_")]
+    [InlineData("DOCDBCONNSTR_")]
+    [InlineData("EVENTHUBCONNSTR_")]
+    [InlineData("NOTIFICATIONHUBCONNSTR_")]
+    [InlineData("REDISCACHECONNSTR_")]
+    [InlineData("SERVICEBUSCONNSTR_")]
+    public void MigrationReceivesOnlyTheIsolatedDefaultConnection(string prefix)
+    {
+        string alias = prefix + "DefaultConnection";
+        string? previous = Environment.GetEnvironmentVariable(alias);
+        string isolated = Guid.NewGuid().ToString("N");
+        try
+        {
+            Environment.SetEnvironmentVariable(alias, Guid.NewGuid().ToString("N"));
+            var start = CommandRunner.CreateStartInfo(new("dotnet", ["run", "--", "--migrate"],
+                new Dictionary<string, string> { ["ConnectionStrings__DefaultConnection"] = isolated }), Path.GetTempPath());
+            Assert.False(start.Environment.ContainsKey(alias));
+            Assert.True(StringComparer.Ordinal.Equals(isolated, start.Environment["ConnectionStrings__DefaultConnection"]));
+        }
+        finally { Environment.SetEnvironmentVariable(alias, previous); }
+    }
+
     [Fact]
     public void ConnectionAndPasswordAreRedactedTogether()
     {

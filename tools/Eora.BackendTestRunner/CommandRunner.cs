@@ -17,7 +17,13 @@ internal sealed class CommandRunner(TextWriter output) : ICommandRunner
 {
     private readonly List<string> secrets = [];
     private static readonly string[] ConfigurationPrefixes =
-        ["ConnectionStrings", "Pluggy", "BankConnections", "Security", "ASPNETCORE_", "DOTNET_ENVIRONMENT", "EORA_TEST_", "POSTGRES_"];
+    [
+        // O provedor de ambiente do .NET também mapeia esses aliases para ConnectionStrings.
+        "ConnectionStrings", "CUSTOMCONNSTR_", "SQLCONNSTR_", "SQLAZURECONNSTR_", "MYSQLCONNSTR_",
+        "POSTGRESQLCONNSTR_", "APIHUBCONNSTR_", "DOCDBCONNSTR_", "EVENTHUBCONNSTR_",
+        "NOTIFICATIONHUBCONNSTR_", "REDISCACHECONNSTR_", "SERVICEBUSCONNSTR_",
+        "Pluggy", "BankConnections", "Security", "ASPNETCORE_", "DOTNET_ENVIRONMENT", "EORA_TEST_", "POSTGRES_"
+    ];
 
     public void Protect(string value) => secrets.Add(value);
 

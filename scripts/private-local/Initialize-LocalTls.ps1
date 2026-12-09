@@ -1,4 +1,26 @@
-﻿# Requer PowerShell 7 e o Docker Desktop do titular.
+﻿# O Windows PowerShell encaminha a execução para o runtime com suporte a PEM.
+if ($PSVersionTable.PSVersion -lt [Version]'7.4') {
+    $pwsh = Get-Command pwsh.exe -ErrorAction SilentlyContinue
+    if (-not $pwsh) {
+        $installedPwsh = Join-Path $env:ProgramFiles 'PowerShell/7/pwsh.exe'
+        if (Test-Path -LiteralPath $installedPwsh) {
+            $pwsh = Get-Command -Name $installedPwsh
+        }
+    }
+    if (-not $pwsh) {
+        throw 'Instale PowerShell 7.4 ou posterior (winget install --id Microsoft.PowerShell --exact) e execute novamente este script.'
+    }
+    $runtimeVersion = & $pwsh.Source -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+    if ($LASTEXITCODE -ne 0 -or [Version]$runtimeVersion -lt [Version]'7.4') {
+        throw 'Atualize o PowerShell para a versao 7.4 ou posterior e execute novamente este script.'
+    }
+    & $pwsh.Source -NoProfile -File $PSCommandPath
+    if ($LASTEXITCODE -ne 0) {
+        throw 'A configuracao do certificado falhou no PowerShell 7. Confira a mensagem anterior.'
+    }
+    return
+}
+
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $volume = 'eora_private-tls:/certs'
@@ -18,15 +40,19 @@ if (-not $publicPem) {
         $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usage, $true))
         $now = [DateTimeOffset]::UtcNow
         $cert = $request.CreateSelfSigned($now.AddMinutes(-5), $now.AddDays(365))
-        $publicPem = $cert.ExportCertificatePem()
-        $payload = @{ cert = $publicPem; key = $key.ExportPkcs8PrivateKeyPem() } | ConvertTo-Json -Compress
-        $write = @'
+        try {
+            $publicPem = $cert.ExportCertificatePem()
+            $payload = @{ cert = $publicPem; key = $key.ExportPkcs8PrivateKeyPem() } | ConvertTo-Json -Compress
+            $write = @'
 const fs = require('node:fs');
 const {cert, key} = JSON.parse(fs.readFileSync(0, 'utf8'));
 fs.writeFileSync('/certs/localhost.key', key, {mode: 0o600, flag: 'wx'});
 fs.writeFileSync('/certs/localhost.crt', cert, {mode: 0o644, flag: 'wx'});
 '@
-        $payload | docker run --rm -i --network none -v $volume node:22-alpine node -e $write
+            $payload | docker run --rm -i --network none -v $volume node:22-alpine node -e $write
+        } finally {
+            $cert.Dispose()
+        }
     } finally {
         $key.Dispose()
     }

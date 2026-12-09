@@ -17,11 +17,12 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 
+bool migrateDatabase = args is ["--migrate"];
 bool auditSandbox = args is ["--audit-sandbox-cards"];
 bool provisionUser = args is ["--create-user", _];
 bool assignPersonal = args is ["--assign-personal-workspace", _];
 bool linkPluggy = args is ["--link-pluggy", _, _];
-WebApplicationBuilder builder = WebApplication.CreateBuilder(assignPersonal || provisionUser || linkPluggy || auditSandbox ? [] : args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(migrateDatabase || assignPersonal || provisionUser || linkPluggy || auditSandbox ? [] : args);
 BankConnectionSettings bankSettings;
 PluggyOptions pluggy;
 string? bankDiagnostic = null;
@@ -246,6 +247,13 @@ builder.Services.AddHealthChecks()
 WebApplication app = builder.Build();
 if (bankDiagnostic is not null)
     app.Logger.LogWarning("Integração bancária indisponível. {Diagnostico}", bankDiagnostic);
+if (migrateDatabase)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    Console.WriteLine("Migrations aplicadas.");
+    return;
+}
 if (auditSandbox)
 {
     if (bankSettings.Profile != BankConnectionProfile.PluggySandbox)

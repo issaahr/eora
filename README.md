@@ -90,7 +90,8 @@ reutiliza os volumes existentes do PostgreSQL e das chaves de sessão. Antes de 
 um banco existente, faça backup e aplique as migrations da versão com `dotnet ef database update`.
 
 Na primeira instalação, execute `./scripts/private-local/Initialize-LocalTls.ps1` na raiz
-do checkout com PowerShell 7.4 ou posterior. O comando gera o certificado para
+do checkout. Pelo Windows PowerShell 5.1, o script localiza e chama o PowerShell 7.4 ou posterior.
+Se precisar instalar esse runtime, execute `winget install --id Microsoft.PowerShell --exact` e abra outro terminal. O comando gera o certificado para
 `localhost` com validade de um ano, guarda a chave no volume externo `eora_private-tls` e adiciona o
 certificado público ao repositório de confiança do usuário Windows.
 
@@ -101,6 +102,25 @@ Para selecionar o Compose privado nesta sessão do PowerShell e reutilizar o pro
 $env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.private.yml'
 docker compose -p eora config --quiet
 docker compose -p eora up -d --build
+```
+
+Com o banco vazio, a API precisa criar as tabelas antes de provisionar o primeiro login.
+O comando de migrations usa a configuração do Compose privado.
+Na raiz do checkout, com os arquivos locais de ambiente preenchidos, execute:
+
+```powershell
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml build backend
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml up -d postgres
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm --no-deps backend --migrate
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm --no-deps backend --create-user seu-usuario
+```
+
+Digite a senha no prompt. O comando cria o login e o espaço pessoal. Depois suba o Compose
+privado conforme os comandos acima e entre em https://localhost:8443 com esse usuário.
+Para adicionar outro usuário com o banco já migrado e a API em execução, use:
+
+```powershell
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml exec backend dotnet Eora.Api.dll --create-user outro-usuario
 ```
 
 Para usar essa seleção nas próximas sessões no Windows, a mesma configuração pode ser

@@ -166,6 +166,8 @@ preserva o lançamento. Se outra alteração invalidar a versão consultada, rec
 
 ## Acesso individual
 
+Em uma instalação nova com PostgreSQL disponível, execute `docker compose run --rm --no-deps backend --migrate` para preparar as tabelas. O comando usa a conexão configurada para a API e termina após aplicar as migrations. Em um banco existente, siga o procedimento de migração com backup antes de executar esse comando.
+
 Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet Eora.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
 
 A sessão dura 30 dias a partir do login. O cookie persiste no navegador e o PostgreSQL mantém o registro de sessão. Sair revoga a sessão do navegador que efetuou a operação. O Compose guarda as chaves de proteção em volume próprio. Em outro ambiente, configure `Security__DataProtectionKeyPath` para um diretório persistente e restrinja o acesso à conta da API. Réplicas que atendem à mesma instalação devem usar o mesmo conjunto de chaves.

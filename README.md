@@ -67,7 +67,7 @@ O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT
 
 ### Atalhos com GNU Make no Windows e no Linux
 
-Instale GNU Make e Docker com Compose. No Windows, instale o Make com
+Instale GNU Make 4.3 ou posterior e Docker com Compose. No Windows, instale o Make com
 `winget install --id ezwinports.make --exact --source winget` e abra outro terminal.
 No Ubuntu ou Debian, use `sudo apt-get install make`.
 Os comandos abaixo são executados na raiz do checkout.
@@ -75,7 +75,9 @@ Os comandos abaixo são executados na raiz do checkout.
 | Comando | Ação |
 | --- | --- |
 | `make normal` | Valida o Compose e sobe o modo normal com build |
-| `make private` | Valida o Compose e sobe o modo privado com build |
+| `make private` | Valida o Compose, prepara e verifica o TLS local e sobe o modo privado com build |
+| `make tls-local` | Instala a CA local, gera o par ausente e verifica o certificado existente |
+| `make tls-renew` | Renova o certificado local; aplique depois com `make private` |
 | `make stop MODE=normal` | Para os serviços do modo normal |
 | `make stop MODE=private` | Para os serviços do modo privado |
 | `make logs MODE=private` | Acompanha as últimas 100 linhas de log e as novas mensagens |
@@ -103,10 +105,8 @@ A ordem de inicialização continua definida no Compose. No modo privado, a API
 aguarda as migrations concluírem com sucesso.
 
 O alvo `private` usa o Compose privado local descrito abaixo. Na primeira instalação,
-prepare os arquivos de ambiente e o certificado TLS antes de chamar `make private`.
-A configuração atual usa `localhost:8443` e o certificado do volume `eora_private-tls`.
-Um deploy com domínio próprio exige a configuração correspondente de HTTPS, origem
-permitida e proxy.
+prepare os arquivos de ambiente e instale o `mkcert`. O próprio `make private` prepara
+o certificado de `localhost:8443`. O modo normal não depende do `mkcert`.
 
 Para subir o modo normal:
 
@@ -132,7 +132,7 @@ Serviços disponíveis:
 | Swagger | http://localhost:8080/swagger |
 | Health Check | http://localhost:8080/health |
 
-### Uso privado com HTTPS no Windows
+### Uso privado com HTTPS no Windows e no Linux
 
 Na instalação privada, o Compose publica apenas [https://localhost:8443](https://localhost:8443).
 O Caddy serve o frontend compilado e encaminha a API em Production. O projeto `eora`
@@ -140,44 +140,88 @@ reutiliza os volumes existentes do PostgreSQL e das chaves de sessão. Antes de 
 um banco existente, faça backup. O Compose aguarda o PostgreSQL saudável, aplica as migrations
 e inicia a API após a conclusão com sucesso. Em seguida inicia o frontend.
 
-Na primeira instalação, execute `./scripts/private-local/Initialize-LocalTls.ps1` na raiz
-do checkout. Pelo Windows PowerShell 5.1, o script localiza e chama o PowerShell 7.4 ou posterior.
-Se precisar instalar esse runtime, execute `winget install --id Microsoft.PowerShell --exact` e abra outro terminal. O comando gera o certificado para
-`localhost` com validade de um ano, guarda a chave no volume externo `eora_private-tls` e adiciona o
-certificado público ao repositório de confiança do usuário Windows.
-
-Para selecionar o Compose privado nesta sessão do PowerShell e reutilizar o projeto
-`eora`, execute:
+Instale o [mkcert](https://github.com/FiloSottile/mkcert#installation) no host.
+No Windows:
 
 ```powershell
-$env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.private.yml'
-docker compose -p eora config --quiet
-docker compose -p eora build backend frontend
-docker compose -p eora up -d --no-build --remove-orphans
+winget install --id FiloSottile.mkcert --exact --source winget
 ```
 
-Depois que o `up` terminar, crie o primeiro login no terminal:
+Abra outro terminal após instalar Make ou mkcert e confira `make --version` e
+`mkcert -version`. Se o terminal ainda não encontrar os comandos, feche e reabra
+também o aplicativo que o hospeda para atualizar o PATH.
 
-```powershell
-docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml exec backend dotnet Eora.Api.dll --create-user user
+No Ubuntu ou Debian:
+
+```bash
+sudo apt-get update
+sudo apt-get install make mkcert libnss3-tools ca-certificates
+```
+
+Em outras distribuições, siga a instalação do mkcert e das ferramentas NSS indicada
+na documentação acima. Execute o Make como seu usuário habitual. O `mkcert -install`
+pode pedir autorização do Windows ou a senha de sudo no Linux para instalar a CA
+nos repositórios de confiança. Não execute todo o `make private` com sudo.
+
+Com Docker em execução e os arquivos de ambiente preenchidos:
+
+```bash
+make private
+make create-user MODE=private EORA_USERNAME=user
 ```
 
 Digite uma senha entre 8 e 1024 caracteres no prompt. O comando cria o login e o espaço
 pessoal. Entre em https://localhost:8443 com esse usuário. Para adicionar outro usuário,
 repita o comando com outro nome.
 
-Se a etapa de migrations falhar, o Compose bloqueia o início da API. Confira
-`docker compose -p eora logs migrations`, corrija o erro e repita o `up`.
+O `make private` valida o Compose, executa `mkcert -install`, gera os arquivos ausentes
+em `env/private-tls/` e confere validade, SAN de `localhost`, CA emissora e correspondência
+da chave. Depois faz o build, aguarda o PostgreSQL, aplica migrations, inicia a API e
+recria somente o frontend para o Caddy carregar o certificado atual. A verificação usa
+`node:22-alpine` no Docker, sem exigir Node ou PowerShell no host. Essa imagem pode
+ser baixada na primeira preparação.
 
-Para usar essa seleção nas próximas sessões no Windows, a mesma configuração pode ser
-incluída no `.env` da raiz como `COMPOSE_FILE=docker-compose.yml;docker-compose.private.yml`.
-A seleção explícita usa o arquivo privado versionado diretamente, inclusive em
-instalações que ainda têm a cópia antiga `docker-compose.override.yml`. O único endereço
-autorizado pelo CORS nesse modo é `https://localhost:8443`. A rede do proxy usa `172.29.83.0/28`.
+A pasta `env/private-tls/` fica fora do Git e é montada somente para leitura no Caddy.
+A chave privada da CA permanece no diretório do mkcert do usuário (`mkcert -CAROOT`)
+e não é montada nos contêineres. O verificador recebe somente a CA pública. Não copie
+nem compartilhe `rootCA-key.pem`. Cada máquina deve preparar sua própria CA.
+
+Nas próximas chamadas, o certificado válido é reutilizado. Se faltar um dos arquivos,
+o par é gerado novamente. Um par expirado, inválido ou emitido por outra CA interrompe
+a subida antes do build. Para renovar ou trocar a CA local, execute:
+
+```bash
+make tls-renew
+make private
+```
+
+O verificador avisa quando faltam menos de 30 dias para expirar. Feche e reabra o
+navegador após a primeira instalação da CA. Se aparecer `ERR_CERT_AUTHORITY_INVALID`,
+confira se o mkcert foi executado no mesmo sistema e usuário do navegador, repita
+`make tls-local` e reinicie o navegador. No Linux, instale as ferramentas NSS antes
+de repetir esse comando para os navegadores que usam esse repositório.
+
+A instalação antiga que usava `Initialize-LocalTls.ps1` e `eora_private-tls` pode executar
+`make private` diretamente após instalar o mkcert. O volume antigo deixa de ser usado;
+nenhum volume ou certificado antigo é removido automaticamente. O script PowerShell
+antigo apenas encaminha para `make tls-local`, inclusive no Windows PowerShell 5.1.
+
+Se as migrations falharem, o Compose bloqueia o início da API. Confira
+`make logs MODE=private`, corrija o erro e repita `make private`.
+O único endereço autorizado pelo CORS nesse modo é `https://localhost:8443`.
+A rede do proxy usa `172.29.83.0/28`.
 
 Para repetir o aceite com Node 24,
 execute `node --use-system-ca scripts/hem11-local/verify.mjs --private-local`. Cada execução
 cria duas identidades e dois lançamentos fictícios no banco da instalação.
+
+### HTTPS no Render
+
+No Render, o [HTTPS é gerenciado pela plataforma](https://render.com/docs/tls),
+inclusive emissão e renovação para `onrender.com` e domínios próprios configurados.
+O mkcert e o Compose privado acima servem ao uso local. Não envie os certificados
+locais para o Render. Configure na implantação os hosts e as origens públicas exatas
+e o encaminhamento do proxy conforme a [configuração de segurança da API](backend/README.md).
 
 Para publicar frontend e API em origens diferentes, passe a origem HTTPS da API ao build
 do frontend com `--build-arg VITE_API_URL=https://api.example.com` e autorize a origem

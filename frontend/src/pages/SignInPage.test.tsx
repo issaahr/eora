@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -12,6 +12,11 @@ vi.mock('../services/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../services/sessionService', () => ({
   sessionService: { get: vi.fn(), login: vi.fn(), logout: vi.fn() },
 }));
+
+beforeAll(async () => {
+  // Prepare as telas do fluxo de acesso antes de medir suas interações.
+  await Promise.all([import('./SignInPage'), import('./SummaryPage'), import('./HistoryPage'), import('./DemoRoutes')]);
+});
 
 beforeEach(() => {
   vi.resetAllMocks();

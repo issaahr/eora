@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -49,6 +49,10 @@ function BackButton() {
   return <button onClick={() => void navigate(-1)}>Voltar no navegador</button>;
 }
 
+beforeAll(async () => {
+  // A compilação inicial da rota não faz parte do comportamento financeiro verificado aqui.
+  await import('./SummaryPage');
+});
 beforeEach(() => vi.resetAllMocks());
 
 it('abre no Resumo no mês de Fortaleza e exibe os valores com centavos', async () => {

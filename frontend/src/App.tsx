@@ -1,20 +1,31 @@
 import { Alert, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
+import { lazy } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
 import { DemoLink } from './components/common/DemoLink';
+import { PageContent } from './components/common/PageContent';
 import type { UserSessionResult } from './hooks/useUserSession';
 import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
-import { CategoryLimitsPage } from './pages/CategoryLimitsPage';
-import { DemoGoals, DemoHistory, DemoImports, DemoSummary, DemoWorkspace } from './pages/DemoWorkspace';
-import { HistoryPage } from './pages/HistoryPage';
-import { ImportsPage } from './pages/ImportsPage';
-import { SavingsGoalsPage } from './pages/SavingsGoalsPage';
-import { SignInPage } from './pages/SignInPage';
-import { SummaryPage } from './pages/SummaryPage';
 import { theme } from './theme';
 import { historyLinkFilters } from './utils/historyLinks';
 import { reportingMonth, withReportingMonth } from './utils/reportingMonth';
+
+const CategoryLimitsPage = lazy(() =>
+  import('./pages/CategoryLimitsPage').then((page) => ({ default: page.CategoryLimitsPage })),
+);
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((page) => ({ default: page.HistoryPage })));
+const ImportsPage = lazy(() => import('./pages/ImportsPage').then((page) => ({ default: page.ImportsPage })));
+const SavingsGoalsPage = lazy(() =>
+  import('./pages/SavingsGoalsPage').then((page) => ({ default: page.SavingsGoalsPage })),
+);
+const SignInPage = lazy(() => import('./pages/SignInPage').then((page) => ({ default: page.SignInPage })));
+const SummaryPage = lazy(() => import('./pages/SummaryPage').then((page) => ({ default: page.SummaryPage })));
+// A condição de build também exclui o código da demonstração dos arquivos privados.
+const DemoRoutes =
+  import.meta.env.VITE_PRIVATE_ENTRY === 'true'
+    ? null
+    : lazy(() => import('./pages/DemoRoutes').then((page) => ({ default: page.DemoRoutes })));
 
 function HistoryRoute() {
   const [search] = useSearchParams();
@@ -130,19 +141,12 @@ export function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Routes>
-        {!privateEntry && (
-          <Route path="demo" element={<DemoWorkspace />}>
-            <Route index element={<Navigate to="summary" replace />} />
-            <Route path="summary" element={<DemoSummary />} />
-            <Route path="history" element={<DemoHistory />} />
-            <Route path="imports" element={<DemoImports />} />
-            <Route path="goals" element={<DemoGoals />} />
-            <Route path="*" element={<Navigate to="/demo/summary" replace />} />
-          </Route>
-        )}
-        <Route path="*" element={<PersonalApp privateEntry={privateEntry} />} />
-      </Routes>
+      <PageContent fullPage>
+        <Routes>
+          {!privateEntry && DemoRoutes && <Route path="demo/*" element={<DemoRoutes />} />}
+          <Route path="*" element={<PersonalApp privateEntry={privateEntry} />} />
+        </Routes>
+      </PageContent>
     </ThemeProvider>
   );
 }

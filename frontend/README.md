@@ -42,6 +42,11 @@ O projeto segue uma organização baseada em componentes e separação de respon
 - Layout contém estruturas compartilhadas de composição da interface.
 - Utils contém funções auxiliares reutilizáveis.
 
+As páginas são carregadas sob demanda pelas rotas. `PageContent` apresenta o estado de
+carregamento e permite recarregar após uma falha ao abrir a tela. Nas páginas autenticadas,
+o cabeçalho e a navegação permanecem disponíveis enquanto o conteúdo carrega. O build
+privado exclui as rotas e os arquivos da demonstração.
+
 ## Identidade visual Eora
 
 Os tokens de cor, tipografia, espaçamento e dimensões compartilhadas estão em [eoraTokens.ts](src/theme/eoraTokens.ts). O [tema MUI](src/theme.ts) aplica esses valores à paleta, à tipografia e aos componentes. Use papéis da paleta como `text.secondary` e `background.paper`, o espaçamento do tema e a variante `amount` para valores monetários.

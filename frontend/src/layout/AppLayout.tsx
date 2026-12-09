@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link as RouterLink, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { PageContent } from '../components/common/PageContent';
 import { eoraTokens } from '../theme/eoraTokens';
 import { monthlyLink, reportingMonth } from '../utils/reportingMonth';
 import { EoraBrand } from './EoraBrand';
@@ -181,7 +182,7 @@ export function AppLayout({
             Não foi possível sair. Tente novamente.
           </Alert>
         )}
-        {children ?? <Outlet />}
+        <PageContent key={location.pathname}>{children ?? <Outlet />}</PageContent>
       </Container>
     </Box>
   );

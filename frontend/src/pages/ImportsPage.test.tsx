@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -14,6 +14,11 @@ vi.mock('../services/sessionService', () => ({
     get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
   },
 }));
+
+beforeAll(async () => {
+  // A compilação do módulo pelo Vitest pertence à preparação, fora das esperas da interface.
+  await import('./ImportsPage');
+});
 
 const batch = {
   id: 'lote-teste',

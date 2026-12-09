@@ -46,7 +46,7 @@ export const eoraTokens = {
     mobileMargin: 4,
     inset: 4,
   },
-  layout: { wideGutter: 9 },
+  layout: { maxWidth: 1600, mobileGutter: 4, desktopGutter: 8, pageGap: 5, panelGap: 6 },
   frame: { width: '2px', inset: '4px', outer: '6px' },
   summary: {
     columns: 'minmax(0, 55fr) minmax(0, 45fr)',
@@ -68,6 +68,6 @@ export const eoraTokens = {
     ],
     headerRule: '3px double',
     mobileAmountWidth: '50%',
-    sidebarWidth: '28%',
+    sidebarWidth: '20rem',
   },
 } as const;

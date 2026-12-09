@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BillingMonthForm } from '../components/common/BillingMonthForm';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { MonthControls } from '../components/common/MonthControls';
+import { PageHeader } from '../components/common/PageHeader';
 import { CreateCategoryDialog } from '../components/history/CreateCategoryDialog';
 import { HistoryEntries } from '../components/history/HistoryEntries';
 import { HistoryFilters } from '../components/history/HistoryFilters';
@@ -188,15 +189,32 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           Classificação revisada.
         </Alert>
       )}
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={{ xs: 1, sm: 2 }}
-        useFlexGap
-        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+      <PageHeader
+        actions={
+          <>
+            {desktop && <MonthControls month={history.query.month} onChange={history.setMonth} />}
+            {!reviewingCategories && (
+              <Button
+                variant="contained"
+                aria-haspopup="dialog"
+                disabled={!accountsReady}
+                startIcon={<span aria-hidden="true">+</span>}
+                onClick={() => {
+                  createEntryKey.current = null;
+                  setDialog({ type: 'create-entry' });
+                }}
+              >
+                Novo lançamento
+              </Button>
+            )}
+          </>
+        }
       >
-        <Typography variant="h4" component="h1" sx={desktop ? undefined : visuallyHidden}>
+        <Typography variant="h1" component="h1">
           Livro-caixa
         </Typography>
+      </PageHeader>
+      <Stack spacing={2}>
         {!desktop && (
           <>
             <MonthControls fullMonth month={history.query.month} onChange={history.setMonth} />
@@ -303,7 +321,7 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
           variant="h6"
           component="h2"
           id="history-title"
-          sx={!desktop && !reviewingCategories && !history.query.stricken ? visuallyHidden : undefined}
+          sx={!reviewingCategories && !history.query.stricken ? visuallyHidden : undefined}
           tabIndex={-1}
           ref={historyHeading}
         >
@@ -316,18 +334,15 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
         <Box
           sx={{
             display: 'grid',
-            gap: 3,
+            gap: eoraTokens.layout.panelGap,
             alignItems: 'start',
             gridTemplateColumns: {
               xs: 'minmax(0, 1fr)',
               md: `minmax(0, 1fr) minmax(0, ${eoraTokens.ledger.sidebarWidth})`,
             },
             gridTemplateAreas: {
-              xs:
-                desktop || panel === 'filters'
-                  ? '"filters" "entries" "create" "totals"'
-                  : '"entries" "create" "totals"',
-              md: '"entries filters" "entries totals" "entries ." "create create"',
+              xs: desktop || panel === 'filters' ? '"filters" "entries" "totals"' : '"entries" "totals"',
+              md: '"entries filters" "entries totals" "entries ."',
             },
             gridTemplateRows: { md: 'auto auto 1fr' },
           }}
@@ -339,7 +354,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               categories={history.categories}
               accountsReady={accountsReady}
               categoriesReady={categoriesReady}
-              onMonthChange={desktop ? history.setMonth : undefined}
               onAccountChange={history.setAccount}
               onTypeChange={history.setType}
               onCategoryChange={history.setCategoryFilter}
@@ -392,21 +406,6 @@ export function HistoryPage({ initialFilters }: { initialFilters?: HistoryLinkFi
               </HistoryFrame>
             )}
           </Box>
-          {!reviewingCategories && (
-            <Button
-              variant="contained"
-              aria-haspopup="dialog"
-              disabled={!accountsReady}
-              onClick={() => {
-                createEntryKey.current = null;
-                setDialog({ type: 'create-entry' });
-              }}
-              startIcon={<span aria-hidden="true">+</span>}
-              sx={{ gridArea: 'create', justifySelf: { sm: 'end' } }}
-            >
-              Novo lançamento
-            </Button>
-          )}
           {historyReady && !reviewingCategories && !history.query.stricken && (
             <Box sx={{ gridArea: 'totals' }}>
               <HistoryTotals

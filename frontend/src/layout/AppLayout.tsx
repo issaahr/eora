@@ -15,7 +15,7 @@ const navigation = [
   { to: '/goals', label: 'Metas' },
 ];
 const bottomInset = 'env(safe-area-inset-bottom)';
-function horizontalPadding(theme: Theme, gutter = 4) {
+function horizontalPadding(theme: Theme, gutter: number = eoraTokens.layout.mobileGutter) {
   return {
     paddingLeft: `max(${theme.spacing(gutter)}, env(safe-area-inset-left))`,
     paddingRight: `max(${theme.spacing(gutter)}, env(safe-area-inset-right))`,
@@ -23,12 +23,10 @@ function horizontalPadding(theme: Theme, gutter = 4) {
 }
 
 export function AppLayout({
-  width = 'standard',
   onLogout,
   demo = false,
   children,
 }: {
-  width?: 'standard' | 'wide';
   onLogout(): Promise<void>;
   demo?: boolean;
   children?: React.ReactNode;
@@ -53,12 +51,10 @@ export function AppLayout({
     }
   }
 
-  const maxWidth = width === 'wide' ? false : 'lg';
   const containerGutters = (theme: Theme) => ({
+    maxWidth: eoraTokens.layout.maxWidth,
     ...horizontalPadding(theme),
-    ...(width === 'wide' && {
-      [theme.breakpoints.up('sm')]: horizontalPadding(theme, eoraTokens.layout.wideGutter),
-    }),
+    [theme.breakpoints.up('sm')]: horizontalPadding(theme, eoraTokens.layout.desktopGutter),
   });
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
@@ -84,7 +80,7 @@ export function AppLayout({
         elevation={0}
         sx={{ bgcolor: 'chrome', borderBottom: `${eoraTokens.chromeBorder} solid`, borderColor: 'text.primary' }}
       >
-        <Container maxWidth={maxWidth} disableGutters sx={containerGutters}>
+        <Container maxWidth={false} disableGutters sx={containerGutters}>
           <Toolbar
             disableGutters
             sx={(theme) => ({
@@ -169,11 +165,11 @@ export function AppLayout({
 
       <Container
         component="main"
-        maxWidth={maxWidth}
+        maxWidth={false}
         disableGutters
         sx={(theme) => ({
           ...containerGutters(theme),
-          pt: { xs: 4, sm: width === 'wide' ? 6 : 8 },
+          pt: { xs: 4, sm: 6 },
           pb: {
             xs: `calc(${theme.spacing(4)} + ${eoraTokens.mobileNavigationHeight} + ${bottomInset})`,
             sm: 8,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -230,7 +230,7 @@ it.each([
   const [target] = await screen.findAllByRole('link', { name: link });
   await user.click(target);
   expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
-  expect(screen.getByLabelText('Mês')).toHaveValue('2026-11');
+  expect(screen.getByRole('button', { name: 'Escolher mês e ano' })).toHaveTextContent('nov');
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Filtrar por categoria' })).toHaveTextContent(label));
   expect(api.get).toHaveBeenCalledWith(
     '/api/transaction/history/paged',
@@ -263,12 +263,10 @@ it('leva o mês do Livro-caixa a Limites e recupera a seleção anterior ao volt
     </MemoryRouter>,
   );
   await user.click(await screen.findByRole('link', { name: 'Livro-caixa' }));
-  const field = await screen.findByLabelText('Mês');
-  expect(field).toHaveValue('2026-11');
-  fireEvent.change(field, { target: { value: '2026-10' } });
+  await user.click(await screen.findByRole('button', { name: 'outubro de 2026' }));
   await user.click(screen.getByRole('button', { name: 'Voltar no navegador' }));
-  await waitFor(() => expect(field).toHaveValue('2026-11'));
-  fireEvent.change(field, { target: { value: '2026-09' } });
+  await user.click(await screen.findByRole('button', { name: 'outubro de 2026' }));
+  await user.click(screen.getByRole('button', { name: 'setembro de 2026' }));
   await user.click(screen.getByRole('link', { name: 'Resumo' }));
   const limits = await screen.findByRole('link', { name: 'Gerenciar limites' });
   expect(limits).toHaveAttribute('href', '/limits?mes=2026-09');

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
+import { PageHeader } from '../components/common/PageHeader';
 import { RetryButton } from '../components/common/RetryButton';
 import { GoalProgress } from '../components/goals/GoalProgress';
 import { SavingsContributionForm } from '../components/goals/SavingsContributionForm';
@@ -239,28 +240,27 @@ export function SavingsGoalsPage() {
   const [expandedId, setExpandedId] = useState<number>();
   const [notice, setNotice] = useState('');
   return (
-    <Stack spacing={4} sx={{ minWidth: 0 }}>
-      <Stack
-        direction="row"
-        useFlexGap
-        sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}
+    <Stack spacing={eoraTokens.layout.pageGap} sx={{ minWidth: 0 }}>
+      <PageHeader
+        actions={
+          <Button
+            variant="contained"
+            onClick={() => {
+              setNotice('');
+              setDialog({});
+            }}
+          >
+            <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
+              +
+            </Box>{' '}
+            Nova meta
+          </Button>
+        }
       >
         <Typography id="savings-goals-title" tabIndex={-1} component="h1" variant="h1">
           Metas de economia
         </Typography>
-        <Button
-          variant="contained"
-          onClick={() => {
-            setNotice('');
-            setDialog({});
-          }}
-        >
-          <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
-            +
-          </Box>{' '}
-          Nova meta
-        </Button>
-      </Stack>
+      </PageHeader>
       {notice && (
         <Alert severity="success" role="status" onClose={() => setNotice('')}>
           {notice}

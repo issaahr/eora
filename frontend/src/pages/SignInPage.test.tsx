@@ -68,7 +68,7 @@ it('pede login e retoma a rota interna com o filtro do Livro-caixa', async () =>
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
   expect(await screen.findByRole('heading', { name: 'Livro-caixa' })).toBeVisible();
-  expect(screen.getByLabelText('Mês')).toHaveValue('2026-11');
+  expect(screen.getByRole('button', { name: 'Escolher mês e ano' })).toHaveTextContent('nov');
   expect(sessionService.login).toHaveBeenCalledOnce();
   const submittedRequest = vi.mocked(sessionService.login).mock.calls[0][0];
   expect(submittedRequest.username).toBe('usuário fictício');

@@ -2,6 +2,7 @@ import { Alert, Box, Button, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 import type { LoadStatus } from '../../hooks/useHistory';
+import { panelFrame } from '../../theme/panelFrame';
 
 interface HistoryFrameProps {
   children: ReactNode;
@@ -32,14 +33,13 @@ export function HistoryFrame({ children, hasMore, status, onLoadMore }: HistoryF
       role="region"
       aria-label="Histórico de lançamentos"
       tabIndex={0}
-      sx={{
+      sx={(theme) => ({
+        ...panelFrame(theme),
         maxHeight: { xs: '54dvh', sm: '65dvh' },
         overflow: 'auto',
-        border: '3px double',
-        borderColor: 'text.primary',
         p: 1,
         '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
-      }}
+      })}
     >
       {children}
       {hasMore && (

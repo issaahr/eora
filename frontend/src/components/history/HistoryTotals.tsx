@@ -1,6 +1,7 @@
 import { Box, Paper, Stack, Typography } from '@mui/material';
 
 import { eoraTokens } from '../../theme/eoraTokens';
+import { panelFrame } from '../../theme/panelFrame';
 import type { MonthlyHistory } from '../../types/history';
 import { formatDecimalCurrency } from '../../utils/currency';
 
@@ -18,7 +19,7 @@ export function HistoryTotals({ incomeDecimal, expenseDecimal, netMovementDecima
       component="section"
       aria-labelledby="history-totals-heading"
       variant="outlined"
-      sx={{ p: 3, borderColor: 'text.primary' }}
+      sx={(theme) => ({ ...panelFrame(theme), p: 3 })}
     >
       <Typography
         id="history-totals-heading"

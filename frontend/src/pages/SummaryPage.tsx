@@ -307,7 +307,7 @@ export function SummaryPage() {
           md: isNewMonth ? 'minmax(0, 58fr) minmax(0, 42fr)' : eoraTokens.summary.columns,
         },
         alignItems: 'start',
-        gap: 6,
+        gap: eoraTokens.layout.panelGap,
       }}
     >
       <Stack spacing={{ xs: 3, sm: 6 }} sx={{ minWidth: 0 }}>

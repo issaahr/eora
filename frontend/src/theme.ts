@@ -62,7 +62,12 @@ export const theme = createTheme({
   shape: { borderRadius: eoraTokens.radius },
   typography: {
     fontFamily: typography.text,
-    h1: { ...heading, fontSize: typography.displayLarge },
+    h1: {
+      ...heading,
+      fontSize: `clamp(${typography.displayMedium}, 4vw, ${typography.displayLarge})`,
+      overflowWrap: 'anywhere',
+      textWrap: 'balance',
+    },
     h2: { ...heading, fontSize: typography.displayLarge },
     h3: { ...heading, fontSize: typography.displayMedium },
     h4: { ...heading, fontSize: typography.displayMedium },

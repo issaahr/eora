@@ -1,9 +1,9 @@
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
-import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
+import { PageHeader } from '../components/common/PageHeader';
 import { RetryButton } from '../components/common/RetryButton';
 import { BankSyncPanel } from '../components/imports/BankSyncPanel';
 import { ImportBatchItems } from '../components/imports/ImportBatchItems';
@@ -94,10 +94,14 @@ export function ImportsPage({
   }
 
   return (
-    <Stack>
-      <Typography component="h1" hidden={Boolean(batchId)} sx={visuallyHidden}>
-        Importar
-      </Typography>
+    <Stack spacing={eoraTokens.layout.pageGap} sx={{ minWidth: 0 }}>
+      {!batchId && (
+        <PageHeader>
+          <Typography component="h1" variant="h1">
+            Importar
+          </Typography>
+        </PageHeader>
+      )}
       <Box
         sx={{
           display: batchId ? 'none' : 'grid',

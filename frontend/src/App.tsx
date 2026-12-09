@@ -95,8 +95,6 @@ function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
               <Route path="/person" element={<Navigate to="/history" replace />} />
               <Route path="/transactions" element={<Navigate to="/history" replace />} />
               <Route path="/transactions/:personId" element={<Navigate to="/history" replace />} />
-            </Route>
-            <Route element={<AppLayout width="wide" onLogout={session.logout} />}>
               <Route
                 path="/imports"
                 element={

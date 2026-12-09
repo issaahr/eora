@@ -10,7 +10,7 @@ Aplicação web desenvolvida em React utilizando TypeScript, Vite e Material UI.
   <img src="https://img.shields.io/badge/Vitest-4-6E9F18?logo=vitest&logoColor=white" />
 </p>
 
-A versão atual abre no Livro-caixa. Use **Nova conta** para cadastrar uma conta manual. Em **Novo lançamento**, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. **Editar** abre o lançamento para alteração e **Excluir** pede confirmação. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
+A versão atual abre no Resumo. Use **Nova conta** para cadastrar uma conta manual. Em **Novo lançamento**, selecione **Despesa**, **Receita** ou **Transferência** e confira os totais no histórico do mês. **Editar** abre o lançamento para alteração e **Excluir** pede confirmação. As rotas antigas de Pessoas, Transações e Sumário redirecionam para o Livro-caixa.
 
 ## Estrutura
 
@@ -49,6 +49,8 @@ Os tokens de cor, tipografia, espaçamento e dimensões compartilhadas estão em
 A identidade usa EB Garamond no texto, Pirata One nos títulos e na marca e Courier Prime nos valores. As fontes são carregadas no HTML com alternativas locais definidas nos tokens. A marca do cabeçalho herda as cores do tema. O favicon é o SVG estático da V0.
 
 A navegação aparece na barra superior a partir de 720 px e fica fixa na parte inferior em telas menores. O layout usa os mesmos links nos dois tamanhos, indica a página ativa com `aria-current` e reserva espaço para a barra e a área segura do dispositivo. Acrescente os links em [AppLayout.tsx](src/layout/AppLayout.tsx) à medida que os fluxos ficarem disponíveis.
+
+As páginas autenticadas compartilham o mesmo contêiner de até 1600 px, as margens responsivas e a posição da navegação. Livro-caixa, Importar, Metas e Limites usam o cabeçalho de página compartilhado. No Livro-caixa, **Novo lançamento** fica no cabeçalho e o seletor de mês abre pelo controle de período. Os filtros de conta, tipo e categoria ficam na lateral do desktop e no painel **Filtros** do celular. Molduras usam os mesmos tokens nos painéis, filtros, lista e totais.
 
 O Livro-caixa mostra uma tabela a partir de 720 px e uma lista abaixo desse ponto. As duas apresentações usam os mesmos filtros de mês, conta, tipo e categoria. **Sem categoria** mostra apenas lançamentos sem classificação. Alterar um filtro volta à primeira página. Os totais incluem todas as páginas do resultado filtrado. A movimentação líquida por conta considera as transferências que entram ou saem da conta.
 

@@ -39,7 +39,6 @@ export function DemoWorkspace() {
   const navigate = useNavigate();
   return (
     <AppLayout
-      width="wide"
       demo
       onLogout={async () => {
         await navigate('/login', { replace: true });

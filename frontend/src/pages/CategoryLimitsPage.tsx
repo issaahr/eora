@@ -5,12 +5,14 @@ import { Link as RouterLink } from 'react-router-dom';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
 import { MonthControls } from '../components/common/MonthControls';
+import { PageHeader } from '../components/common/PageHeader';
 import { RetryButton } from '../components/common/RetryButton';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
 import { useReportingMonth } from '../hooks/useReportingMonth';
 import { isCategoryLimitConflict, isStaleCategoryLimit } from '../services/categoryLimitService';
+import { eoraTokens } from '../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
 import { monthLabel } from '../utils/calendar';
 import { monthlyLink } from '../utils/reportingMonth';
@@ -70,11 +72,23 @@ export function CategoryLimitsPage() {
   }
 
   return (
-    <Stack spacing={5}>
-      <Stack
-        component="header"
-        direction={{ xs: 'column', sm: 'row' }}
-        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 3 }}
+    <Stack spacing={eoraTokens.layout.pageGap} sx={{ minWidth: 0 }}>
+      <PageHeader
+        actions={
+          <>
+            <MonthControls month={month} onChange={setMonth} />
+            <Button
+              variant="contained"
+              disabled={!!dialog || usage.status !== 'ready' || available.length === 0}
+              onClick={() => setDialog({ type: 'create' })}
+            >
+              <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
+                +
+              </Box>{' '}
+              Novo limite
+            </Button>
+          </>
+        }
       >
         <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
           <Button component={RouterLink} to={monthlyLink('/summary', month)}>
@@ -84,25 +98,12 @@ export function CategoryLimitsPage() {
             Limites de {monthLabel(month)}
           </Typography>
         </Stack>
-        <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-          <MonthControls month={month} onChange={setMonth} />
-          <Button
-            variant="contained"
-            disabled={!!dialog || usage.status !== 'ready' || available.length === 0}
-            onClick={() => setDialog({ type: 'create' })}
-          >
-            <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
-              +
-            </Box>{' '}
-            Novo limite
-          </Button>
-        </Stack>
-      </Stack>
+      </PageHeader>
       <Box
         sx={{
           display: 'grid',
           alignItems: 'start',
-          gap: 6,
+          gap: eoraTokens.layout.panelGap,
           gridTemplateColumns:
             desktop && (dialog?.type === 'create' || dialog?.type === 'edit')
               ? 'minmax(0, 2fr) minmax(0,1fr)'

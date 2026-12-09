@@ -239,6 +239,7 @@ export function HistoryEntries({
               sx={{
                 display: 'grid',
                 gridTemplateColumns: `minmax(0, 1fr) fit-content(${eoraTokens.ledger.mobileAmountWidth}) auto`,
+                gridTemplateAreas: '"description amount actions" "category category actions" "details details details"',
                 alignItems: 'center',
                 columnGap: 1,
                 px: 2,
@@ -246,22 +247,26 @@ export function HistoryEntries({
                 '& + &': { borderTop: 1, borderColor: 'divider' },
               }}
             >
-              <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+              <Box sx={{ gridArea: 'description', minWidth: 0, overflowWrap: 'anywhere' }}>
                 <Typography>
                   <EntryDate date={transaction.transactionDate} short /> <span>{transaction.description}</span>
                 </Typography>
+              </Box>
+              <Box sx={{ gridArea: 'category', minWidth: 0 }}>
                 <EntryCategory
                   transaction={transaction}
                   categoryActionsDisabled={categoryActionsDisabled}
                   reviewingCategories={reviewingCategories}
                   onClassify={onClassify}
                 />
+              </Box>
+              <Box sx={{ gridArea: 'details', minWidth: 0, overflowWrap: 'anywhere' }}>
                 {transaction.type === TransactionType.Transfer && (
                   <Typography variant="body2">Transferência · {accountLabel(transaction)}</Typography>
                 )}
                 <BillingStatus transaction={transaction} />
               </Box>
-              <Box sx={{ minWidth: 0, textAlign: 'right' }}>
+              <Box sx={{ gridArea: 'amount', minWidth: 0, textAlign: 'right' }}>
                 <EntryAmount transaction={transaction} />
               </Box>
               <Button
@@ -269,7 +274,7 @@ export function HistoryEntries({
                 aria-label={'Opções de ' + transaction.description}
                 aria-haspopup="menu"
                 aria-expanded={menu?.id === transaction.id}
-                sx={{ minWidth: eoraTokens.touchTarget, minHeight: eoraTokens.touchTarget, px: 1 }}
+                sx={{ gridArea: 'actions', minWidth: eoraTokens.touchTarget, minHeight: eoraTokens.touchTarget, px: 1 }}
                 onClick={(event) => setMenu({ anchor: event.currentTarget, id: transaction.id })}
               >
                 ⋮

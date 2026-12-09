@@ -29,11 +29,7 @@ async function openNewEntry(user: ReturnType<typeof userEvent.setup>) {
   return within(await screen.findByRole('dialog', { name: 'Novo lançamento' }));
 }
 
-async function chooseHistoryMonth(user: ReturnType<typeof userEvent.setup>, desktop: boolean, month: string) {
-  if (desktop) {
-    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: month } });
-    return;
-  }
+async function chooseHistoryMonth(user: ReturnType<typeof userEvent.setup>, month: string) {
   await user.click(screen.getByRole('button', { name: /Escolher mês e ano/ }));
   const picker = within(screen.getByRole('dialog', { name: 'Escolher mês e ano' }));
   await user.click(picker.getByRole('tab', { name: 'Ano' }));
@@ -199,6 +195,7 @@ it.each([true, false])('revisa classificações, com desktop=%s', async (desktop
   let rejectQueue!: (reason: Error) => void;
   let firstRequest = true;
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/transaction/history/months') return { data: [] };
     if (url === '/api/category') return { data: [{ id: 5, name: 'Mercado' }] };
     if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira fictícia' }] };
     const params = config?.params as Pick<HistoryQuery, 'pendingCategoryReview'> | undefined;
@@ -319,6 +316,7 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
   };
 
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/transaction/history/months') return { data: [] };
     if (url === '/api/category') return { data: [] };
     if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
 
@@ -342,9 +340,8 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
       <HistoryPage />
     </MemoryRouter>,
   );
-  const month = screen.getByLabelText('Mês');
   const history = within(screen.getByRole('region', { name: 'Histórico do mês' }));
-  fireEvent.change(month, { target: { value: '2024-02' } });
+  await chooseHistoryMonth(user, '2024-02');
 
   const initialRow = await history.findByRole('row', { name: /29\/02\/2024.*Mercado/ });
   expect(initialRow).toHaveTextContent('70.368.744.177.664,01');
@@ -367,8 +364,8 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
     ),
   );
   await history.findByText('Nenhum lançamento neste mês.');
-  expect(month).toHaveValue('2024-02');
-  fireEvent.change(month, { target: { value: '2024-03' } });
+  expect(screen.getByRole('button', { name: 'Escolher mês e ano' })).toHaveTextContent('fev');
+  await chooseHistoryMonth(user, '2024-03');
   const movedRow = await history.findByRole('row', { name: /01\/03\/2024.*Mercado/ });
   expect(movedRow).toHaveTextContent('70.368.744.177.664,01');
 
@@ -390,7 +387,7 @@ it('preserva os centavos ao mover uma despesa para outro mês e atualiza o hist�
   );
   await history.findByText('Nenhum lançamento neste mês.');
   expect(history.getByRole('heading', { name: 'Histórico do mês' })).toHaveFocus();
-  expect(month).toHaveValue('2024-03');
+  expect(screen.getByRole('button', { name: 'Escolher mês e ano' })).toHaveTextContent('mar');
 });
 
 it('seleciona a conta recém-criada e envia os centavos digitados como texto decimal', async () => {
@@ -626,7 +623,7 @@ it.each([
       <HistoryPage />
     </MemoryRouter>,
   );
-  await chooseHistoryMonth(user, desktop, '2024-03');
+  await chooseHistoryMonth(user, '2024-03');
   if (!desktop) await user.click(screen.getByRole('button', { name: /^Filtros/ }));
   await user.click(await screen.findByRole('combobox', { name: 'Filtrar por conta' }));
   await user.click(screen.getByRole('option', { name: 'Reserva' }));
@@ -743,6 +740,7 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
     return { data: income };
   };
   vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url === '/api/transaction/history/months') return { data: [] };
     if (url === '/api/category') return { data: [] };
     if (url === '/api/account') return { data: [{ id: 1, name: 'Carteira' }] };
     const query = config?.params as HistoryQuery | undefined;
@@ -823,7 +821,7 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   );
   expect(monthlyTotal('Receitas')).toHaveTextContent(/R\$\s*0,00/);
 
-  fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2024-11' } });
+  await chooseHistoryMonth(user, '2024-11');
   const deleteButton = await screen.findByRole('button', { name: 'Excluir Salário de teste' });
   expect(monthlyTotal('Movimentação líquida')).toHaveTextContent(/R\$\s*200,10/);
   await user.click(deleteButton);

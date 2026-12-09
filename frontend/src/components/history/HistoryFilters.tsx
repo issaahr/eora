@@ -1,9 +1,9 @@
 import { MenuItem, Paper, TextField } from '@mui/material';
 
+import { panelFrame } from '../../theme/panelFrame';
 import type { Account, Category, CategoryFilter, HistoryQuery } from '../../types/history';
 import { categoryLabel, uncategorizedLabel } from '../../types/history';
 import { TransactionType, transactionTypeLabels } from '../../types/transaction';
-import { MonthField } from '../common/MonthField';
 
 interface HistoryFiltersProps {
   query: HistoryQuery;
@@ -11,7 +11,6 @@ interface HistoryFiltersProps {
   categories: Category[];
   accountsReady: boolean;
   categoriesReady: boolean;
-  onMonthChange?(month: string): void;
   onAccountChange(accountId: number | null): void;
   onTypeChange(type: TransactionType | null): void;
   onCategoryChange(category: CategoryFilter): void;
@@ -23,7 +22,6 @@ export function HistoryFilters({
   categories,
   accountsReady,
   categoriesReady,
-  onMonthChange,
   onAccountChange,
   onTypeChange,
   onCategoryChange,
@@ -33,7 +31,8 @@ export function HistoryFilters({
       component="section"
       aria-label="Filtros do histórico"
       variant="outlined"
-      sx={{
+      sx={(theme) => ({
+        ...panelFrame(theme),
         gridArea: 'filters',
         p: 3,
         borderColor: 'text.primary',
@@ -41,9 +40,8 @@ export function HistoryFilters({
         gap: 3,
         gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2,minmax(0,1fr))', md: 'minmax(0,1fr)' },
         '& .MuiFormControl-root': { minWidth: 0 },
-      }}
+      })}
     >
-      {onMonthChange && <MonthField month={query.month} onChange={onMonthChange} />}
       <TextField
         select
         label="Filtrar por conta"

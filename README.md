@@ -20,6 +20,8 @@ Abra o [Resumo da demo local](http://localhost:5173/demo/summary). Em **Importar
 
 ## Decisões de implementação
 
+Acompanhe uma compra de R$ 81,24 desde a leitura do cartão até a revisão da fatura, com os valores esperados e os testes que os verificam. [Como uma compra importada chega ao saldo](docs/compra-ao-saldo.md)
+
 - Planilhas e conexões bancárias geram lançamentos no mesmo modelo usado pelas entradas manuais. As referências externas permitem reconhecer uma nova leitura da mesma compra. [Identidade e origem](docs/technical-decisions.md#identidade-e-origem)
 - O Livro-caixa preserva a data da compra e acompanha a previsão, a revisão e a confirmação do mês da fatura. [Cobranças de cartão e mês do consolidado](docs/ingestion-contract.md#cobranças-de-cartão-e-mês-do-consolidado)
 - Uma nova observação pode substituir uma revisão de duplicata pendente. A decisão antiga é rejeitada e o lote indica onde está a revisão atual. [Teste de revisão substituída](backend/tests/Eora.Api.Tests/ImportReconciliationTests.DuplicateReviews.cs)

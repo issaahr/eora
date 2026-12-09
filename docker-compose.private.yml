@@ -3,7 +3,24 @@ services:
     ports: !reset []
     restart: unless-stopped
 
+  migrations:
+    image: ${COMPOSE_PROJECT_NAME:-eora}-backend
+    env_file:
+      - ./env/backend/.env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Security__Production__AllowedOrigins__0: https://localhost:8443
+    command: ["--migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   backend:
+    image: ${COMPOSE_PROJECT_NAME:-eora}-backend
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
     ports: !reset []
     environment: !override
       ASPNETCORE_ENVIRONMENT: Production

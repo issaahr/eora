@@ -5,6 +5,8 @@ using Eora.Api.Enums;
 
 namespace Eora.Api.Services.Interfaces;
 
+internal sealed record ImportReviewSnapshot(IngestionMovementReference Reference, Transaction? Entry, Guid? LatestBatch);
+
 internal interface IImportStore
 {
     Guid WorkspaceId { get; }
@@ -16,7 +18,8 @@ internal interface IImportStore
     void Add(CardMonthDecision decision);
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
     Task CloseDuplicateReviewAsync(long order, int number, CancellationToken cancellationToken);
-    Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<(string Account, string Movement), ImportReviewSnapshot>> ReadReviewSnapshotsAsync(
+        Guid sourceId, IngestionMovementInput[] movements, CancellationToken cancellationToken);
     Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
     Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);
     Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken);

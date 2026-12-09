@@ -202,7 +202,7 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
 
 ## Verificação no PostgreSQL
 
-Use um banco descartável e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode os testes com a mesma conexão.
+Crie um banco descartável vazio para a execução e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode os testes com a mesma conexão. O worker seleciona a próxima conexão agendada entre todos os espaços do perfil. Ao reutilizar uma base de testes, uma conexão fictícia de uma execução anterior pode voltar à fila antes da conexão do cenário atual.
 
 ```powershell
 dotnet ef database update --project backend/src
@@ -216,6 +216,8 @@ O teste de contrato cadastra uma conta com um lançamento manual fictício e nor
 Ao repetir os movimentos em um novo contexto, a aplicação reconhece cada referência como existente e ainda entrega os candidatos à reconciliação. O Livro-caixa contém o lançamento manual original. A correspondência entre os três candidatos e o lançamento é responsabilidade da HEM-14. O leitor CSV do teste exercita o contrato interno. A HEM-15 oferece upload, prévia e validação por linha na área Importar. [Formato e modelos de planilha](spreadsheet-import.md)
 
 Os demais testes conferem o isolamento entre espaços, valores inválidos, itens em revisão e a transição de uma parcela prevista para confirmada com a mesma referência. Com PostgreSQL, verificam também vínculos e registros de movimento concorrentes.
+
+O teste `CardBatchDetailReadsReferencesAndTransactionsInBulk` mede apenas a leitura do detalhe de um lote já processado. Para 1, 20 e 100 compras de cartão com previsão, o detalhe usa duas consultas ao PostgreSQL. A primeira lê o lote e seus itens. A segunda reúne as referências e os lançamentos visíveis. Revisões de duplicata e mudanças da origem podem precisar de consultas adicionais.
 
 ## Natureza do cartão e releitura
 

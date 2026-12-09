@@ -60,9 +60,29 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .ExecuteUpdateAsync(update => update.SetProperty(item => item.Status, ImportItemStatus.ReviewedOutsideLedger)
                 .SetProperty(item => item.Reason, ImportItemReason.SourceChangeSuperseded), cancellationToken);
 
-    public Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken) =>
-        context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.ObservationOrder == order)
-            .Select(batch => (Guid?)batch.Id).SingleOrDefaultAsync(cancellationToken);
+    public async Task<IReadOnlyDictionary<(string Account, string Movement), ImportReviewSnapshot>> ReadReviewSnapshotsAsync(
+        Guid sourceId, IngestionMovementInput[] movements, CancellationToken cancellationToken)
+    {
+        var keys = movements.Select(m => (m.ExternalAccountRef, m.ExternalMovementRef)).ToHashSet();
+        var result = new Dictionary<(string, string), ImportReviewSnapshot>();
+        if (keys.Count == 0) return result;
+        var accounts = keys.Select(k => k.ExternalAccountRef).Distinct().ToArray();
+        var ids = keys.Select(k => k.ExternalMovementRef).Distinct().ToArray();
+        var query = from reference in context.IngestionMovementReferences.AsNoTracking()
+            where reference.WorkspaceId == WorkspaceId && reference.SourceId == sourceId &&
+                accounts.Contains(reference.ExternalAccountRef) && ids.Contains(reference.ExternalMovementRef)
+            join visible in context.PersonalTransactions.AsNoTracking() on reference.TransactionId equals (int?)visible.Id into entries
+            from entry in entries.DefaultIfEmpty()
+            select new ImportReviewSnapshot(reference, entry, context.ImportBatches
+                .Where(batch => batch.WorkspaceId == WorkspaceId && batch.ObservationOrder == reference.LastObservedBatchOrder)
+                .Select(batch => (Guid?)batch.Id).FirstOrDefault());
+        foreach (var row in await query.ToListAsync(cancellationToken))
+        {
+            var key = (row.Reference.ExternalAccountRef, row.Reference.ExternalMovementRef);
+            if (keys.Contains(key)) result.Add(key, row);
+        }
+        return result;
+    }
 
     public Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken) =>
         context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.SpreadsheetKey == key)

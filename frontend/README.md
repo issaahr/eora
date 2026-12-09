@@ -42,6 +42,11 @@ O projeto segue uma organização baseada em componentes e separação de respon
 - Layout contém estruturas compartilhadas de composição da interface.
 - Utils contém funções auxiliares reutilizáveis.
 
+A revisão dos itens de importação separa mensagens e estados, decisões de operação,
+alterações da origem, revisão de fatura e possíveis duplicatas em componentes próprios.
+`ImportBatchItems` compõe a lista; `ImportsPage` mantém a apresentação e o foco, e
+`useImports` coordena as ações e o recarregamento por meio do service.
+
 As páginas são carregadas sob demanda pelas rotas. `PageContent` apresenta o estado de
 carregamento e permite recarregar após uma falha ao abrir a tela. Nas páginas autenticadas,
 o cabeçalho e a navegação permanecem disponíveis enquanto o conteúdo carrega. O build

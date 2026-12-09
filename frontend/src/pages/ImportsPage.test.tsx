@@ -114,6 +114,33 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
 
 beforeEach(() => vi.resetAllMocks());
 
+it('apresenta códigos desconhecidos sem oferecer decisões não suportadas', async () => {
+  const item = {
+    ...detail.items[0],
+    status: 'toString',
+    reason: null,
+    date: '0001-01-01',
+    issues: [{ field: 'Operation', code: 'FutureIssue' }],
+    reviewedOperation: 'constructor',
+    operationChoices: ['FutureOperation', 'constructor'],
+    matches: [],
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : { batch, items: [item] },
+  }));
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+
+  expect(await screen.findByText('Estado indisponível')).toBeVisible();
+  expect(screen.getByText('Confira os dados do movimento na origem.')).toBeVisible();
+  expect(screen.getByText('Decisão registrada · Natureza revisada')).toBeVisible();
+  expect(screen.getByText(/Data indisponível/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'FutureOperation' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'constructor' })).not.toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
 it('mantém a importação de planilha disponível quando falta configuração bancária', async () => {
   const session = vi.spyOn(sessionService, 'get').mockResolvedValue({
     username: 'titular fictício',

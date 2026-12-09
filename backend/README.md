@@ -580,3 +580,10 @@ O sucesso retorna 204. Uma versão desatualizada que alteraria o estado retorna 
 ### Meses do seletor
 
 Com uma sessão autenticada e lançamentos fictícios ativos em outubro e novembro de 2026, consulte `GET /api/transaction/history/months?year=2026`. A resposta é `[10,11]`. A lista usa o mês de competência do Livro-caixa em todas as contas do espaço pessoal. Um ano sem lançamentos retorna `[]`. Ano ausente ou fora de 1 a 9999 retorna HTTP 400.
+
+### Revisão de duplicata substituída
+
+Se dois lotes observarem a mesma compra fictícia por R$ 100 e depois R$ 120, consulte
+`GET /api/imports/{loteAnterior}`. O item superado indica `SourceChangeSuperseded` e
+`currentReviewBatch` aponta para a revisão atual. Enviar `{"decision":"KeepSeparate"}` a
+`POST /api/imports/{loteAnterior}/items/1/resolve` devolve 409. Abra o lote atual para decidir.

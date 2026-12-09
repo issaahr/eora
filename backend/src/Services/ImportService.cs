@@ -93,8 +93,14 @@ internal sealed partial class ImportService(
         {
             var movement = ReadMovement(item);
             var issues = ReadIssues(item);
+            var choices = OperationChoices(item, movement, issues);
+            var reviewReference = item.Status == ImportItemStatus.PossibleDuplicate ||
+                item.Reason == ImportItemReason.SourceChangeSuperseded || choices.Length > 0 || CanConfirmBillingDate(item, movement, issues)
+                ? await store.GetReferenceAsync(movement, cancellationToken)
+                : await GetSourceChangeReferenceAsync(item, movement, cancellationToken);
+            bool superseded = reviewReference is not null && IsSuperseded(item, reviewReference);
             List<ImportMatch> matches = [];
-            if (item.Status == ImportItemStatus.PossibleDuplicate)
+            if (!superseded && item.Status == ImportItemStatus.PossibleDuplicate)
             {
                 var binding = await references.ResolveAccountAsync(movement.SourceRef, movement.ExternalAccountRef, cancellationToken);
                 if (binding is not null && await billPayments.ProposeAsync(movement, binding.AccountId, cancellationToken) is { } proposed)
@@ -105,11 +111,6 @@ internal sealed partial class ImportService(
                         !entry.IsStricken && entry.BillingDueDate is null ? proposed.BillingDueDate : null, entry.IsStricken)));
                 }
             }
-            var choices = OperationChoices(item, movement, issues);
-            var reviewReference = choices.Length > 0 || CanConfirmBillingDate(item, movement, issues)
-                ? await store.GetReferenceAsync(movement, cancellationToken)
-                : await GetSourceChangeReferenceAsync(item, movement, cancellationToken);
-            bool superseded = reviewReference is not null && IsSuperseded(item, reviewReference);
             var change = item.Reason == ImportItemReason.SourceMovementChanged && !superseded
                 ? await ReadSourceChangeAsync(item, movement, cancellationToken)
                 : null;
@@ -117,9 +118,9 @@ internal sealed partial class ImportService(
             var reviewedOperation = movement.ReviewedOperation;
             results.Add(new(item.Number, movement.Description ?? "", FormatAmount(movement.Amount),
                 movement.Currency?.ToUpperInvariant() ?? "", movement.MovementDate,
-                movement.Card?.ForecastBillingMonth, item.Status, item.Attempts, item.TransactionId,
+                movement.Card?.ForecastBillingMonth, superseded ? ImportItemStatus.ReviewedOutsideLedger : item.Status, item.Attempts, item.TransactionId,
                 superseded ? ImportItemReason.SourceChangeSuperseded : item.Reason,
-                issues, matches, batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
+                issues, matches, !superseded && batch.SpreadsheetKey is not null && CanConfirmBillingDate(item, movement, issues),
                 change is { } current
                     ? new ImportSourceChange(current.Entry.Version, FinancialValues(current.Entry), FinancialValues(current.Proposed) with
                     {
@@ -127,7 +128,7 @@ internal sealed partial class ImportService(
                         Description = ReviewedDescription(current.Entry, current.Proposed, reviewReference!),
                         Date = ReviewedDate(current.Entry, current.Proposed, reviewReference!)
                     })
-                    : null, await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
+                    : null, superseded ? null : await ReadBillingMonthReviewAsync(item, movement, issues, cancellationToken),
                 movement.Card?.ForecastEvidence, superseded ? [] : choices, reviewedOperation,
                 MonthOf((movement.Card ?? movement.StatementEvidence)?.BillingDueDate), currentBatch, movement.Card?.MonthIssue));
         }
@@ -352,6 +353,24 @@ internal sealed partial class ImportService(
 
         var movement = candidate.Movement;
         var reference = candidate.AccountId.HasValue ? await store.GetReferenceAsync(movement, cancellationToken) : null;
+        if (reference is not null)
+        {
+            if (IsSuperseded(item, reference))
+            {
+                if (decision is not null)
+                    throw new ConflictException("Uma leitura mais recente substituiu esta revisão.");
+                item.Status = ImportItemStatus.ReviewedOutsideLedger;
+                item.Reason = ImportItemReason.SourceChangeSuperseded;
+                item.TransactionId = reference.TransactionId;
+                item.Issues = null;
+                return;
+            }
+            if (reference.LastObservedBatchOrder > 0 &&
+                (reference.LastObservedBatchOrder, reference.LastObservedItemNumber) != (item.Batch.ObservationOrder, item.Number))
+                await store.CloseDuplicateReviewAsync(reference.LastObservedBatchOrder, reference.LastObservedItemNumber, cancellationToken);
+            reference.LastObservedBatchOrder = item.Batch.ObservationOrder;
+            reference.LastObservedItemNumber = item.Number;
+        }
         if (reference?.TransactionId is int linkedId && await store.IsStrickenAsync(linkedId, cancellationToken))
         {
             item.TransactionId = linkedId;
@@ -365,11 +384,6 @@ internal sealed partial class ImportService(
             item.Payload = JsonSerializer.Serialize(movement);
             if (treatment is CardOperationDecision.RecordBillPayment or CardOperationDecision.RecordReversal or CardOperationDecision.RecordAdjustment)
             {
-                if (!IsSuperseded(item, reference))
-                {
-                    reference.LastObservedBatchOrder = item.Batch.ObservationOrder;
-                    reference.LastObservedItemNumber = item.Number;
-                }
                 item.Status = ImportItemStatus.ReviewedOutsideLedger;
                 item.Issues = null;
                 return;
@@ -377,25 +391,6 @@ internal sealed partial class ImportService(
             result = await normalizer.NormalizeAsync(movement, cancellationToken);
             item.Issues = result.Issues.Count == 0 ? null : JsonSerializer.Serialize(result.Issues);
             candidate = result.Candidate ?? throw new ConflictException("Confira os dados da cobrança antes de gravar.");
-        }
-        if (reference is not null)
-        {
-            if (IsSuperseded(item, reference))
-            {
-                if (reference.TransactionId is int transactionId)
-                {
-                    item.TransactionId = transactionId;
-                    item.Status = ImportItemStatus.AlreadyImported;
-                    item.Reason = ImportItemReason.SourceChangeSuperseded;
-                    item.Issues = null;
-                    return;
-                }
-            }
-            else
-            {
-                reference.LastObservedBatchOrder = item.Batch.ObservationOrder;
-                reference.LastObservedItemNumber = item.Number;
-            }
         }
         if (candidate.AccountId is int linkedAccount && (await store.ListAccountKindsAsync([linkedAccount], cancellationToken)).Count > 1)
         {

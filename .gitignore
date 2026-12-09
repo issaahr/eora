@@ -19,3 +19,6 @@
 Thumbs.db
 .DS_Store
 /mockups/
+
+# Local visual acceptance captures and comparisons
+/docs/aceite-visual/

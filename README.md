@@ -110,10 +110,13 @@ Na raiz do checkout, com os arquivos locais de ambiente preenchidos, execute:
 
 ```powershell
 docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml build backend
-docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml up -d postgres
-docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm --no-deps backend --migrate
-docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm --no-deps backend --create-user seu-usuario
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml up -d --wait postgres
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm backend --migrate
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm backend --create-user seu-usuario
 ```
+
+Aguarde o término de cada comando. Se um comando falhar, corrija o erro antes de continuar.
+O argumento `--wait` aguarda o healthcheck do PostgreSQL, inclusive quando ele está criando o banco pela primeira vez.
 
 Digite uma senha entre 8 e 1024 caracteres no prompt. O comando cria o login e o espaço pessoal. Depois suba o Compose
 privado conforme os comandos acima e entre em https://localhost:8443 com esse usuário.

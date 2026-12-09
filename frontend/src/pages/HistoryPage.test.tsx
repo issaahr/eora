@@ -74,6 +74,7 @@ function setDesktop(desktop: boolean) {
 }
 
 it.each([true, false])('edita os campos do importado conforme o vínculo bancário (%s)', async (bankLinked) => {
+  vi.mocked(api.put).mockClear();
   setDesktop(true);
   const entry: AccountTransaction = {
     ...noCategory,
@@ -89,6 +90,7 @@ it.each([true, false])('edita os campos do importado conforme o vínculo bancár
     isManualIncome: false,
     isImported: true,
     isBankLinked: bankLinked,
+    billingForecastMonth: '2026-10-01',
   };
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/api/account') return { data: [{ id: 1, name: entry.accountName }] };
@@ -112,6 +114,10 @@ it.each([true, false])('edita os campos do importado conforme o vínculo bancár
   const description = screen.getByLabelText('Descrição');
   await user.clear(description);
   await user.type(description, 'Compra revisada');
+  fireEvent.change(screen.getByLabelText('Data da movimentação'), { target: { value: '2026-11-01' } });
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+  expect(await screen.findByText(/Revise o mês da fatura antes/)).toBeVisible();
+  expect(api.put).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Data da movimentação'), { target: { value: '2026-10-02' } });
   await user.click(screen.getByRole('button', { name: 'Salvar alterações' }));
   await waitFor(() =>

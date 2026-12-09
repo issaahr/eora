@@ -587,3 +587,11 @@ Se dois lotes observarem a mesma compra fictícia por R$ 100 e depois R$ 120, co
 `GET /api/imports/{loteAnterior}`. O item superado indica `SourceChangeSuperseded` e
 `currentReviewBatch` aponta para a revisão atual. Enviar `{"decision":"KeepSeparate"}` a
 `POST /api/imports/{loteAnterior}/items/1/resolve` devolve 409. Abra o lote atual para decidir.
+
+### Revisar correspondências e datas de cartão
+
+Para um item fictício com 21 correspondências, `GET /api/imports/{batchId}` traz as 20 primeiras e `hasMoreMatches: true`. Se a última tem ID 42, consulte `GET /api/imports/{batchId}/items/1/matches?afterId=42`. Use o ID escolhido em `POST /api/imports/{batchId}/items/1/resolve` com `{"decision":"MatchExisting","transactionId":43}`. A API revalida o vínculo e responde com 409 se a revisão ou a correspondência mudou.
+
+Se uma compra de outubro tem previsão de fatura para novembro, revise a fatura para dezembro antes de mover a compra para dezembro no Livro-caixa. Uma data posterior ao vencimento confirmado também requer correção.
+
+Contas criadas pelo conector incluem a instituição e o ID interno, por exemplo `Conta Banco Aurora (#42)`. Na atualização, contas com o nome genérico antigo e uma única origem Pluggy recebem o mesmo formato.

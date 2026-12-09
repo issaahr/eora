@@ -245,6 +245,26 @@ it('mostra falha de consulta e estado vazio após uma nova tentativa', async () 
   expect(await screen.findByText('Nenhuma importação registrada.')).toBeVisible();
 });
 
+it('carrega a próxima página de correspondências do mesmo item', async () => {
+  const first = detail.items[0];
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/imports'
+        ? { page: 1, items: [batch], hasNext: false }
+        : url.endsWith('/matches')
+          ? { matches: [{ ...first.matches[0], id: 52, description: 'Outra compra fictícia' }], hasNext: false }
+          : { batch, items: [{ ...first, hasMoreMatches: true }] },
+  }));
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  await user.click(await screen.findByRole('button', { name: 'Carregar mais correspondências' }));
+  expect(await screen.findByText(/Outra compra fictícia/)).toBeVisible();
+  expect(api.get).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/matches', { params: { afterId: 42 } });
+  expect(screen.getAllByRole('button', { name: 'Confirmar correspondência' })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Carregar mais correspondências' })).toBeNull();
+});
+
 it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma duplicata', async () => {
   vi.mocked(api.get).mockImplementation(async (url) => ({
     data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : detail,

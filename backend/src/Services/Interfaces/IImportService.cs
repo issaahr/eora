@@ -64,6 +64,14 @@ public interface IImportService
     /// <returns>Resumo, itens e possíveis correspondências.</returns>
     Task<ImportBatchDetail> GetAsync(Guid batchId, CancellationToken cancellationToken);
 
+    /// <summary>Lista correspondências atuais em ordem crescente de identificador.</summary>
+    /// <param name="batchId">Lote do espaço autenticado.</param>
+    /// <param name="number">Número do item em revisão.</param>
+    /// <param name="afterId">Último identificador já exibido, ou zero para a primeira página.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Até vinte correspondências e a indicação de continuidade.</returns>
+    Task<ImportMatchPage> GetMatchesAsync(Guid batchId, int number, int afterId, CancellationToken cancellationToken);
+
     /// <summary>Resolve uma possível duplicata usando a decisão do usuário.</summary>
     /// <param name="batchId">Identificador do lote.</param>
     /// <param name="number">Número do item dentro do lote.</param>

@@ -282,6 +282,7 @@ export function ImportBatchItems({
   onConfirmBillingDate,
   onReviewOperation,
   onOpenBatch,
+  onMoreMatches,
   onReviewBillingMonth,
   onReviewBillingMonths,
   onResolveSourceChange,
@@ -290,6 +291,7 @@ export function ImportBatchItems({
   disabled: boolean;
   onResolveSourceChange: (number: number, acceptUpdate: boolean, version: number) => void;
   onReview: (item: ImportItem, request: ImportReviewRequest, matchLabel?: string) => void;
+  onMoreMatches: (number: number) => void;
   onOpenBatch: (id: string) => void;
   onReviewOperation: (number: number, decision: CardOperationDecision) => Promise<boolean>;
   onConfirmBillingDate: (number: number, billingDueDate: string) => void;
@@ -459,6 +461,11 @@ export function ImportBatchItems({
                       </Button>
                     </Stack>
                   ))}
+                  {item.hasMoreMatches && (
+                    <Button disabled={disabled} onClick={() => onMoreMatches(item.number)}>
+                      Carregar mais correspondências
+                    </Button>
+                  )}
                   <Button
                     variant="outlined"
                     sx={{ alignSelf: 'start' }}

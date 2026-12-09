@@ -55,6 +55,19 @@ export function ManualTransactionDialog({
       manualTransactionSchema.superRefine((entry, context) => {
         if (
           transaction?.isImported &&
+          !transaction.billingDueDate &&
+          !transaction.reviewedBillingMonth &&
+          transaction.billingForecastMonth &&
+          entry.transactionDate.slice(0, 7) > transaction.billingForecastMonth.slice(0, 7)
+        ) {
+          context.addIssue({
+            code: 'custom',
+            path: ['transactionDate'],
+            message: 'Revise o mês da fatura antes de mover a compra para depois da previsão.',
+          });
+        }
+        if (
+          transaction?.isImported &&
           ((transaction.billingDueDate && entry.transactionDate > transaction.billingDueDate) ||
             (transaction.reviewedBillingMonth &&
               entry.transactionDate.slice(0, 7) > transaction.reviewedBillingMonth.slice(0, 7)))

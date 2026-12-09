@@ -119,6 +119,21 @@ public sealed class ImportController(IImportService service, IBankBatchRefresh b
     public async Task<ActionResult<ImportBatchDetail>> Get(Guid batchId, CancellationToken cancellationToken) =>
         Ok(await service.GetAsync(batchId, cancellationToken));
 
+    /// <summary>Lista correspondências atuais em ordem crescente de identificador.</summary>
+    /// <param name="batchId">Lote do espaço autenticado.</param>
+    /// <param name="number">Número do item em revisão.</param>
+    /// <param name="afterId">Último identificador já exibido, ou zero para a primeira página.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento.</param>
+    /// <returns>Até vinte correspondências e a indicação de continuidade.</returns>
+    [HttpGet("{batchId:guid}/items/{number:int}/matches")]
+    [ProducesResponseType<ImportMatchPage>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<ActionResult<ImportMatchPage>> GetMatches(Guid batchId, int number, CancellationToken cancellationToken,
+        [FromQuery, Range(0, int.MaxValue)] int afterId = 0) =>
+        Ok(await service.GetMatchesAsync(batchId, number, afterId, cancellationToken));
+
     /// <summary>Executa sob demanda os itens elegíveis de um lote registrado.</summary>
     /// <param name="batchId">Identificador do lote a processar ou reprocessar.</param>
     /// <param name="cancellationToken">Sinal de cancelamento da requisição.</param>

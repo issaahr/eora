@@ -30,7 +30,8 @@ internal interface IImportStore
     Task MarkProvisionalItemsReviewedAsync(int transactionId, CancellationToken cancellationToken);
     Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken);
     Task<IReadOnlyList<int?>> FindManualCategoryChoicesAsync(string description, int limit, CancellationToken cancellationToken);
-    Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken,
+        int afterId = 0, int? selectedId = null);
     Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,
         IngestionBillPaymentInput bill, CancellationToken cancellationToken);
 }

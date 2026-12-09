@@ -3,6 +3,7 @@ using Eora.Api.DTOs.Ingestion;
 using Eora.Api.Entities;
 using Eora.Api.Entities.Ingestion;
 using Eora.Api.Enums;
+using Eora.Api.Rules;
 using Eora.Api.Exceptions;
 using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,6 @@ namespace Eora.Api.Data.Ingestion;
 internal sealed class EfImportStore(AppDbContext context) : IImportStore
 {
     private const int BatchPageSize = 50;
-    private const int MatchLimit = 20;
 
     // Cada leitura bancária vincula suas transações à autorização que a iniciou.
     internal Func<CancellationToken, Task>? VerifyBankReadAsync { private get; set; }
@@ -153,7 +153,8 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     }
 
     public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(
-        Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken)
+        Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken,
+        int afterId = 0, int? selectedId = null)
     {
         Guid workspaceId = WorkspaceId;
         bool bankConnection = await context.IngestionSources.AnyAsync(source =>
@@ -177,7 +178,8 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
                 (matchesLedger && entry.Description.Trim().ToUpper() == normalizedDescription || matchesReviewedSource)
             orderby entry.Id
             select entry;
-        return await candidates.Take(MatchLimit).ToListAsync(cancellationToken);
+        return await candidates.Where(entry => entry.Id > afterId && (selectedId == null || entry.Id == selectedId))
+            .Take(ImportBatchRules.MatchPageSize + 1).ToListAsync(cancellationToken);
     }
 
     public async Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,

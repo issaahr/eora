@@ -61,4 +61,43 @@ public sealed partial class ImportReconciliationTests
         Assert.Equal("340.00", after!.ExpenseDecimal);
         Assert.Equal(3, after.TotalCount);
     }
+
+    [PostgresFact]
+    public async Task ReviewsMatchBeyondFirstPageAndRevalidatesItsEligibility()
+    {
+        using var factory = CreateFactory();
+        var (owner, _) = await CreateUsersAsync(factory);
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var login = await TestSession.LoginAsync(client, username: owner.Username);
+        Guid workspace = owner.Workspace.Id;
+        var (movement, ineligible) = await InWorkspaceAsync(factory, workspace, async services =>
+        {
+            var account = await services.GetRequiredService<IAccountService>().CreateAsync(new("Conta fictícia"), default);
+            var ledger = services.GetRequiredService<ITransactionService>();
+            for (int i = 1; i <= 21; i++)
+                await ledger.CreateManualExpenseAsync(new(account.Id, $"Compra {i}", 25m, October), default);
+            var other = await ledger.CreateManualExpenseAsync(new(account.Id, "Outro valor", 26m, October), default);
+            var refs = services.GetRequiredService<IIngestionReferenceStore>();
+            var source = await refs.CreateSourceAsync(IngestionSourceKind.BankConnection, default);
+            await refs.BindAccountAsync(source, "conta", account.Id, IngestionAccountKind.BankAccount, default);
+            return (new IngestionMovementInput(source, "conta", "observada", October, "Compra",
+                IngestionDirection.Debit, 25m, "BRL"), other.Id);
+        });
+        Guid batch = await RecordAsync(factory, workspace, movement);
+        var item = Assert.Single((await RetryAsync(client, batch)).Items);
+        Assert.True(item.HasMoreMatches);
+        Assert.Equal(20, item.Matches.Count);
+        var path = $"/api/imports/{batch}/items/1";
+        var next = await client.GetFromJsonAsync<ImportMatchPage>($"{path}/matches?afterId={item.Matches[^1].Id}");
+        var last = Assert.Single(next!.Matches);
+        Assert.False(next.HasNext);
+        Assert.Equal("Compra 21", last.Description);
+        using var rejected = await PostAsync(client, $"{path}/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, ineligible));
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        using var accepted = await PostAsync(client, $"{path}/resolve",
+            new ResolveImportItemRequest(ImportReviewDecision.MatchExisting, last.Id));
+        accepted.EnsureSuccessStatusCode();
+        Assert.Equal(last.Id, Assert.Single((await accepted.Content.ReadFromJsonAsync<ImportBatchDetail>())!.Items).TransactionId);
+    }
 }

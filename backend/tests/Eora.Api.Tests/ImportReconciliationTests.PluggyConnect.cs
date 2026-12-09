@@ -117,6 +117,11 @@ public sealed partial class ImportReconciliationTests
         var initial = (await browser.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!;
         Assert.Equal(2, initial.Length);
         Assert.All(initial, entry => Assert.Equal(BankConnectionStatus.Ready, entry.Status));
+        var accountLabels = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
+            services.GetRequiredService<AppDbContext>().PersonalAccounts.OrderBy(a => a.Id).ToArrayAsync());
+        Assert.Equal(2, accountLabels.Length);
+        foreach (var name in new[] { "Primeiro banco fictício", "Segundo banco fictício" })
+            Assert.Single(accountLabels, a => a.Name == $"Conta {name} (#{a.Id})");
         var untouched = Assert.Single(initial, entry => entry.SourceId == secondSource);
         Assert.Equal("Segundo banco fictício", untouched.BankName);
         Assert.Empty((await stranger.GetFromJsonAsync<PluggySyncOverview[]>("/api/pluggy/status"))!);
@@ -160,8 +165,8 @@ public sealed partial class ImportReconciliationTests
         Assert.True(await worker.ProcessNextAsync(default));
         Assert.False(await worker.ProcessNextAsync(default));
         var accounts = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
-            services.GetRequiredService<AppDbContext>().PersonalAccounts.CountAsync());
-        Assert.Equal(2, accounts);
+            services.GetRequiredService<AppDbContext>().PersonalAccounts.OrderBy(a => a.Id).Select(a => a.Name).ToArrayAsync());
+        Assert.Equal(accountLabels.Select(a => a.Name), accounts);
         var restoredEntries = await InWorkspaceAsync(factory, owner.Workspace.Id, services =>
             services.GetRequiredService<AppDbContext>().PersonalTransactions.OrderBy(t => t.Id).Select(t => t.Id).ToArrayAsync());
         Assert.Equal(previousEntries, restoredEntries);

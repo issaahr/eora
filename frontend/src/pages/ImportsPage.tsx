@@ -353,6 +353,7 @@ export function ImportsPage({
                 onResolveSourceChange={(number, accept, version) =>
                   void finishBatchAction(imports.resolveSourceChange(number, accept, version))
                 }
+                onMoreMatches={imports.loadMoreMatches}
                 onOpenBatch={showBatch}
                 onReviewOperation={(number, decision) => finishBatchAction(imports.reviewOperation(number, decision))}
                 onConfirmBillingDate={(number, due) => void finishBatchAction(imports.confirmBillingDate(number, due))}

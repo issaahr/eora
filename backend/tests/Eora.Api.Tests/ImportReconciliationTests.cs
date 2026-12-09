@@ -1252,6 +1252,9 @@ public sealed partial class ImportReconciliationTests
         Assert.True(provisional.IsBillingPending);
         Assert.Equal(November, provisional.BillingForecastMonth);
         Assert.Equal("0.00", initial.ExpenseDecimal);
+        using var beyondForecast = await EditImportedAsync(client, provisional.Id, provisional.Version,
+            new("Compra fictícia", November.AddMonths(1), 81.24m));
+        Assert.Equal(HttpStatusCode.BadRequest, beyondForecast.StatusCode);
         string historyPath = $"/api/transaction/{provisional.Id}/billing-month";
         DateOnly selected = November.AddMonths(1);
         var decision = new ReviewCardMonthRequest(selected, provisional.Version);

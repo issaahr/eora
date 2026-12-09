@@ -217,10 +217,10 @@ confira se o mkcert foi executado no mesmo sistema e usuário do navegador, repi
 `make tls-local` e reinicie o navegador. No Linux, instale as ferramentas NSS antes
 de repetir esse comando para os navegadores que usam esse repositório.
 
-A instalação antiga que usava `Initialize-LocalTls.ps1` e `eora_private-tls` pode executar
-`make private` diretamente após instalar o mkcert. O volume antigo deixa de ser usado;
-nenhum volume ou certificado antigo é removido automaticamente. O script PowerShell
-antigo apenas encaminha para `make tls-local`, inclusive no Windows PowerShell 5.1.
+A instalação antiga que usava o volume `eora_private-tls` pode executar `make private`
+diretamente após instalar o mkcert. O volume antigo deixa de ser usado; nenhum volume
+ou certificado antigo é removido automaticamente. A preparação do TLS local fica nos
+alvos `make tls-local`, `make tls-renew` e `make private`.
 
 Se as migrations falharem, o Compose bloqueia o início da API. Confira
 `make logs MODE=private`, corrija o erro e repita `make private`.

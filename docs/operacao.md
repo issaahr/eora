@@ -29,6 +29,7 @@ Os comandos abaixo são executados na raiz do checkout.
 | --- | --- |
 | `make normal` | Valida o Compose e sobe o modo normal com build |
 | `make private` | Valida o Compose, prepara e verifica o TLS local e sobe o modo privado com build |
+| `make test-backend` | Prepara PostgreSQL isolado, aplica migrations, roda a suíte completa e limpa os recursos |
 | `make tls-local` | Instala a CA local, gera o par ausente e verifica o certificado existente |
 | `make tls-renew` | Renova o certificado local; aplique depois com `make private` |
 | `make stop MODE=normal` | Para os serviços do modo normal |
@@ -84,6 +85,43 @@ Serviços disponíveis:
 | API | http://localhost:8080 |
 | Swagger | http://localhost:8080/swagger |
 | Health Check | http://localhost:8080/health |
+
+### Testar o backend com PostgreSQL isolado
+
+Instale GNU Make e o SDK .NET compatível com `global.json` e mantenha o Docker em
+execução com contêineres Linux. No Windows e no Linux, execute na raiz:
+
+```bash
+make test-backend
+```
+
+O alvo usa um executor C# para coordenar preparação, testes e limpeza nos dois sistemas.
+Ele cria um PostgreSQL 16 exclusivo por execução, com porta aleatória em loopback e
+credenciais geradas em memória. Não lê os arquivos `.env` da instalação nem usa seus
+serviços, banco ou volumes. Execuções simultâneas recebem bancos distintos.
+
+O executor aguarda o banco, aplica as migrations pelo comando `--migrate` da API e
+roda `dotnet test` em Release. Não é necessário instalar `dotnet-ef` nem preparar
+manualmente variáveis de conexão. Os testes de reconciliação e os demais testes de
+ingestão que aceitam PostgreSQL recebem a mesma conexão descartável.
+
+O TRX é conferido antes da aprovação: todos os resultados precisam estar aprovados,
+nenhum teste pode ser ignorado e os cenários bancários de reconciliação precisam ter
+sido executados. A saída informa os totais da suíte e da reconciliação, sem fixar uma
+quantidade que impediria novos testes. Sem configurar a conexão específica, chamar
+`dotnet test` diretamente ainda pode ignorar os testes relacionais.
+
+O contêiner, seus volumes anônimos, as chaves de teste e o relatório temporário são
+removidos também em falhas de migration, falhas de teste e cancelamento capturável
+com Ctrl+C. A limpeza usa somente o identificador daquela execução. A imagem compartilhada
+do PostgreSQL e os caches usuais de compilação e NuGet permanecem disponíveis para
+as próximas chamadas. A primeira preparação pode baixar a imagem e dependências.
+
+Se a limpeza falhar, o comando retorna falha e identifica o recurso pendente.
+Encerramento forçado do processo ou desligamento abrupto podem impedir a limpeza;
+nessa situação, o nome começa com `eora-test-backend-` e o rótulo
+`eora.test-backend.run` identifica a execução. Confira esse identificador antes de
+remover qualquer recurso manualmente.
 
 ### Uso privado com HTTPS no Windows e no Linux
 

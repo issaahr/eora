@@ -202,14 +202,18 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
 
 ## Verificação no PostgreSQL
 
-Crie um banco descartável vazio para a execução e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode os testes com a mesma conexão. O worker seleciona a próxima conexão agendada entre todos os espaços do perfil. Ao reutilizar uma base de testes, uma conexão fictícia de uma execução anterior pode voltar à fila antes da conexão do cenário atual.
+Na raiz, com GNU Make, Docker e SDK .NET disponíveis:
 
-```powershell
-dotnet ef database update --project backend/src
-$env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter "FullyQualifiedName~IngestionReferenceStoreTests|FullyQualifiedName~IngestionAdapterContractTests"
-Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
+```bash
+make test-backend
 ```
+
+O alvo cria um banco PostgreSQL descartável, aplica as migrations e executa a suíte
+completa, incluindo os contratos de ingestão e a reconciliação. O worker seleciona
+a próxima conexão agendada entre todos os espaços do perfil; começar com uma base
+nova evita interferência de execuções anteriores. O comando configura as conexões
+somente nos subprocessos e remove os recursos ao terminar.
+[Requisitos e limpeza](operacao.md#testar-o-backend-com-postgresql-isolado).
 
 O teste de contrato cadastra uma conta com um lançamento manual fictício e normaliza três versões da mesma despesa de R$ 83,42. O primeiro provedor envia valor decimal com sinal, o segundo envia centavos como inteiro e a planilha de teste usa CSV com data e valor no formato brasileiro. Cada adaptador traduz a entrada para `IngestionMovementInput` e usa a mesma porta `IIngestionNormalizer`. Os três candidatos retornam a mesma conta interna e preservam referências externas distintas.
 

@@ -17,11 +17,12 @@ TLS_DIR := env/private-tls
 TLS_GENERATE = mkcert -cert-file "$(TLS_DIR)/localhost.crt" -key-file "$(TLS_DIR)/localhost.key" localhost
 TLS_CA_ROOT = $(shell mkcert -CAROOT)
 
-.PHONY: help normal private tls-local tls-renew tls-files tls-check stop logs create-user
+.PHONY: help normal private tls-local tls-renew tls-files tls-check stop logs create-user test-backend
 
 help:
 	@echo make normal
 	@echo make private
+	@echo make test-backend
 	@echo make tls-local
 	@echo make tls-renew
 	@echo make stop MODE=normal
@@ -74,3 +75,6 @@ logs:
 create-user:
 	$(if $(strip $(EORA_USERNAME)),,$(error Informe EORA_USERNAME. Exemplo: make create-user MODE=private EORA_USERNAME=user))
 	$(COMPOSE) exec backend dotnet Eora.Api.dll --create-user "$(EORA_USERNAME)"
+
+test-backend:
+	dotnet run --project tools/Eora.BackendTestRunner --configuration Release -- --repo-root "$(CURDIR)"

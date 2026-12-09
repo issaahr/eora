@@ -229,9 +229,16 @@ dotnet ef database update
 
 ## Testes
 
+Na raiz do repositório, com GNU Make, Docker e SDK .NET disponíveis:
+
 ```bash
-dotnet test
+make test-backend
 ```
+
+O comando prepara PostgreSQL isolado, aplica migrations, executa todos os testes em
+Release e falha se algum teste for ignorado. A conexão existe apenas nos subprocessos
+da execução, e os recursos são removidos ao finalizar, falhar ou receber Ctrl+C.
+[Detalhes e requisitos](../docs/operacao.md#testar-o-backend-com-postgresql-isolado).
 
 ## Documentação
 
@@ -557,14 +564,15 @@ O ritmo mensal inclui o mês corrente em America/Fortaleza e o mês do prazo e a
 
 A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
 
-Antes de executar os comandos, crie um **banco PostgreSQL descartável, novo e vazio** para esta execução. Aponte `ConnectionStrings__DefaultConnection` para ele no ambiente do terminal. O worker escolhe a próxima conexão agendada entre os espaços do perfil. Em um banco reutilizado, uma conexão fictícia antiga pode ser processada antes da conexão do teste. [Procedimento de verificação](../docs/ingestion-contract.md#verificação-no-postgresql)
+Execute na raiz do repositório:
 
-```powershell
-dotnet ef database update --project backend/src
-$env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter FullyQualifiedName~ImportReconciliationTests
-Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
+```bash
+make test-backend
 ```
+
+O alvo prepara um banco novo e inclui toda a reconciliação. Esse isolamento evita
+que o worker selecione conexões agendadas deixadas por execuções anteriores.
+[Preparação e limpeza automáticas](../docs/operacao.md#testar-o-backend-com-postgresql-isolado).
 
 ## Lançamentos importados riscados
 

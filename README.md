@@ -83,6 +83,19 @@ Consulte os guias específicos:
 - [Backend](./backend/README.md)
 - [Frontend](./frontend/README.md)
 
+## Testar o backend
+
+Com GNU Make, Docker em execução com contêineres Linux e o SDK .NET compatível com
+`global.json`, execute na raiz:
+
+```bash
+make test-backend
+```
+
+O comando cria um PostgreSQL descartável, aplica as migrations, executa toda a suíte
+em Release e recusa testes ignorados. Ao terminar ou receber Ctrl+C, remove os recursos
+temporários. [Preparação, resultados e limpeza](docs/operacao.md#testar-o-backend-com-postgresql-isolado)
+
 ## Documentação
 
 - [Decisões técnicas](./docs/technical-decisions.md)

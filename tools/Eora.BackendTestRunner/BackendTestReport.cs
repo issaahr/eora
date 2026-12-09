@@ -42,8 +42,11 @@ internal sealed class BackendTestReport
         if (!results.Any(IsReconciliation))
             throw new InvalidOperationException("O grupo de reconciliação PostgreSQL não foi executado.");
         foreach (var (method, _) in BankScenarios)
-            if (results.Count(row => Name(row).EndsWith("." + method, StringComparison.Ordinal)) != 1)
-                throw new InvalidOperationException($"Cenário bancário obrigatório ausente: {method}.");
+        {
+            string expectedName = ReconciliationClass + method;
+            if (results.Count(row => Name(row) == expectedName) != 1)
+                throw new InvalidOperationException($"Esperado exatamente um resultado para {expectedName}.");
+        }
     }
 
     public async Task WriteGitHubSummaryAsync(string? file, CancellationToken cancellation)

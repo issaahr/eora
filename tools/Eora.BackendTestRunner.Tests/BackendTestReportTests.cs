@@ -42,6 +42,8 @@ public sealed class BackendTestReportTests
     [Theory]
     [InlineData("missing-reconciliation")]
     [InlineData("missing-bank")]
+    [InlineData("wrong-bank-class")]
+    [InlineData("duplicate-bank")]
     [InlineData("wrong-counter")]
     [InlineData("empty")]
     public void MissingCoverageOrInconsistentCountsCannotApproveSuite(string mode)
@@ -76,6 +78,8 @@ internal static class ReportFixture
             new XAttribute("outcome", index == 0 ? outcome : "Passed"))).ToList();
         if (mode == "missing-reconciliation") foreach (var row in rows) row.SetAttributeValue("testName", "Other." + Guid.NewGuid().ToString("N"));
         if (mode == "missing-bank") rows.RemoveAt(1);
+        if (mode == "wrong-bank-class") rows[1].SetAttributeValue("testName", "Other." + methods[1]);
+        if (mode == "duplicate-bank") rows.Add(new XElement(rows[1]));
         if (mode == "empty") rows.Clear();
         int passed = rows.Count(row => (string?)row.Attribute("outcome") == "Passed");
         var counters = new XElement(schema + "Counters", new XAttribute("total", mode == "wrong-counter" ? 99 : rows.Count),

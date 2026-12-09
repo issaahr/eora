@@ -207,6 +207,7 @@ it('abre a demonstração sem autenticar e atualiza o resumo com a importação 
       <App />
     </MemoryRouter>,
   );
+  await screen.findByRole('heading', { name: 'Veja a Eora funcionando' });
   await user.click(await screen.findByRole('link', { name: 'Experimentar a demonstração' }));
   const before = await screen.findByRole('region', { name: 'Totais do mês' });
   expect(before).toHaveTextContent(/3\.713,50/);
@@ -216,6 +217,23 @@ it('abre a demonstração sem autenticar e atualiza o resumo com a importação 
   expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/3\.624,50/);
   expect(sessionService.login).not.toHaveBeenCalled();
   expect(api.get).not.toHaveBeenCalled();
+});
+
+it.each(['pendente', 'indisponível'])('abre a demo com a API de sessão %s', async (state) => {
+  if (state === 'pendente') vi.mocked(sessionService.get).mockReturnValue(new Promise(() => {}));
+  else vi.mocked(sessionService.get).mockRejectedValue(new Error('offline'));
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  if (state === 'indisponível') await screen.findByRole('alert');
+  await user.click(await screen.findByRole('link', { name: 'Experimentar a demonstração' }));
+  await user.click(screen.getByRole('link', { name: 'Importar' }));
+  await user.click(screen.getByRole('button', { name: 'Simular importação' }));
+  await user.click(screen.getByRole('link', { name: 'Ver resumo do mês' }));
+  expect(await screen.findByRole('region', { name: 'Totais do mês' })).toHaveTextContent(/3\.624,50/);
 });
 
 it('mostra apenas o login ao abrir uma rota de demonstração no privado', async () => {

@@ -1,6 +1,7 @@
 import { Alert, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
 import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
+import { DemoLink } from './components/common/DemoLink';
 import type { UserSessionResult } from './hooks/useUserSession';
 import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
@@ -61,6 +62,8 @@ function AfterSignIn() {
 
 function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
   const session = useUserSession();
+  const { pathname } = useLocation();
+  const showDemo = !privateEntry && (pathname === '/' || pathname === '/login');
   return (
     <>
       {session.result.status === 'loading' || session.result.status === 'error' ? (
@@ -72,6 +75,7 @@ function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
               Não foi possível verificar a sessão.
             </Alert>
           )}
+          {showDemo && <DemoLink />}
         </Stack>
       ) : (
         <Routes>

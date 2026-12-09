@@ -144,7 +144,7 @@ Testes:
 npm run test:run
 ```
 
-O projeto utiliza Husky e lint-staged para validações automáticas durante o desenvolvimento.
+Em um clone novo, execute `npm ci` em `frontend/`. O script de instalação configura os hooks em `frontend/.husky/_`, que você pode conferir com `git config --get core.hooksPath`. O commit verifica os arquivos preparados e o push roda lint e testes do frontend.
 
 ## Build
 

@@ -3,9 +3,9 @@ import { Alert, Box, Button, Divider, Link, Stack, TextField, Typography } from 
 import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link as RouterLink } from 'react-router-dom';
 import { z } from 'zod';
 
+import { DemoLink } from '../components/common/DemoLink';
 import { FramedPanel } from '../components/common/FramedPanel';
 import { EoraBrand } from '../layout/EoraBrand';
 import { EoraMark } from '../layout/EoraMark';
@@ -18,8 +18,6 @@ const signInSchema = z.object({
 });
 
 function DemoWelcome({ onAccount }: { onAccount(): void }) {
-  const demoUrl = import.meta.env.VITE_DEMO_URL;
-
   return (
     <Stack spacing={3} sx={{ textAlign: { xs: 'center', sm: 'left' } }}>
       <Box sx={{ display: { sm: 'none' } }}>
@@ -35,15 +33,7 @@ function DemoWelcome({ onAccount }: { onAccount(): void }) {
       <Typography sx={{ display: { sm: 'none' } }}>
         Conta de demonstração com lançamentos fictícios. Sem cadastro.
       </Typography>
-      {demoUrl ? (
-        <Button href={demoUrl} variant="contained" sx={{ minHeight: 60 }}>
-          Experimentar a demonstração
-        </Button>
-      ) : (
-        <Button variant="contained" sx={{ minHeight: 60 }} component={RouterLink} to="/demo/summary">
-          Experimentar a demonstração
-        </Button>
-      )}
+      <DemoLink />
       <Typography align="center" variant="body2" color="text.secondary">
         Você vai ver: Resumo · Livro-caixa · Importar · Metas
       </Typography>

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -20,6 +20,7 @@ vi.mock('../services/sessionService', () => ({
   },
 }));
 
+beforeEach(() => vi.resetAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 
 async function openNewEntry(user: ReturnType<typeof userEvent.setup>) {
@@ -728,7 +729,9 @@ it('valida contas diferentes e cadastra uma transferência com centavos exatos',
 }, 15000);
 
 it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', async () => {
+  setDesktop(true);
   const user = userEvent.setup();
+  let finishCreation!: () => void;
   let income: AccountTransaction | undefined;
   const recordIncome = (payload: ManualTransactionRequest) => {
     const { amount, ...fields } = payload;
@@ -761,7 +764,13 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   });
   vi.mocked(api.post)
     .mockRejectedValueOnce(new Error('Falha de teste'))
-    .mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
+    .mockImplementation(async (_url, payload) => {
+      // A resposta fica sob controle do cenário para verificar a tentativa em andamento.
+      await new Promise<void>((resolve) => {
+        finishCreation = resolve;
+      });
+      return recordIncome(payload as ManualTransactionRequest);
+    });
   vi.mocked(api.put).mockImplementation(async (_url, payload) => recordIncome(payload as ManualTransactionRequest));
   vi.mocked(api.delete).mockImplementation(async () => {
     income = undefined;
@@ -769,7 +778,7 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   });
 
   render(
-    <MemoryRouter initialEntries={['/history']}>
+    <MemoryRouter initialEntries={['/history?mes=2024-09']}>
       <App />
     </MemoryRouter>,
   );
@@ -790,7 +799,12 @@ it('atualiza os totais do Livro-caixa ao criar, editar e excluir uma receita', a
   expect(form.getByLabelText('Valor (R$)')).toHaveValue('125,40');
   await user.click(form.getByRole('button', { name: 'Tentar de novo' }));
 
-  const editButton = await screen.findByRole('button', { name: 'Editar Salário de teste' });
+  expect(await form.findByRole('button', { name: 'Salvando…' })).toBeDisabled();
+  expect(form.getByLabelText('Valor (R$)')).toHaveValue('125,40');
+  await act(async () => finishCreation());
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo lançamento' })).not.toBeInTheDocument());
+  const entries = within(await screen.findByRole('table', { name: 'Lançamentos do mês' }));
+  const editButton = entries.getByRole('button', { name: 'Editar Salário de teste' });
   const attempts = vi.mocked(api.post).mock.calls.filter(([url]) => url === '/api/transaction/manual-income');
   expect(attempts).toHaveLength(2);
   expect(attempts[0][2]).toEqual(attempts[1][2]);

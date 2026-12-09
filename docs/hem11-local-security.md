@@ -22,7 +22,7 @@ proxy a informações operacionais. Os três serviços usaram retenção de até
 arquivos de 10 MB cada. A suíte passou nos 152 testes de backend com PostgreSQL 16
 descartável e nos 53 de frontend. Lint e build passaram.
 
-O [procedimento do Compose privado](../README.md#uso-privado-com-https-no-windows)
+O [procedimento do Compose privado](../README.md#uso-privado-com-https-no-windows-e-no-linux)
 descreve a configuração usada na máquina. Os blocos a seguir reproduzem o ensaio
 separado em um projeto descartável.
 

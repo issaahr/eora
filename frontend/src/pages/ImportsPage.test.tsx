@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -14,6 +14,11 @@ vi.mock('../services/sessionService', () => ({
     get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
   },
 }));
+
+beforeAll(async () => {
+  // A compilação do módulo pelo Vitest pertence à preparação, fora das esperas da interface.
+  await import('./ImportsPage');
+});
 
 const batch = {
   id: 'lote-teste',
@@ -104,11 +109,37 @@ it('confirma o vencimento de uma cobrança pendente no mesmo lote', async () => 
   });
   expect(await screen.findByText('Nenhuma pendência neste lote.')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
-  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText('Importado')).toBeVisible();
 });
 
 beforeEach(() => vi.resetAllMocks());
+
+it('apresenta códigos desconhecidos sem oferecer decisões não suportadas', async () => {
+  const item = {
+    ...detail.items[0],
+    status: 'toString',
+    reason: null,
+    date: '0001-01-01',
+    issues: [{ field: 'Operation', code: 'FutureIssue' }],
+    reviewedOperation: 'constructor',
+    operationChoices: ['FutureOperation', 'constructor'],
+    matches: [],
+  };
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : { batch, items: [item] },
+  }));
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+
+  expect(await screen.findByText('Estado indisponível')).toBeVisible();
+  expect(screen.getByText('Confira os dados do movimento na origem.')).toBeVisible();
+  expect(screen.getByText('Decisão registrada · Natureza revisada')).toBeVisible();
+  expect(screen.getByText(/Data indisponível/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'FutureOperation' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'constructor' })).not.toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});
 
 it('mantém a importação de planilha disponível quando falta configuração bancária', async () => {
   const session = vi.spyOn(sessionService, 'get').mockResolvedValue({
@@ -161,7 +192,6 @@ it('associa pelo mês uma compra pendente sem exigir dia de vencimento', async (
     month: '2026-11-01',
     version: null,
   });
-  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText(/Mês da fatura ·/)).toBeVisible();
 });
 
@@ -247,6 +277,26 @@ it('mostra falha de consulta e estado vazio após uma nova tentativa', async () 
   expect(await screen.findByText('Nenhuma importação registrada.')).toBeVisible();
 });
 
+it('carrega a próxima página de correspondências do mesmo item', async () => {
+  const first = detail.items[0];
+  vi.mocked(api.get).mockImplementation(async (url) => ({
+    data:
+      url === '/api/imports'
+        ? { page: 1, items: [batch], hasNext: false }
+        : url.endsWith('/matches')
+          ? { matches: [{ ...first.matches[0], id: 52, description: 'Outra compra fictícia' }], hasNext: false }
+          : { batch, items: [{ ...first, hasMoreMatches: true }] },
+  }));
+  const user = userEvent.setup();
+  renderImports();
+  await user.click(await screen.findByRole('button', { name: 'Ver lote' }));
+  await user.click(await screen.findByRole('button', { name: 'Carregar mais correspondências' }));
+  expect(await screen.findByText(/Outra compra fictícia/)).toBeVisible();
+  expect(api.get).toHaveBeenCalledWith('/api/imports/lote-teste/items/1/matches', { params: { afterId: 42 } });
+  expect(screen.getAllByRole('button', { name: 'Confirmar correspondência' })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Carregar mais correspondências' })).toBeNull();
+});
+
 it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma duplicata', async () => {
   vi.mocked(api.get).mockImplementation(async (url) => ({
     data: url === '/api/imports' ? { page: 1, items: [batch], hasNext: false } : detail,
@@ -276,7 +326,6 @@ it('reprocessa pelo ID do lote e solicita confirmação antes de vincular uma du
     decision: 'MatchExisting',
     transactionId: 42,
   });
-  await user.click(await screen.findByRole('button', { name: 'Mostrar movimento concluído (1)' }));
   expect(await screen.findByText(/Vinculado a um lançamento/)).toBeVisible();
 });
 
@@ -307,7 +356,6 @@ it('devolve o foco após confirmar pelo teclado e atualiza as contagens de um lo
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(screen.getByRole('heading', { name: 'Resultado do lote' })).toHaveFocus();
   expect(screen.getByText(/1 movimento · 1 aplicado$/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Mostrar movimento concluído (1)' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: /Voltar para Importar/ }));
   expect(await screen.findByText('1 aplicado de 1')).toBeVisible();
 });
@@ -384,7 +432,7 @@ it('escolhe a aba, valida a prévia e envia a confirmação antes de abrir o res
   await user.selectOptions(screen.getByLabelText('Tipo da conta'), 'BankAccount');
   await user.click(screen.getByRole('button', { name: 'Gerar prévia' }));
 
-  expect(await screen.findByText('Data — Informe uma data válida.')).toBeVisible();
+  expect(await screen.findByText('Linha 3 · Data — Informe uma data válida.')).toBeVisible();
   expect(screen.getByText(/83,42/)).toBeVisible();
   expect(api.postForm).toHaveBeenCalledTimes(3);
   await user.click(screen.getByRole('button', { name: 'Confirmar 1 linha' }));

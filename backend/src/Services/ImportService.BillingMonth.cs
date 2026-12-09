@@ -5,6 +5,7 @@ using Eora.Api.Enums;
 using Eora.Api.Exceptions;
 using Eora.Api.Rules;
 using Eora.Api.Services.Interfaces;
+using static Eora.Api.Services.ImportLedgerMovement;
 
 namespace Eora.Api.Services;
 
@@ -106,31 +107,88 @@ internal sealed partial class ImportService
         await ApplyAsync(item, null, cancellationToken);
     }
 
-    private async Task<CardMonthReviewOption?> ReadBillingMonthReviewAsync(ImportBatchItem item,
-        IngestionMovementInput movement, IngestionIssue[] issues, CancellationToken cancellationToken)
+    private async Task<bool> TryConfirmBillingCycleAsync(ImportBatchItem item, IngestionMovementReference reference,
+        Transaction proposed, string fingerprint, CancellationToken cancellationToken)
     {
-        var reference = await GetBillingMonthReferenceAsync(item, movement, issues, cancellationToken);
-        if (reference?.TransactionId is int id)
+        if (proposed.BillingDueDate is DateOnly confirmedDue && reference.TransactionId is int existingId &&
+            await store.FindTransactionAsync(existingId, cancellationToken) is
+                { Type: TransactionType.Expense, BillingDueDate: null } existingCard &&
+            (existingCard.BillingForecastMonth.HasValue || existingCard.ReviewedBillingMonth.HasValue) &&
+            existingCard.AccountId == proposed.AccountId && existingCard.Amount == proposed.Amount &&
+            existingCard.TransactionDate == proposed.TransactionDate &&
+            (existingCard.ReviewedBillingMonth is null || existingCard.ReviewedBillingMonth == MonthOf(confirmedDue)))
         {
-            var entry = await store.FindTransactionAsync(id, cancellationToken);
-            return entry is { Type: TransactionType.Expense, TransactionDate: DateOnly purchase }
+            if (existingCard.BillingForecastMonth is DateOnly suggested && MonthOf(confirmedDue) is DateOnly officialMonth)
+            {
+                AddMonthDecision(existingCard, officialMonth, existingCard.ReviewedBillingMonth ?? suggested, suggested,
+                    officialMonth == suggested ? CardMonthDecisionKind.SourceConfirmed : CardMonthDecisionKind.SourceCorrected, item);
+            }
+            existingCard.BillingDueDate = confirmedDue;
+            CopyBillingForecast(existingCard, null, null, null);
+            await store.MarkProvisionalItemsReviewedAsync(existingId, cancellationToken);
+            Link(item, reference, existingId, fingerprint, ImportItemStatus.AlreadyImported);
+            return true;
+        }
+        return false;
+    }
+
+    private async Task<bool> TryApplyExistingForecastAsync(ImportBatchItem item, IngestionMovementInput movement,
+        int accountId, IngestionMovementReference reference, bool changedEditedDescription, CancellationToken cancellationToken)
+    {
+        if (movement.Card is not { BillingStatus: IngestionBillingStatus.Forecast } forecast || reference.TransactionId is not int forecastId)
+            return false;
+        var forecastFingerprint = Fingerprint(CreateEntry(movement, accountId, store.WorkspaceId), null);
+        var existing = await store.FindTransactionAsync(forecastId, cancellationToken);
+        if (reference.ReviewedSourceDate.HasValue && existing is not null &&
+            (changedEditedDescription || reference.ReviewedSourceDate != (forecast.PurchaseDate ?? movement.MovementDate) ||
+                reference.ReviewedSourceAmount != movement.Amount))
+        {
+            SetAppliedResult(item, reference, forecastFingerprint, true);
+            return true;
+        }
+        if (existing is { BillingDueDate: null, ReviewedBillingMonth: null, BillingForecastMonth: not null })
+        {
+            if ((reference.AppliedFingerprint != forecastFingerprint || changedEditedDescription) &&
+                SetAppliedResult(item, reference, forecastFingerprint, changedEditedDescription))
+            {
+                return true;
+            }
+            if (Fingerprint(existing, null) == forecastFingerprint)
+            {
+                CopyBillingForecast(existing, forecast.ForecastBillingMonth,
+                    forecast.ForecastEvidence, forecast.ForecastRuleVersion);
+            }
+            item.Status = ImportItemStatus.Provisional;
+        }
+        else
+        {
+            item.Status = ImportItemStatus.AlreadyImported;
+        }
+        item.TransactionId = forecastId;
+        return true;
+    }
+
+    private static CardMonthReviewOption? ReadBillingMonthReview(ImportBatchItem item, IngestionMovementInput movement,
+        ImportReviewSnapshot? snapshot)
+    {
+        var reference = snapshot?.Reference;
+        if (reference?.TransactionId is not null)
+        {
+            return snapshot!.Entry is { Type: TransactionType.Expense, TransactionDate: DateOnly purchase } entry
                 ? new(entry.ReviewedBillingMonth ?? MonthOf(entry.BillingDueDate) ?? entry.BillingForecastMonth, purchase, entry.Version) : null;
         }
         return reference is not null && reference.AppliedFingerprint is null && !IsSuperseded(item, reference)
             ? new(movement.Card?.ForecastBillingMonth, movement.Card?.PurchaseDate ?? movement.MovementDate, null) : null;
     }
 
+    private static bool CanReviewBillingMonth(ImportBatchItem item, IngestionMovementInput movement, IngestionIssue[] issues) =>
+        movement.OperationHint == IngestionOperationHint.CardCharge && movement.Card is not null &&
+        (item.Status is ImportItemStatus.Provisional or ImportItemStatus.Imported or ImportItemStatus.AlreadyImported ||
+            CanConfirmBillingDate(item, movement, issues));
+
     private async Task<IngestionMovementReference?> GetBillingMonthReferenceAsync(ImportBatchItem item,
-        IngestionMovementInput movement, IngestionIssue[] issues, CancellationToken cancellationToken)
-    {
-        if (movement.OperationHint != IngestionOperationHint.CardCharge || movement.Card is null ||
-            !(item.Status is ImportItemStatus.Provisional or ImportItemStatus.Imported or ImportItemStatus.AlreadyImported ||
-              CanConfirmBillingDate(item, movement, issues)))
-        {
-            return null;
-        }
-        return await store.GetReferenceAsync(movement, cancellationToken);
-    }
+        IngestionMovementInput movement, IngestionIssue[] issues, CancellationToken cancellationToken) =>
+        CanReviewBillingMonth(item, movement, issues) ? await store.GetReferenceAsync(movement, cancellationToken) : null;
 
     private async Task EnsureCardExpenseAsync(Transaction entry, CancellationToken cancellationToken)
     {

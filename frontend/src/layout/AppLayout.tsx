@@ -1,10 +1,12 @@
 import { Alert, AppBar, Box, Button, Container, Link, Toolbar } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
 import { useState } from 'react';
-import { Link as RouterLink, NavLink, Outlet } from 'react-router-dom';
+import { Link as RouterLink, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { PageContent } from '../components/common/PageContent';
 import { eoraTokens } from '../theme/eoraTokens';
+import { monthlyLink, reportingMonth } from '../utils/reportingMonth';
 import { EoraBrand } from './EoraBrand';
 
 const navigation = [
@@ -14,7 +16,7 @@ const navigation = [
   { to: '/goals', label: 'Metas' },
 ];
 const bottomInset = 'env(safe-area-inset-bottom)';
-function horizontalPadding(theme: Theme, gutter = 4) {
+function horizontalPadding(theme: Theme, gutter: number = eoraTokens.layout.mobileGutter) {
   return {
     paddingLeft: `max(${theme.spacing(gutter)}, env(safe-area-inset-left))`,
     paddingRight: `max(${theme.spacing(gutter)}, env(safe-area-inset-right))`,
@@ -22,12 +24,17 @@ function horizontalPadding(theme: Theme, gutter = 4) {
 }
 
 export function AppLayout({
-  width = 'standard',
   onLogout,
+  demo = false,
+  children,
 }: {
-  width?: 'standard' | 'wide';
   onLogout(): Promise<void>;
+  demo?: boolean;
+  children?: React.ReactNode;
 }) {
+  const location = useLocation();
+  const month = reportingMonth(new URLSearchParams(location.search));
+  const inLimits = useMatch('/limits');
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -45,20 +52,23 @@ export function AppLayout({
     }
   }
 
-  const maxWidth = width === 'wide' ? false : 'lg';
   const containerGutters = (theme: Theme) => ({
+    maxWidth: eoraTokens.layout.maxWidth,
     ...horizontalPadding(theme),
-    ...(width === 'wide' && {
-      [theme.breakpoints.up('sm')]: horizontalPadding(theme, eoraTokens.layout.wideGutter),
-    }),
+    [theme.breakpoints.up('sm')]: horizontalPadding(theme, eoraTokens.layout.desktopGutter),
   });
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
       <ConfirmDialog
         open={confirmLogout}
-        title="Sair da Eora?"
-        message="Você precisará entrar novamente para ver seu Livro-caixa."
+        title={demo ? 'Sair da demonstração?' : 'Sair da Eora?'}
+        message={
+          demo
+            ? 'A simulação será reiniciada na próxima visita.'
+            : 'Você precisará entrar novamente para ver seu Livro-caixa.'
+        }
         cancelLabel="Ficar"
+        emphasizeCancel
         confirmLabel="Sair"
         confirmColor="primary"
         isConfirming={signingOut}
@@ -71,7 +81,7 @@ export function AppLayout({
         elevation={0}
         sx={{ bgcolor: 'chrome', borderBottom: `${eoraTokens.chromeBorder} solid`, borderColor: 'text.primary' }}
       >
-        <Container maxWidth={maxWidth} disableGutters sx={containerGutters}>
+        <Container maxWidth={false} disableGutters sx={containerGutters}>
           <Toolbar
             disableGutters
             sx={(theme) => ({
@@ -82,7 +92,7 @@ export function AppLayout({
           >
             <Link
               component={RouterLink}
-              to="/"
+              to={demo ? '/demo/summary' : monthlyLink('/summary', month)}
               aria-label="Eora, início"
               color="text.primary"
               variant="h4"
@@ -97,7 +107,7 @@ export function AppLayout({
               sx={(theme) => ({
                 display: { xs: 'grid', sm: 'flex' },
                 gridAutoFlow: 'column',
-                gridAutoColumns: 'minmax(0, 1fr)',
+                gridAutoColumns: 'auto',
                 gap: { sm: 4 },
                 position: { xs: 'fixed', sm: 'static' },
                 inset: { xs: 'auto 0 0', sm: 'auto' },
@@ -112,8 +122,9 @@ export function AppLayout({
               {navigation.map(({ to, label }) => (
                 <Link
                   key={to}
+                  data-section-active={to === '/summary' && inLimits ? true : undefined}
                   component={NavLink}
-                  to={to}
+                  to={demo ? `/demo${to}` : to === '/summary' || to === '/history' ? monthlyLink(to, month) : to}
                   end
                   variant="button"
                   underline="none"
@@ -128,11 +139,12 @@ export function AppLayout({
                     },
                     px: { xs: 0.5, sm: 2 },
                     textAlign: 'center',
+                    whiteSpace: 'nowrap',
                     fontSize: { xs: eoraTokens.typography.small, sm: eoraTokens.typography.label },
                     lineHeight: eoraTokens.typography.bodyLineHeight,
                     color: 'text.secondary',
-                    '&:hover, &[aria-current="page"]': { color: 'text.primary' },
-                    '&[aria-current="page"]::after': {
+                    '&:hover, &[aria-current="page"], &[data-section-active]': { color: 'text.primary' },
+                    '&[aria-current="page"]::after, &[data-section-active]::after': {
                       content: '""',
                       position: 'absolute',
                       inset: { xs: '0 0 auto', sm: 'auto 0 0' },
@@ -154,11 +166,11 @@ export function AppLayout({
 
       <Container
         component="main"
-        maxWidth={maxWidth}
+        maxWidth={false}
         disableGutters
         sx={(theme) => ({
           ...containerGutters(theme),
-          pt: { xs: 4, sm: width === 'wide' ? 6 : 8 },
+          pt: { xs: 4, sm: 6 },
           pb: {
             xs: `calc(${theme.spacing(4)} + ${eoraTokens.mobileNavigationHeight} + ${bottomInset})`,
             sm: 8,
@@ -170,7 +182,7 @@ export function AppLayout({
             Não foi possível sair. Tente novamente.
           </Alert>
         )}
-        <Outlet />
+        <PageContent key={location.pathname}>{children ?? <Outlet />}</PageContent>
       </Container>
     </Box>
   );

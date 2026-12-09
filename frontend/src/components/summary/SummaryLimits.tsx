@@ -4,6 +4,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { useCategoryLimitUsage } from '../../hooks/useCategoryLimits';
 import { eoraTokens } from '../../theme/eoraTokens';
 import { formatDecimalCurrency } from '../../utils/currency';
+import { monthlyLink } from '../../utils/reportingMonth';
 import { FramedPanel } from '../common/FramedPanel';
 import { RetryButton } from '../common/RetryButton';
 import { LimitConsumption } from '../limits/LimitConsumption';
@@ -43,23 +44,23 @@ export function SummaryLimits({ month }: { month: string }) {
             <Stack component="ul" spacing={2} sx={{ p: 0, m: 0, listStyle: 'none' }}>
               {usage.data.items.map((limit) => (
                 <Stack key={limit.categoryId} component="li" sx={{ overflowWrap: 'anywhere' }}>
-                  <Typography component="h3" variant="h6">
-                    {limit.categoryName}
-                  </Typography>
-                  <Typography>
-                    {formatDecimalCurrency(limit.spentDecimal)} gastos de {formatDecimalCurrency(limit.amountDecimal)}
-                  </Typography>
-                  {limit.exceededDecimal === '0.00' ? (
-                    <Typography>{formatDecimalCurrency(limit.remainingDecimal)} restantes</Typography>
-                  ) : (
-                    <Typography color="error.main">{formatDecimalCurrency(limit.exceededDecimal)} excedidos</Typography>
-                  )}
+                  <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
+                    <Typography component="h3">{limit.categoryName}</Typography>
+                    {limit.exceededDecimal === '0.00' ? (
+                      <Typography>{formatDecimalCurrency(limit.remainingDecimal)} restantes</Typography>
+                    ) : (
+                      <Typography sx={{ color: eoraTokens.summary.expenseInk }}>
+                        <span aria-hidden="true">▲ </span>
+                        {formatDecimalCurrency(limit.exceededDecimal)} excedidos
+                      </Typography>
+                    )}
+                  </Stack>
                   <LimitConsumption limit={limit} />
                 </Stack>
               ))}
             </Stack>
           ))}
-        <Link component={RouterLink} to={`/limits?month=${month}`} sx={{ alignSelf: 'flex-start' }}>
+        <Link component={RouterLink} to={monthlyLink('/limits', month)} sx={{ alignSelf: 'flex-start' }}>
           Gerenciar limites
         </Link>
       </Stack>

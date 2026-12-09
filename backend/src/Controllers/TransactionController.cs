@@ -299,6 +299,18 @@ public sealed class TransactionController(
         return Ok(await service.SetCategoryAsync(id, request, cancellationToken, version!.Value));
     }
 
+    /// <summary>Lista os meses do ano com lançamentos ativos no Livro-caixa pessoal.</summary>
+    /// <param name="year">Ano-calendário a consultar.</param>
+    /// <param name="cancellationToken">Sinal de cancelamento da consulta.</param>
+    /// <returns>Números dos meses com movimento, em ordem crescente.</returns>
+    [HttpGet("history/months")]
+    [ProducesResponseType<int[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError, "application/problem+json")]
+    public async Task<ActionResult<int[]>> GetLedgerMonths(
+        [FromQuery, BindRequired, Range(1, 9999)] int year, CancellationToken cancellationToken)
+        => Ok(await ledger.GetLedgerMonthsAsync(year, cancellationToken));
+
     /// <summary>
     /// Consolida o Livro-caixa de todas as contas e compara gastos por categoria com o mês anterior.
     /// </summary>

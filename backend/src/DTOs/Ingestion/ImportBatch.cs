@@ -52,6 +52,8 @@ public sealed record ImportBatchPage(int Page, IReadOnlyList<ImportBatchSummary>
 public sealed record ImportMatch(
     int Id, string Description, string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDateToApply, bool IsStricken = false);
 
+public sealed record ImportMatchPage(IReadOnlyList<ImportMatch> Matches, bool HasNext);
+
 public sealed record ImportFinancialValues(string AmountDecimal, DateOnly? Date, DateOnly? BillingDueDate,
     DateOnly? ReviewedBillingMonth = null, DateOnly? BillingForecastMonth = null, string? Description = null);
 public sealed record ImportSourceChange(uint Version, ImportFinancialValues Current, ImportFinancialValues Proposed);
@@ -63,7 +65,8 @@ public sealed record ImportItemResult(
     ImportSourceChange? SourceChange = null, CardMonthReviewOption? BillingMonthReview = null,
     BillingForecastEvidence? BillingForecastEvidence = null,
     IReadOnlyList<CardOperationDecision>? OperationChoices = null, CardOperationDecision? ReviewedOperation = null,
-    DateOnly? SourceStatementMonth = null, Guid? CurrentReviewBatch = null, StatementMonthIssue? MonthIssue = null);
+    DateOnly? SourceStatementMonth = null, Guid? CurrentReviewBatch = null, StatementMonthIssue? MonthIssue = null,
+    bool HasMoreMatches = false);
 
 public sealed record BatchRefreshResult(int Reobserved, IReadOnlyList<int> MissingItems);
 public sealed record ImportBatchDetail(ImportBatchSummary Batch, IReadOnlyList<ImportItemResult> Items,

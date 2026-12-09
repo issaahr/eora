@@ -8,10 +8,6 @@ const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 export function GoalProgress({ goal }: { goal: SavingsGoal }) {
   return (
     <Stack spacing={2}>
-      <Typography>
-        {formatDecimalCurrency(goal.reservedAmountDecimal)} reservados de{' '}
-        {formatDecimalCurrency(goal.targetAmountDecimal)}
-      </Typography>
       <LinearProgress variant="determinate" value={goal.progressPercent} aria-label={`Progresso de ${goal.name}`} />
       <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <Typography>{percent.format(goal.progressPercent)}% atingidos</Typography>

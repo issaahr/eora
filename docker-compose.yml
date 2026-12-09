@@ -30,6 +30,7 @@ services:
       start_period: 10s
 
   backend:
+    pull_policy: never
     logging: *local-logging
     build:
       context: ./backend
@@ -48,6 +49,7 @@ services:
         condition: service_healthy
 
   frontend:
+    pull_policy: never
     logging: *local-logging
     build:
       context: ./frontend

@@ -1,5 +1,6 @@
 import { LinearProgress } from '@mui/material';
 
+import { eoraTokens } from '../../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../../types/categoryLimit';
 
 export function LimitConsumption({ limit }: { limit: CategoryLimitUsage }) {
@@ -10,7 +11,8 @@ export function LimitConsumption({ limit }: { limit: CategoryLimitUsage }) {
     <LinearProgress
       variant="determinate"
       value={Math.min(100, percent)}
-      color={limit.exceededDecimal !== '0.00' ? 'warning' : 'inherit'}
+      color="inherit"
+      sx={limit.exceededDecimal !== '0.00' ? { color: eoraTokens.summary.expenseInk } : undefined}
       aria-label={`Consumo de ${limit.categoryName}`}
     />
   );

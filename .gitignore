@@ -9,6 +9,7 @@
 # Local environment files. Commit only their .env.example templates.
 .env
 /docker-compose.override.yml
+/env/private-tls/
 
 # IDEs and OS
 .vs/
@@ -19,3 +20,6 @@
 Thumbs.db
 .DS_Store
 /mockups/
+
+# Local visual acceptance captures and comparisons
+/docs/aceite-visual/

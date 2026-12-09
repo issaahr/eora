@@ -3,6 +3,7 @@ using Eora.Api.DTOs.Ingestion;
 using Eora.Api.Entities;
 using Eora.Api.Entities.Ingestion;
 using Eora.Api.Enums;
+using Eora.Api.Rules;
 using Eora.Api.Exceptions;
 using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,6 @@ namespace Eora.Api.Data.Ingestion;
 internal sealed class EfImportStore(AppDbContext context) : IImportStore
 {
     private const int BatchPageSize = 50;
-    private const int MatchLimit = 20;
 
     // Cada leitura bancária vincula suas transações à autorização que a iniciou.
     internal Func<CancellationToken, Task>? VerifyBankReadAsync { private get; set; }
@@ -54,9 +54,35 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
             .SingleOrDefaultAsync(batch => batch.WorkspaceId == WorkspaceId && batch.Id == id, cancellationToken)
         ?? throw new NotFoundException("Lote de importação não encontrado.");
 
-    public Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken) =>
-        context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.ObservationOrder == order)
-            .Select(batch => (Guid?)batch.Id).SingleOrDefaultAsync(cancellationToken);
+    public Task CloseDuplicateReviewAsync(long order, int number, CancellationToken cancellationToken) =>
+        context.ImportBatchItems.Where(item => item.WorkspaceId == WorkspaceId && item.Batch.ObservationOrder == order &&
+                item.Number == number && item.Status == ImportItemStatus.PossibleDuplicate)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.Status, ImportItemStatus.ReviewedOutsideLedger)
+                .SetProperty(item => item.Reason, ImportItemReason.SourceChangeSuperseded), cancellationToken);
+
+    public async Task<IReadOnlyDictionary<(string Account, string Movement), ImportReviewSnapshot>> ReadReviewSnapshotsAsync(
+        Guid sourceId, IngestionMovementInput[] movements, CancellationToken cancellationToken)
+    {
+        var keys = movements.Select(m => (m.ExternalAccountRef, m.ExternalMovementRef)).ToHashSet();
+        var result = new Dictionary<(string, string), ImportReviewSnapshot>();
+        if (keys.Count == 0) return result;
+        var accounts = keys.Select(k => k.ExternalAccountRef).Distinct().ToArray();
+        var ids = keys.Select(k => k.ExternalMovementRef).Distinct().ToArray();
+        var query = from reference in context.IngestionMovementReferences.AsNoTracking()
+            where reference.WorkspaceId == WorkspaceId && reference.SourceId == sourceId &&
+                accounts.Contains(reference.ExternalAccountRef) && ids.Contains(reference.ExternalMovementRef)
+            join visible in context.PersonalTransactions.AsNoTracking() on reference.TransactionId equals (int?)visible.Id into entries
+            from entry in entries.DefaultIfEmpty()
+            select new ImportReviewSnapshot(reference, entry, context.ImportBatches
+                .Where(batch => batch.WorkspaceId == WorkspaceId && batch.ObservationOrder == reference.LastObservedBatchOrder)
+                .Select(batch => (Guid?)batch.Id).FirstOrDefault());
+        foreach (var row in await query.ToListAsync(cancellationToken))
+        {
+            var key = (row.Reference.ExternalAccountRef, row.Reference.ExternalMovementRef);
+            if (keys.Contains(key)) result.Add(key, row);
+        }
+        return result;
+    }
 
     public Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken) =>
         context.ImportBatches.Where(batch => batch.WorkspaceId == WorkspaceId && batch.SpreadsheetKey == key)
@@ -147,7 +173,8 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
     }
 
     public async Task<IReadOnlyList<Transaction>> FindMatchesAsync(
-        Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken)
+        Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken,
+        int afterId = 0, int? selectedId = null)
     {
         Guid workspaceId = WorkspaceId;
         bool bankConnection = await context.IngestionSources.AnyAsync(source =>
@@ -171,7 +198,8 @@ internal sealed class EfImportStore(AppDbContext context) : IImportStore
                 (matchesLedger && entry.Description.Trim().ToUpper() == normalizedDescription || matchesReviewedSource)
             orderby entry.Id
             select entry;
-        return await candidates.Take(MatchLimit).ToListAsync(cancellationToken);
+        return await candidates.Where(entry => entry.Id > afterId && (selectedId == null || entry.Id == selectedId))
+            .Take(ImportBatchRules.MatchPageSize + 1).ToListAsync(cancellationToken);
     }
 
     public async Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,

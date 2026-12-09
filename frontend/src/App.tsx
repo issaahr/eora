@@ -1,21 +1,50 @@
 import { Alert, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
+import { lazy } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
+import { DemoLink } from './components/common/DemoLink';
+import { PageContent } from './components/common/PageContent';
 import type { UserSessionResult } from './hooks/useUserSession';
 import { useUserSession } from './hooks/useUserSession';
 import { AppLayout } from './layout/AppLayout';
-import { CategoryLimitsPage } from './pages/CategoryLimitsPage';
-import { HistoryPage } from './pages/HistoryPage';
-import { ImportsPage } from './pages/ImportsPage';
-import { SavingsGoalsPage } from './pages/SavingsGoalsPage';
-import { SignInPage } from './pages/SignInPage';
-import { SummaryPage } from './pages/SummaryPage';
 import { theme } from './theme';
 import { historyLinkFilters } from './utils/historyLinks';
+import { reportingMonth, withReportingMonth } from './utils/reportingMonth';
+
+const CategoryLimitsPage = lazy(() =>
+  import('./pages/CategoryLimitsPage').then((page) => ({ default: page.CategoryLimitsPage })),
+);
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((page) => ({ default: page.HistoryPage })));
+const ImportsPage = lazy(() => import('./pages/ImportsPage').then((page) => ({ default: page.ImportsPage })));
+const SavingsGoalsPage = lazy(() =>
+  import('./pages/SavingsGoalsPage').then((page) => ({ default: page.SavingsGoalsPage })),
+);
+const SignInPage = lazy(() => import('./pages/SignInPage').then((page) => ({ default: page.SignInPage })));
+const SummaryPage = lazy(() => import('./pages/SummaryPage').then((page) => ({ default: page.SummaryPage })));
+// A condição de build também exclui o código da demonstração dos arquivos privados.
+const DemoRoutes =
+  import.meta.env.VITE_PRIVATE_ENTRY === 'true'
+    ? null
+    : lazy(() => import('./pages/DemoRoutes').then((page) => ({ default: page.DemoRoutes })));
 
 function HistoryRoute() {
   const [search] = useSearchParams();
-  return <HistoryPage key={search.toString()} initialFilters={historyLinkFilters(search)} />;
+  const filters = historyLinkFilters(search);
+  return <HistoryPage key={JSON.stringify(filters)} initialFilters={filters} />;
+}
+
+function MonthlyRoute() {
+  const location = useLocation();
+  const [search] = useSearchParams();
+  const month = reportingMonth(search);
+  if (search.getAll('mes').length === 1 && search.get('mes') === month && !search.has('month')) return <Outlet />;
+  return (
+    <Navigate
+      replace
+      state={location.state}
+      to={{ pathname: location.pathname, search: withReportingMonth(search, month).toString(), hash: location.hash }}
+    />
+  );
 }
 
 function RequireSession({ result }: { result: UserSessionResult }) {
@@ -42,11 +71,12 @@ function AfterSignIn() {
   return <Navigate to={path} replace />;
 }
 
-export function App() {
+function PersonalApp({ privateEntry }: { privateEntry: boolean }) {
   const session = useUserSession();
+  const { pathname } = useLocation();
+  const showDemo = !privateEntry && (pathname === '/' || pathname === '/login');
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <>
       {session.result.status === 'loading' || session.result.status === 'error' ? (
         <Stack component="main" sx={{ minHeight: '100dvh', justifyContent: 'center', alignItems: 'center', p: 4 }}>
           {session.result.status === 'loading' ? (
@@ -56,22 +86,30 @@ export function App() {
               Não foi possível verificar a sessão.
             </Alert>
           )}
+          {showDemo && <DemoLink />}
         </Stack>
       ) : (
         <Routes>
           <Route
             path="/login"
-            element={session.result.status === 'ready' ? <AfterSignIn /> : <SignInPage onLogin={session.login} />}
+            element={
+              session.result.status === 'ready' ? (
+                <AfterSignIn />
+              ) : (
+                <SignInPage privateEntry={privateEntry} onLogin={session.login} />
+              )
+            }
           />
+          <Route path="*" element={<Navigate to="/" replace />} />
           <Route element={<RequireSession result={session.result} />}>
             <Route element={<AppLayout onLogout={session.logout} />}>
               <Route path="/" element={<Navigate to="/summary" replace />} />
-              <Route path="/history" element={<HistoryRoute />} />
+              <Route element={<MonthlyRoute />}>
+                <Route path="/history" element={<HistoryRoute />} />
+              </Route>
               <Route path="/person" element={<Navigate to="/history" replace />} />
               <Route path="/transactions" element={<Navigate to="/history" replace />} />
               <Route path="/transactions/:personId" element={<Navigate to="/history" replace />} />
-            </Route>
-            <Route element={<AppLayout width="wide" onLogout={session.logout} />}>
               <Route
                 path="/imports"
                 element={
@@ -85,13 +123,30 @@ export function App() {
                   />
                 }
               />
-              <Route path="/summary" element={<SummaryPage />} />
+              <Route element={<MonthlyRoute />}>
+                <Route path="/summary" element={<SummaryPage />} />
+                <Route path="/limits" element={<CategoryLimitsPage />} />
+              </Route>
               <Route path="/goals" element={<SavingsGoalsPage />} />
-              <Route path="/limits" element={<CategoryLimitsPage />} />
             </Route>
           </Route>
         </Routes>
       )}
+    </>
+  );
+}
+
+export function App() {
+  const privateEntry = import.meta.env.VITE_PRIVATE_ENTRY === 'true';
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <PageContent fullPage>
+        <Routes>
+          {!privateEntry && DemoRoutes && <Route path="demo/*" element={<DemoRoutes />} />}
+          <Route path="*" element={<PersonalApp privateEntry={privateEntry} />} />
+        </Routes>
+      </PageContent>
     </ThemeProvider>
   );
 }

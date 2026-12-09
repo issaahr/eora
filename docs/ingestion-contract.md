@@ -202,20 +202,26 @@ Os registros abaixo representam duas entradas comuns, uma compra à vista cobrad
 
 ## Verificação no PostgreSQL
 
-Use um banco descartável e configure `ConnectionStrings__DefaultConnection` no ambiente de execução. Aplique as migrations e rode os testes com a mesma conexão.
+Na raiz, com GNU Make, Docker e SDK .NET disponíveis:
 
-```powershell
-dotnet ef database update --project backend/src
-$env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter "FullyQualifiedName~IngestionReferenceStoreTests|FullyQualifiedName~IngestionAdapterContractTests"
-Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
+```bash
+make test-backend
 ```
+
+O alvo cria um banco PostgreSQL descartável, aplica as migrations e executa a suíte
+completa, incluindo os contratos de ingestão e a reconciliação. O worker seleciona
+a próxima conexão agendada entre todos os espaços do perfil; começar com uma base
+nova evita interferência de execuções anteriores. O comando configura as conexões
+somente nos subprocessos e remove os recursos ao terminar.
+[Requisitos e limpeza](operacao.md#testar-o-backend-com-postgresql-isolado).
 
 O teste de contrato cadastra uma conta com um lançamento manual fictício e normaliza três versões da mesma despesa de R$ 83,42. O primeiro provedor envia valor decimal com sinal, o segundo envia centavos como inteiro e a planilha de teste usa CSV com data e valor no formato brasileiro. Cada adaptador traduz a entrada para `IngestionMovementInput` e usa a mesma porta `IIngestionNormalizer`. Os três candidatos retornam a mesma conta interna e preservam referências externas distintas.
 
 Ao repetir os movimentos em um novo contexto, a aplicação reconhece cada referência como existente e ainda entrega os candidatos à reconciliação. O Livro-caixa contém o lançamento manual original. A correspondência entre os três candidatos e o lançamento é responsabilidade da HEM-14. O leitor CSV do teste exercita o contrato interno. A HEM-15 oferece upload, prévia e validação por linha na área Importar. [Formato e modelos de planilha](spreadsheet-import.md)
 
 Os demais testes conferem o isolamento entre espaços, valores inválidos, itens em revisão e a transição de uma parcela prevista para confirmada com a mesma referência. Com PostgreSQL, verificam também vínculos e registros de movimento concorrentes.
+
+O teste `CardBatchDetailReadsReferencesAndTransactionsInBulk` mede apenas a leitura do detalhe de um lote já processado. Para 1, 20 e 100 compras de cartão com previsão, o detalhe usa duas consultas ao PostgreSQL. A primeira lê o lote e seus itens. A segunda reúne as referências e os lançamentos visíveis. Revisões de duplicata e mudanças da origem podem precisar de consultas adicionais.
 
 ## Natureza do cartão e releitura
 

@@ -56,51 +56,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Migrate and test in Release with PostgreSQL
-        shell: bash
-        env:
-          ASPNETCORE_ENVIRONMENT: Development
-        run: |
-          set -euo pipefail
-          export POSTGRES_PASSWORD
-          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          printf '::add-mask::%s\n' "$POSTGRES_PASSWORD"
-          postgres_id="$(docker run --detach --rm --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD --env POSTGRES_DB=eora_ci postgres:16-alpine)"
-          trap 'docker stop "$postgres_id" >/dev/null' EXIT
-          for attempt in {1..30}; do
-            if docker exec "$postgres_id" pg_isready -h 127.0.0.1 -U postgres -d eora_ci -q; then
-              break
-            fi
-            if (( attempt == 30 )); then
-              printf '%s\n' 'PostgreSQL did not become ready.' >&2
-              exit 1
-            fi
-            sleep 1
-          done
-
-          postgres_endpoint="$(docker port "$postgres_id" 5432/tcp)"
-          export ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=${postgres_endpoint##*:};Database=eora_ci;Username=postgres;Password=$POSTGRES_PASSWORD"
-          export EORA_TEST_INGESTION_POSTGRES="$ConnectionStrings__DefaultConnection"
-          dotnet tool install dotnet-ef --tool-path "$RUNNER_TEMP/eora-ef" --version 10.0.10
-          dotnet restore backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj
-          "$RUNNER_TEMP/eora-ef/dotnet-ef" database update --project backend/src --configuration Release
-          dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --configuration Release --no-restore --results-directory "$RUNNER_TEMP/eora-results" --logger "trx;LogFileName=backend.trx"
-          python3 - "$RUNNER_TEMP/eora-results/backend.trx" <<'PY'
-          import os
-          import sys
-          import xml.etree.ElementTree as ET
-
-          scenarios = {
-              "ConnectsTwoSandboxBanksAndRenewsOnlyTheRequestedItem": "Vínculo Sandbox, concorrência e renovação",
-              "PersonalOwnerLinksTwoBanksBehindOneProxyAndRenewsBySource": "Meu Pluggy fictício, troca de IDs e avanço da janela",
-              "PluggyCardSandboxProfilesKeepAdjustmentsOutOfExpensesAndConfirmOnlyTheirOwnBills": "Releitura parcial de 18 de 19 e preservação do mês",
-          }
-          results = ET.parse(sys.argv[1]).getroot().findall(".//{*}UnitTestResult")
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              print("## Cenários bancários em PostgreSQL", file=summary)
-              for method, label in scenarios.items():
-                  matches = [row for row in results if row.attrib.get("testName", "").endswith("." + method)]
-                  if len(matches) != 1 or matches[0].attrib.get("outcome") != "Passed":
-                      raise SystemExit(f"Cenário sem aprovação em PostgreSQL: {method}")
-                  print(f"- {label} — aprovado", file=summary)
-          PY
+      - name: Test backend test runner
+        run: dotnet test tools/Eora.BackendTestRunner.Tests --configuration Release
+      - name: Test backend with isolated PostgreSQL
+        run: make test-backend

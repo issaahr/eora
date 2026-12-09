@@ -62,7 +62,12 @@ export const theme = createTheme({
   shape: { borderRadius: eoraTokens.radius },
   typography: {
     fontFamily: typography.text,
-    h1: { ...heading, fontSize: typography.displayLarge },
+    h1: {
+      ...heading,
+      fontSize: `clamp(${typography.displayMedium}, 4vw, ${typography.displayLarge})`,
+      overflowWrap: 'anywhere',
+      textWrap: 'balance',
+    },
     h2: { ...heading, fontSize: typography.displayLarge },
     h3: { ...heading, fontSize: typography.displayMedium },
     h4: { ...heading, fontSize: typography.displayMedium },
@@ -109,6 +114,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           minHeight: eoraTokens.touchTarget,
+          '&.MuiButton-outlined': { borderWidth: 2, color: color.ink, borderColor: 'currentColor' },
           '&.MuiButton-contained.MuiButton-colorPrimary': {
             '&:hover': { backgroundColor: color.accentHover },
             '&:active': { backgroundColor: color.accentPressed },
@@ -121,6 +127,39 @@ export const theme = createTheme({
         },
       },
     },
+    MuiTextField: {
+      defaultProps: { size: 'small', slotProps: { inputLabel: { shrink: true } } },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: {
+          position: 'static',
+          transform: 'none',
+          maxWidth: '100%',
+          marginBottom: 4,
+          fontVariantCaps: 'all-small-caps',
+          letterSpacing: typography.labelTracking,
+          color: color.inkMuted,
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          minHeight: eoraTokens.touchTarget,
+          '& legend': { display: 'none' },
+          '& fieldset': { top: 0 },
+          '& .MuiOutlinedInput-notchedOutline': { borderWidth: 2, borderColor: color.ink },
+        },
+      },
+    },
+    MuiAlert: {
+      defaultProps: { variant: 'outlined' },
+      styleOverrides: {
+        root: { minWidth: 0, alignItems: 'center', borderWidth: 2, borderLeftWidth: 5, paddingBlock: 2 },
+        message: { overflowWrap: 'anywhere' },
+      },
+    },
     MuiPaper: {
       styleOverrides: {
         root: { backgroundImage: 'none' },
@@ -128,7 +167,7 @@ export const theme = createTheme({
     },
     MuiLinearProgress: {
       styleOverrides: {
-        root: { height: 12, border: '1px solid', backgroundColor: 'transparent' },
+        root: { height: 14, border: '2px solid', color: color.ink, backgroundColor: 'transparent' },
         bar: { backgroundColor: 'transparent', backgroundImage: eoraTokens.ledger.categoryHatches[0] },
       },
     },
@@ -140,6 +179,7 @@ export const theme = createTheme({
           const rule = `${eoraTokens.dialog.frameWidth} solid ${color.ink}`;
 
           return {
+            maxWidth: 'min(100%, 30rem)',
             border: rule,
             outline: rule,
             outlineOffset: theme.spacing(1),
@@ -154,19 +194,32 @@ export const theme = createTheme({
       },
     },
     MuiDialogTitle: {
-      styleOverrides: { root: ({ theme }) => ({ padding: theme.spacing(eoraTokens.dialog.inset) }) },
+      styleOverrides: {
+        root: ({ theme }) => ({
+          ...theme.typography.h3,
+          fontSize: typography.dialogTitle,
+          textWrap: 'balance',
+          overflowWrap: 'anywhere',
+          padding: theme.spacing(eoraTokens.dialog.inset),
+        }),
+      },
     },
     MuiDialogContent: {
       styleOverrides: {
-        root: ({ theme }) => ({ '&.MuiDialogContent-dividers': { padding: theme.spacing(eoraTokens.dialog.inset) } }),
+        root: ({ theme }) => ({
+          '&.MuiDialogContent-dividers': { padding: theme.spacing(eoraTokens.dialog.inset), border: 0 },
+        }),
       },
     },
     MuiDialogActions: {
+      defaultProps: { disableSpacing: true },
       styleOverrides: {
         root: ({ theme }) => ({
           flexWrap: 'wrap',
-          rowGap: theme.spacing(2),
+          gap: theme.spacing(2),
           padding: theme.spacing(eoraTokens.dialog.inset),
+          '& > .MuiButton-root': { minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
+          [theme.breakpoints.down('sm')]: { '& > .MuiButton-root': { flexGrow: 1 } },
         }),
       },
     },

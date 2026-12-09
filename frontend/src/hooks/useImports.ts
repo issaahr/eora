@@ -84,6 +84,32 @@ export function useImports(page: number, batchId: string | undefined) {
     detail: detail && detail.id === batchId && detail.revision === detailRevision ? detail.result : loading,
     busy,
     demoError,
+    async loadMoreMatches(number: number) {
+      if (busy || !detail || detail.id !== batchId || detail.result.status !== 'ready') return;
+      const data = detail.result.data;
+      const item = data.items.find((candidate) => candidate.number === number);
+      const last = item?.matches[item.matches.length - 1];
+      if (!item?.hasMoreMatches || !last) return;
+      setBusy(true);
+      setActionError(undefined);
+      try {
+        const page = await importService.getMatches(detail.id, number, last.id);
+        const items = data.items.map((current) =>
+          current === item
+            ? { ...current, matches: [...current.matches, ...page.matches], hasMoreMatches: page.hasNext }
+            : current,
+        );
+        setDetail((current) =>
+          current === detail ? { ...detail, result: { status: 'ready', data: { ...data, items } } } : current,
+        );
+      } catch (error) {
+        const failure = readApiFailure(error);
+        setActionError({ id: detail.id, message: failure.detail || 'Não foi possível carregar as correspondências.' });
+        if (failure.status === 409) refreshDetail();
+      } finally {
+        setBusy(false);
+      }
+    },
     async runDemo(cycle: 1 | 2) {
       if (busy) return undefined;
       setBusy(true);

@@ -5,6 +5,7 @@ import type {
   CardOperationDecision,
   ImportBatchDetail,
   ImportBatchPage,
+  ImportMatchPage,
   ImportReviewRequest,
   PersonalBankLink,
   ReviewCardMonthBatchRequest,
@@ -49,6 +50,10 @@ export const importService = {
     mappings?: BankAccountAlias[],
   ) {
     await api.post(`/api/pluggy/connect/attempts/${attemptId}/complete`, { itemId, institutionCode, mappings });
+  },
+  async getMatches(id: string, number: number, afterId: number) {
+    const { data } = await api.get<ImportMatchPage>(`${base}/${id}/items/${number}/matches`, { params: { afterId } });
+    return data;
   },
   async runDemo(cycle: 1 | 2) {
     const { data } = await api.post<ImportBatchDetail>(`${base}/demo/${cycle}`);

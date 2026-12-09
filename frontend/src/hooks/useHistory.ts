@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { readApiFailure } from '../services/apiFailure';
 import { historyService } from '../services/historyService';
@@ -17,6 +17,7 @@ import type {
 import { TransactionType } from '../types/transaction';
 import { todayInFortaleza } from '../utils/calendar';
 import type { HistoryLinkFilters } from '../utils/historyLinks';
+import { useReportingMonth } from './useReportingMonth';
 
 export type LoadStatus = 'loading' | 'ready' | 'error';
 
@@ -28,14 +29,15 @@ const transactionTypeByKind = {
 
 export function useHistory(initialFilters: HistoryLinkFilters = {}) {
   const [today] = useState(todayInFortaleza);
-  const [query, setQuery] = useState<HistoryQuery>({
-    month: initialFilters.month ?? today.slice(0, 7),
+  const { month, setMonth } = useReportingMonth();
+  const [filters, setFilters] = useState<Omit<HistoryQuery, 'month'>>({
     page: 1,
     accountId: null,
     type: initialFilters.type ?? null,
     category: initialFilters.category ?? null,
     pendingCategoryReview: false,
   });
+  const query = useMemo(() => ({ ...filters, month }), [filters, month]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [result, setResult] = useState<MonthlyHistory | null>(null);
@@ -44,6 +46,8 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
   const [historyStatus, setHistoryStatus] = useState<LoadStatus>('loading');
   const [accountsRevision, setAccountsRevision] = useState(0);
   const [categoriesRevision, setCategoriesRevision] = useState(0);
+  const [moreStatus, setMoreStatus] = useState<LoadStatus>('ready');
+  const nextRequest = useRef<AbortController | null>(null);
   const [historyRevision, setHistoryRevision] = useState(0);
 
   useEffect(() => {
@@ -83,6 +87,7 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
   useEffect(() => {
     const controller = new AbortController();
     setHistoryStatus('loading');
+    setMoreStatus('ready');
     void historyService
       .getHistory(query, controller.signal)
       .then((data) => {
@@ -94,8 +99,31 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
         if (!controller.signal.aborted) setHistoryStatus('error');
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      nextRequest.current?.abort();
+      nextRequest.current = null;
+    };
   }, [query, historyRevision]);
+
+  const hasMore = result !== null && result.page * result.pageSize < result.totalCount;
+  const loadMore = useCallback(async () => {
+    if (!result || !hasMore || historyStatus !== 'ready' || nextRequest.current) return;
+    const controller = new AbortController();
+    nextRequest.current = controller;
+    setMoreStatus('loading');
+    try {
+      const data = await historyService.getHistory({ ...query, page: result.page + 1 }, controller.signal);
+      if (controller.signal.aborted) return;
+      const seen = new Set(result.items.map((item) => item.id));
+      setResult({ ...data, items: [...result.items, ...data.items.filter((item) => !seen.has(item.id))] });
+      setMoreStatus('ready');
+    } catch {
+      if (!controller.signal.aborted) setMoreStatus('error');
+    } finally {
+      if (nextRequest.current === controller) nextRequest.current = null;
+    }
+  }, [hasMore, historyStatus, query, result]);
 
   async function createAccount(name: string, kind: AccountKind) {
     const account = await historyService.createAccount(name, kind);
@@ -115,24 +143,24 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     setHistoryRevision((revision) => revision + 1);
   }
 
-  function changeQuery(update: Partial<HistoryQuery>) {
+  function changeQuery(update: Partial<typeof filters>) {
     setHistoryStatus('loading');
-    setQuery((current) => ({ ...current, ...update }));
+    setFilters((current) => ({ ...current, ...update }));
   }
 
   function showNewEntry(kind: ManualTransactionKind, entry: ManualTransactionRequest | ManualTransferRequest) {
     const destinationAccountId = 'destinationAccountId' in entry ? entry.destinationAccountId : null;
     setHistoryStatus('loading');
-    setQuery((current) => ({
-      ...current,
-      stricken: false,
-      month: (entry.billingDueDate ?? entry.transactionDate).slice(0, 7),
-      page: 1,
-      accountId:
-        current.accountId === entry.accountId || current.accountId === destinationAccountId ? current.accountId : null,
-      type: current.type === transactionTypeByKind[kind] ? current.type : null,
-      category: current.category === 'uncategorized' ? current.category : null,
-    }));
+    const entryMonth = (entry.billingDueDate ?? entry.transactionDate).slice(0, 7);
+    const accountId =
+      filters.accountId === entry.accountId || filters.accountId === destinationAccountId ? filters.accountId : null;
+    const type = filters.type === transactionTypeByKind[kind] ? filters.type : null;
+    const category = filters.category === 'uncategorized' ? filters.category : null;
+    const filtersChanged =
+      filters.stricken || filters.accountId !== accountId || filters.type !== type || filters.category !== category;
+    if (filtersChanged) changeQuery({ accountId, type, category, stricken: false, page: 1 });
+    if (entryMonth !== month) setMonth(entryMonth);
+    else if (!filtersChanged) refreshHistory();
   }
 
   async function createEntry(
@@ -164,23 +192,26 @@ export function useHistory(initialFilters: HistoryLinkFilters = {}) {
     refreshHistory();
   }
 
-  async function reviewBillingMonth(transaction: AccountTransaction, month: string) {
-    await historyService.reviewBillingMonth(transaction.id, { month, version: transaction.version });
-    setQuery((current) => ({ ...current, month: month.slice(0, 7), page: 1 }));
-    refreshHistory();
+  async function reviewBillingMonth(transaction: AccountTransaction, billingMonth: string) {
+    await historyService.reviewBillingMonth(transaction.id, { month: billingMonth, version: transaction.version });
+    const reviewedMonth = billingMonth.slice(0, 7);
+    if (reviewedMonth !== month) setMonth(reviewedMonth);
+    else refreshHistory();
   }
 
   return {
     today,
     query,
-    setMonth: (month: string) => changeQuery({ month, page: 1 }),
+    setMonth,
     setAccount: (accountId: number | null) => changeQuery({ accountId, page: 1 }),
     setType: (type: TransactionType | null) => changeQuery({ type, page: 1 }),
     setCategoryFilter: (category: CategoryFilter) => changeQuery({ category, page: 1 }),
     setStrickenFilter: (stricken: boolean) => changeQuery({ stricken, pendingCategoryReview: false, page: 1 }),
     setPendingCategoryReview: (pendingCategoryReview: boolean) =>
       changeQuery({ pendingCategoryReview, stricken: false, page: 1 }),
-    setPage: (page: number) => changeQuery({ page }),
+    hasMore,
+    moreStatus,
+    loadMore,
     accounts,
     accountsStatus,
     categories,

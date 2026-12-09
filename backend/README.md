@@ -166,7 +166,9 @@ preserva o lançamento. Se outra alteração invalidar a versão consultada, rec
 
 ## Acesso individual
 
-Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet Eora.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite a senha no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
+Em uma instalação nova com PostgreSQL disponível, execute `docker compose run --rm backend --migrate` para preparar as tabelas. O comando usa a conexão configurada para a API e termina após aplicar as migrations. Em um banco existente, siga o procedimento de migração com backup antes de executar esse comando.
+
+Com o banco migrado, provisione um usuário com `docker compose exec backend dotnet Eora.Api.dll --create-user ana-teste`. Fora do Compose, execute `dotnet run --project backend/src -- --create-user ana-teste` a partir da raiz. Digite uma senha entre 8 e 1024 caracteres no prompt. O comando cria a conta e o espaço pessoal e exibe o identificador do espaço. A configuração de acesso da versão de titular único pode ser removida dos arquivos locais.
 
 A sessão dura 30 dias a partir do login. O cookie persiste no navegador e o PostgreSQL mantém o registro de sessão. Sair revoga a sessão do navegador que efetuou a operação. O Compose guarda as chaves de proteção em volume próprio. Em outro ambiente, configure `Security__DataProtectionKeyPath` para um diretório persistente e restrinja o acesso à conta da API. Réplicas que atendem à mesma instalação devem usar o mesmo conjunto de chaves.
 
@@ -227,9 +229,16 @@ dotnet ef database update
 
 ## Testes
 
+Na raiz do repositório, com GNU Make, Docker e SDK .NET disponíveis:
+
 ```bash
-dotnet test
+make test-backend
 ```
+
+O comando prepara PostgreSQL isolado, aplica migrations, executa todos os testes em
+Release e falha se algum teste for ignorado. A conexão existe apenas nos subprocessos
+da execução, e os recursos são removidos ao finalizar, falhar ou receber Ctrl+C.
+[Detalhes e requisitos](../docs/operacao.md#testar-o-backend-com-postgresql-isolado).
 
 ## Documentação
 
@@ -553,14 +562,17 @@ O ritmo mensal inclui o mês corrente em America/Fortaleza e o mês do prazo e a
 
 ### Verificar reconciliação no PostgreSQL
 
-Para reproduzir o aceite com dados fictícios, aponte a aplicação para um PostgreSQL descartável, execute as migrations e rode a suíte abaixo. A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
+A primeira origem importa R$ 83,42, o usuário corrige a categoria e a segunda origem envia a mesma compra mais uma despesa de R$ 12,01. O teste confirma a correspondência pela API e verifica os mesmos R$ 95,43 de despesa e os mesmos R$ 83,42 de consumo do limite após reprocessar.
 
-```powershell
-dotnet ef database update --project backend/src
-$env:EORA_TEST_INGESTION_POSTGRES = $env:ConnectionStrings__DefaultConnection
-dotnet test backend/tests/Eora.Api.Tests/Eora.Api.Tests.csproj --filter FullyQualifiedName~ImportReconciliationTests
-Remove-Item Env:EORA_TEST_INGESTION_POSTGRES
+Execute na raiz do repositório:
+
+```bash
+make test-backend
 ```
+
+O alvo prepara um banco novo e inclui toda a reconciliação. Esse isolamento evita
+que o worker selecione conexões agendadas deixadas por execuções anteriores.
+[Preparação e limpeza automáticas](../docs/operacao.md#testar-o-backend-com-postgresql-isolado).
 
 ## Lançamentos importados riscados
 
@@ -574,3 +586,22 @@ Em um espaço de teste, importe duas compras fictícias e consulte o Livro-caixa
 | Restaurar a mesma linha | `PUT /api/transaction/42/stricken` com `{"isStricken":false}` |
 
 O sucesso retorna 204. Uma versão desatualizada que alteraria o estado retorna 409. Uma transferência vinculada a um aporte exige desvinculação antes de riscar. Na releitura, uma referência já identificada conserva a decisão. Uma possível correspondência com um lançamento riscado aparece na revisão de importação para confirmação. A restauração preserva a categoria e a identidade originais.
+
+### Meses do seletor
+
+Com uma sessão autenticada e lançamentos fictícios ativos em outubro e novembro de 2026, consulte `GET /api/transaction/history/months?year=2026`. A resposta é `[10,11]`. A lista usa o mês de competência do Livro-caixa em todas as contas do espaço pessoal. Um ano sem lançamentos retorna `[]`. Ano ausente ou fora de 1 a 9999 retorna HTTP 400.
+
+### Revisão de duplicata substituída
+
+Se dois lotes observarem a mesma compra fictícia por R$ 100 e depois R$ 120, consulte
+`GET /api/imports/{loteAnterior}`. O item superado indica `SourceChangeSuperseded` e
+`currentReviewBatch` aponta para a revisão atual. Enviar `{"decision":"KeepSeparate"}` a
+`POST /api/imports/{loteAnterior}/items/1/resolve` devolve 409. Abra o lote atual para decidir.
+
+### Revisar correspondências e datas de cartão
+
+Para um item fictício com 21 correspondências, `GET /api/imports/{batchId}` traz as 20 primeiras e `hasMoreMatches: true`. Se a última tem ID 42, consulte `GET /api/imports/{batchId}/items/1/matches?afterId=42`. Use o ID escolhido em `POST /api/imports/{batchId}/items/1/resolve` com `{"decision":"MatchExisting","transactionId":43}`. A API revalida o vínculo e responde com 409 se a revisão ou a correspondência mudou.
+
+Se uma compra de outubro tem previsão de fatura para novembro, revise a fatura para dezembro antes de mover a compra para dezembro no Livro-caixa. Uma data posterior ao vencimento confirmado também requer correção.
+
+Contas criadas pelo conector incluem a instituição e o ID interno, por exemplo `Conta Banco Aurora (#42)`. Na atualização, contas com o nome genérico antigo e uma única origem Pluggy recebem o mesmo formato.

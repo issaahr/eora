@@ -1,8 +1,30 @@
 # Eora
 
-Gerenciador privado de finanças pessoais.
+Uma compra de outubro pode aparecer no extrato e na planilha, com a fatura prevista para novembro. Como conferir em que mês ela pesa no orçamento e evitar contá-la duas vezes?
 
-A instalação escolhe como oferecer conexões bancárias em Importar. Para configurar a demonstração pública, o Sandbox, o Meu Pluggy pessoal ou a integração regular, consulte o [guia de perfis e migração](docs/bank-connections.md).
+O Eora reúne contas e cartões em um Livro-caixa privado. Você pode vincular uma importação a um lançamento existente, revisar o mês da fatura e conferir o efeito no Resumo. Cada usuário acompanha suas despesas, limites e metas no próprio espaço.
+
+![Resumo da demonstração com a movimentação de novembro e o progresso da meta de viagem](docs/demo-resumo.png)
+
+## Experimentar a interface no navegador
+
+A demonstração usa dados fictícios e funciona apenas com o frontend. Com Node.js 24, inicie o frontend a partir da raiz do repositório.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Abra o [Resumo da demo local](http://localhost:5173/demo/summary). Em **Importar**, escolha **Simular importação** para registrar uma compra de ração de R$ 89,00. Em **Ver resumo do mês**, a movimentação líquida passa de R$ 3.713,50 para R$ 3.624,50. Abra **Ver Livro-caixa do mês** para localizar a compra de 24/11. Recarregar a página reinicia o cenário. Para acompanhar a conciliação e a confirmação de faturas no banco de dados, siga o [roteiro com a API](#testar-a-sincronização-com-a-api).
+
+## Decisões de implementação
+
+Acompanhe uma compra de R$ 81,24 desde a leitura do cartão até a revisão da fatura, com os valores esperados e os testes que os verificam. [Como uma compra importada chega ao saldo](docs/compra-ao-saldo.md)
+
+- Planilhas e conexões bancárias geram lançamentos no mesmo modelo usado pelas entradas manuais. As referências externas permitem reconhecer uma nova leitura da mesma compra. [Identidade e origem](docs/technical-decisions.md#identidade-e-origem)
+- O Livro-caixa preserva a data da compra e acompanha a previsão, a revisão e a confirmação do mês da fatura. [Cobranças de cartão e mês do consolidado](docs/ingestion-contract.md#cobranças-de-cartão-e-mês-do-consolidado)
+- Uma nova observação pode substituir uma revisão de duplicata pendente. A decisão antiga é rejeitada e o lote indica onde está a revisão atual. [Teste de revisão substituída](backend/tests/Eora.Api.Tests/ImportReconciliationTests.DuplicateReviews.cs)
 
 ## Stack
 
@@ -15,18 +37,11 @@ A instalação escolhe como oferecer conexões bancárias em Importar. Para conf
   <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" />
 </p>
 
-## Sobre
-
-O Eora reúne contas e cartões em um Livro-caixa privado. Cada usuário tem seu próprio espaço.
-O aplicativo oferece lançamentos manuais, importação de CSV e Excel, revisão de duplicatas e
-classificação de despesas. O Resumo mostra os totais do mês, os limites por categoria e o
-progresso das metas. Compras de cartão entram nos totais pelo mês de vencimento da fatura confirmada.
-
 As entregas e os critérios de aceite são acompanhados no [GitHub Project](https://github.com/users/issaahr/projects/4).
 
-## Demonstração
+## Testar a sincronização com a API
 
-Em uma instalação com o modo demo habilitado e um usuário fictício, abra **Importar**:
+Prepare uma instalação isolada com API, PostgreSQL, volumes próprios e um usuário fictício. Configure `BankConnections__Profile=Demo` no ambiente da API, entre com esse usuário e abra **Importar**. [Configuração dos perfis](docs/bank-connections.md)
 
 1. Execute **Simular primeira sincronização** para conferir as contas, a despesa do mês e uma parcela provisória.
 2. Execute **Simular atualização** para conferir a confirmação da parcela, a conciliação do pagamento e a revisão das mudanças da origem.
@@ -49,74 +64,17 @@ A homologação com uma conta e um cartão reais é acompanhada na [HEM-11](http
 
 ## Executando com Docker
 
-Na primeira instalação, crie apenas os arquivos de ambiente que ainda faltam a partir dos modelos. O Compose publica os serviços apenas em loopback e cada serviço lê seu próprio arquivo.
+Com Docker Compose e GNU Make 4.3 ou posterior, prepare os arquivos de ambiente de cada serviço. Em uma base existente, confira a migração antes da primeira subida. [Preparar o ambiente](docs/operacao.md#executando-com-docker) · [Migrar um Livro-caixa existente](backend/README.md#banco-com-livro-caixa-existente)
 
 ```bash
-cp env/frontend/.env.example env/frontend/.env
-cp env/backend/.env.example env/backend/.env
-cp env/backend/postgres/.env.example env/backend/postgres/.env
+make normal
 ```
 
-Preencha `POSTGRES_PASSWORD` em `env/backend/postgres/.env` e `ConnectionStrings__DefaultConnection` em `env/backend/.env`. Na conexão da API, use o host `postgres` e a porta interna `5432`, com o mesmo banco, usuário e senha configurados para o PostgreSQL. O arquivo `env/frontend/.env` contém a URL pública da API.
+Acesse o [frontend local](http://localhost:5173) ou o [Swagger da API](http://localhost:8080/swagger). Para entrar no espaço pessoal de uma instalação nova, [crie o primeiro usuário](backend/README.md#acesso-individual).
 
-Para desenvolvimento, a API usa `ASPNETCORE_ENVIRONMENT=Development` em `env/backend/.env`. Cada modo do Compose define a lista completa de origens permitidas. Arquivos locais existentes podem conservar as antigas entradas `Security__AllowedOrigins__0` e `__1`.
-
-O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT` e `EORA_POSTGRES_PORT` para mudar as portas publicadas no host. As origens HTTP de desenvolvimento para `localhost` e `127.0.0.1` acompanham a porta publicada do frontend. Se trocar a porta pública da API, atualize `VITE_API_URL` em `env/frontend/.env`.
-
-Suba a aplicação:
-
-```bash
-docker compose -f docker-compose.yml up --build
-```
-
-Após a primeira inicialização em um banco vazio, [provisione um usuário](./backend/README.md#acesso-individual). Se já houver dados no Livro-caixa, siga o [procedimento de migração](./backend/README.md#banco-com-livro-caixa-existente) antes de iniciar a API atualizada.
-
-Serviços disponíveis:
-
-| Serviço | Endereço |
-| --- | --- |
-| Frontend | http://localhost:5173 |
-| API | http://localhost:8080 |
-| Swagger | http://localhost:8080/swagger |
-| Health Check | http://localhost:8080/health |
-
-### Uso privado com HTTPS no Windows
-
-Na instalação privada, o Compose publica apenas [https://localhost:8443](https://localhost:8443).
-O Caddy serve o frontend compilado e encaminha a API em Production. O projeto `eora`
-reutiliza os volumes existentes do PostgreSQL e das chaves de sessão. Antes de atualizar
-um banco existente, faça backup e aplique as migrations da versão com `dotnet ef database update`.
-
-Na primeira instalação, execute `./scripts/private-local/Initialize-LocalTls.ps1` na raiz
-do checkout com PowerShell 7.4 ou posterior. O comando gera o certificado para
-`localhost` com validade de um ano, guarda a chave no volume externo `eora_private-tls` e adiciona o
-certificado público ao repositório de confiança do usuário Windows.
-
-Para selecionar o Compose privado nesta sessão do PowerShell e reutilizar o projeto
-`eora`, execute:
-
-```powershell
-$env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.private.yml'
-docker compose -p eora config --quiet
-docker compose -p eora up -d --build
-```
-
-Para usar essa seleção nas próximas sessões no Windows, a mesma configuração pode ser
-incluída no `.env` da raiz como `COMPOSE_FILE=docker-compose.yml;docker-compose.private.yml`.
-A seleção explícita usa o arquivo privado versionado diretamente, inclusive em
-instalações que ainda têm a cópia antiga `docker-compose.override.yml`. O único endereço
-autorizado pelo CORS nesse modo é `https://localhost:8443`. A rede do proxy usa `172.29.83.0/28`.
-
-Para repetir o aceite com Node 24,
-execute `node --use-system-ca scripts/hem11-local/verify.mjs --private-local`. Cada execução
-cria duas identidades e dois lançamentos fictícios no banco da instalação.
-
-Para publicar frontend e API em origens diferentes, passe a origem HTTPS da API ao build
-do frontend com `--build-arg VITE_API_URL=https://api.example.com` e autorize a origem
-exata do frontend na API com `Security__Production__AllowedOrigins__0=https://app.example.com` na configuração da implantação.
-Os cookies de sessão e CSRF usam `SameSite=Lax`. Subdomínios HTTPS do mesmo domínio
-registrável atendem a essa configuração. Domínios registráveis distintos exigem uma
-decisão sobre o fluxo de autenticação antes da publicação.
+- [Consultar atalhos do Make e comandos equivalentes do Compose](docs/operacao.md#atalhos-com-gnu-make-no-windows-e-no-linux)
+- [Configurar HTTPS privado e renovar certificados](docs/operacao.md#uso-privado-com-https-no-windows-e-no-linux)
+- [Publicar com HTTPS no Render](docs/operacao.md#https-no-render)
 
 ## Executando manualmente
 
@@ -124,6 +82,19 @@ Consulte os guias específicos:
 
 - [Backend](./backend/README.md)
 - [Frontend](./frontend/README.md)
+
+## Testar o backend
+
+Com GNU Make, Docker em execução com contêineres Linux e o SDK .NET compatível com
+`global.json`, execute na raiz:
+
+```bash
+make test-backend
+```
+
+O comando cria um PostgreSQL descartável, aplica as migrations, executa toda a suíte
+em Release e recusa testes ignorados. Ao terminar ou receber Ctrl+C, remove os recursos
+temporários. [Preparação, resultados e limpeza](docs/operacao.md#testar-o-backend-com-postgresql-isolado)
 
 ## Documentação
 

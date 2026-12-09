@@ -1,27 +1,28 @@
 import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { FramedPanel } from '../components/common/FramedPanel';
-import { MonthField } from '../components/common/MonthField';
+import { MonthControls } from '../components/common/MonthControls';
+import { PageHeader } from '../components/common/PageHeader';
 import { RetryButton } from '../components/common/RetryButton';
 import { CategoryLimitFormDialog } from '../components/limits/CategoryLimitFormDialog';
 import { CategoryLimitList } from '../components/limits/CategoryLimitList';
 import { useCategoryLimits } from '../hooks/useCategoryLimits';
+import { useReportingMonth } from '../hooks/useReportingMonth';
 import { isCategoryLimitConflict, isStaleCategoryLimit } from '../services/categoryLimitService';
 import { eoraTokens } from '../theme/eoraTokens';
 import type { CategoryLimitUsage } from '../types/categoryLimit';
-import { isCalendarMonth, monthLabel, todayInFortaleza } from '../utils/calendar';
+import { monthLabel } from '../utils/calendar';
+import { monthlyLink } from '../utils/reportingMonth';
 
 type LimitDialog =
   { type: 'create'; refreshOnClose?: boolean } | { type: 'edit' | 'remove'; limit: CategoryLimitUsage };
 
 export function CategoryLimitsPage() {
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'), { noSsr: true });
-  const [search, setSearch] = useSearchParams();
-  const selectedMonth = search.get('month');
-  const month = isCalendarMonth(selectedMonth) ? selectedMonth : todayInFortaleza().slice(0, 7);
+  const { month, setMonth } = useReportingMonth();
   const { usage, catalog, retryUsage, retryCatalog, saveLimit, removeLimit } = useCategoryLimits(month);
   const [dialog, setDialog] = useState<LimitDialog>();
   const [removing, setRemoving] = useState(false);
@@ -71,38 +72,38 @@ export function CategoryLimitsPage() {
   }
 
   return (
-    <Stack spacing={5}>
-      <Stack
-        component="header"
-        direction={{ xs: 'column', sm: 'row' }}
-        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 3 }}
+    <Stack spacing={eoraTokens.layout.pageGap} sx={{ minWidth: 0 }}>
+      <PageHeader
+        actions={
+          <>
+            <MonthControls month={month} onChange={setMonth} />
+            <Button
+              variant="contained"
+              disabled={!!dialog || usage.status !== 'ready' || available.length === 0}
+              onClick={() => setDialog({ type: 'create' })}
+            >
+              <Box component="span" aria-hidden="true" sx={{ mr: 1 }}>
+                +
+              </Box>{' '}
+              Novo limite
+            </Button>
+          </>
+        }
       >
         <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-          <Button component={RouterLink} to={`/summary?month=${month}`}>
+          <Button component={RouterLink} to={monthlyLink('/summary', month)}>
             ‹ Resumo
           </Button>
           <Typography ref={title} tabIndex={-1} id="category-limits-title" component="h1" variant="h1">
             Limites de {monthLabel(month)}
           </Typography>
         </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 3 }}>
-          <Box sx={{ width: { sm: eoraTokens.limits.monthFieldWidth } }}>
-            <MonthField month={month} onChange={(value) => value !== month && setSearch({ month: value })} />
-          </Box>
-          <Button
-            variant="contained"
-            disabled={!!dialog || usage.status !== 'ready' || available.length === 0}
-            onClick={() => setDialog({ type: 'create' })}
-          >
-            Novo limite
-          </Button>
-        </Stack>
-      </Stack>
+      </PageHeader>
       <Box
         sx={{
           display: 'grid',
           alignItems: 'start',
-          gap: 6,
+          gap: eoraTokens.layout.panelGap,
           gridTemplateColumns:
             desktop && (dialog?.type === 'create' || dialog?.type === 'edit')
               ? 'minmax(0, 2fr) minmax(0,1fr)'
@@ -145,6 +146,11 @@ export function CategoryLimitsPage() {
                   />
                 ) : (
                   <Typography role="status">Nenhum teto mensal cadastrado.</Typography>
+                )}
+                {items.length > 0 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                    O consumo reinicia a cada mês. O teto se repete todos os meses.
+                  </Typography>
                 )}
                 {catalog.status === 'ready' && available.length === 0 && (
                   <Typography color="text.secondary">

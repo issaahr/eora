@@ -173,8 +173,12 @@ internal sealed class PluggySyncWorker(IServiceScopeFactory scopes, TimeProvider
             await store.InTransactionAsync(async () =>
             {
                 if (await references.ResolveAccountAsync(connection.SourceId, externalAccount, cancellationToken) is not null) return;
-                int accountId = (await accounts.CreateAsync(new(
-                    kind == IngestionAccountKind.CreditCard ? "Cartão Pluggy" : "Conta Pluggy", kind), cancellationToken)).Id;
+                string prefix = kind == IngestionAccountKind.CreditCard ? "Cartão" : "Conta";
+                string institution = string.IsNullOrWhiteSpace(connection.BankName) ? "Pluggy" : connection.BankName.Trim();
+                var created = await accounts.CreateAsync(new($"{prefix} {institution}", kind), cancellationToken);
+                int accountId = created.Id;
+                var accountEntry = await database.PersonalAccounts.SingleAsync(a => a.Id == accountId, cancellationToken);
+                accountEntry.Name = $"{created.Name} (#{accountId})";
                 await references.BindAccountAsync(connection.SourceId, externalAccount, accountId, kind, cancellationToken);
             }, cancellationToken);
 

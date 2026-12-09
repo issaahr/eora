@@ -1,16 +1,15 @@
-import { Alert, Box, Link, Stack, Typography } from '@mui/material';
+import { Alert, Box, LinearProgress, Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { useSavingsGoals } from '../../hooks/useSavingsGoals';
 import { eoraTokens } from '../../theme/eoraTokens';
-import { FramedPanel } from '../common/FramedPanel';
+import { formatDecimalCurrency } from '../../utils/currency';
 import { RetryButton } from '../common/RetryButton';
-import { GoalProgress } from '../goals/GoalProgress';
 
 export function SummaryGoals() {
   const { result, retry } = useSavingsGoals();
   return (
-    <FramedPanel labelledBy="summary-goals">
+    <Box component="section" aria-labelledby="summary-goals">
       <Stack spacing={3}>
         <Typography
           component="h2"
@@ -38,16 +37,28 @@ export function SummaryGoals() {
           (result.data.length === 0 ? (
             <Typography>Nenhuma meta cadastrada.</Typography>
           ) : (
-            <Stack component="ul" spacing={4} sx={{ p: 0, m: 0, listStyle: 'none' }}>
+            <Stack component="ul" spacing={2} sx={{ p: 0, m: 0, listStyle: 'none' }}>
               {result.data.map((goal) => (
                 <Box key={goal.id} component="li" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  <Typography component="h3" variant="h6" sx={{ mb: 2 }}>
-                    {goal.name}
-                  </Typography>
-                  <Typography color="text.secondary" sx={{ mb: 2 }}>
-                    Prazo em {goal.targetDate.split('-').reverse().join('/')}
-                  </Typography>
-                  <GoalProgress goal={goal} />
+                  <Box component="details">
+                    <Stack
+                      component="summary"
+                      direction="row"
+                      sx={{ cursor: 'pointer', alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}
+                    >
+                      <Typography component="span">{goal.name}</Typography>
+                      <Typography variant="amount">{goal.progressPercent.toLocaleString('pt-BR')}%</Typography>
+                    </Stack>
+                    <Typography variant="body2" color="text.secondary">
+                      Prazo em {goal.targetDate.split('-').reverse().join('/')} ·{' '}
+                      {formatDecimalCurrency(goal.remainingAmountDecimal)} restantes
+                    </Typography>
+                  </Box>
+                  <LinearProgress
+                    variant="determinate"
+                    value={goal.progressPercent}
+                    aria-label={`Progresso de ${goal.name}`}
+                  />
                 </Box>
               ))}
             </Stack>
@@ -65,6 +76,6 @@ export function SummaryGoals() {
           Gerenciar metas
         </Link>
       </Stack>
-    </FramedPanel>
+    </Box>
   );
 }

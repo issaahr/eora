@@ -3,7 +3,25 @@ services:
     ports: !reset []
     restart: unless-stopped
 
+  migrations:
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME:-eora}-backend
+    env_file:
+      - ./env/backend/.env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Security__Production__AllowedOrigins__0: https://localhost:8443
+    command: ["--migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   backend:
+    image: ${COMPOSE_PROJECT_NAME:-eora}-backend
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
     ports: !reset []
     environment: !override
       ASPNETCORE_ENVIRONMENT: Production
@@ -26,7 +44,7 @@ services:
       - "127.0.0.1:8443:8443"
     volumes:
       - ./scripts/hem11-local/Caddyfile:/etc/caddy/Caddyfile:ro
-      - private-tls:/run/eora-tls:ro
+      - ./env/private-tls:/run/eora-tls:ro
     networks: !override
       private-proxy:
         ipv4_address: 172.29.83.2
@@ -36,8 +54,3 @@ networks:
     ipam:
       config:
         - subnet: 172.29.83.0/28
-
-volumes:
-  private-tls:
-    external: true
-    name: eora_private-tls

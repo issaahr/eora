@@ -7,6 +7,9 @@ namespace Eora.Api.Security;
 
 internal static class UserProvisioningCommand
 {
+    private const int MinimumPasswordLength = 8;
+    private const int MaximumPasswordLength = 1024;
+
     internal static string NormalizeUsername(string username) => username.Trim().ToUpperInvariant();
 
     internal static async Task<int> RunAsync(AppDbContext database, string username)
@@ -19,11 +22,11 @@ internal static class UserProvisioningCommand
             return 1;
         }
 
-        Console.Error.Write("Senha (mínimo de 12 caracteres): ");
+        Console.Error.Write($"Senha (mínimo de {MinimumPasswordLength} caracteres): ");
         string password = PasswordPrompt.Read();
-        if (password.Length is < 12 or > 1024)
+        if (password.Length is < MinimumPasswordLength or > MaximumPasswordLength)
         {
-            Console.Error.WriteLine("Informe uma senha entre 12 e 1024 caracteres.");
+            Console.Error.WriteLine($"Informe uma senha entre {MinimumPasswordLength} e {MaximumPasswordLength} caracteres.");
             return 1;
         }
 

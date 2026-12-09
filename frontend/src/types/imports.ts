@@ -107,6 +107,8 @@ export type ImportMatch = {
   isStricken?: boolean;
 };
 
+export type ImportMatchPage = { matches: ImportMatch[]; hasNext: boolean };
+
 type ImportFinancialValues = {
   description?: string | null;
   amountDecimal: string;
@@ -148,6 +150,7 @@ export type ImportItem = {
   reason: ImportItemReason | null;
   issues: { field: string; code: IngestionIssueCode }[];
   matches: ImportMatch[];
+  hasMoreMatches?: boolean;
   sourceChange?: ImportSourceChange | null;
   billingMonthReview?: CardMonthReview | null;
   billingForecastEvidence?: BillingForecastEvidence | null;

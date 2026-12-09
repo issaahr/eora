@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { api } from '../services/api';
@@ -13,6 +13,11 @@ vi.mock('../services/sessionService', () => ({
     get: async () => ({ username: 'titular fictício', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
   },
 }));
+
+beforeAll(async () => {
+  // Prepare a rota antes das esperas que verificam a interação com os limites.
+  await import('./CategoryLimitsPage');
+});
 
 function renderLimits() {
   render(
@@ -98,7 +103,7 @@ it.each([
       expect(october).toHaveTextContent(/52,31/);
       expect(api.post).toHaveBeenCalledWith('/api/category-limits', { categoryId: 2, amount: '70368744177664.01' });
 
-      fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } });
+      await user.click(screen.getByRole('button', { name: 'novembro de 2026' }));
       const november = await screen.findByRole(role, { name: 'Limites por categoria' });
       expect(november).toHaveTextContent(/70\.368\.744\.177\.664,01/);
       expect(november).not.toHaveTextContent(/52,31/);
@@ -133,14 +138,14 @@ it.each([
       expect(await screen.findByText('Carregando limites do mês…')).toBeVisible();
       expect(screen.getByRole('heading', { name: 'Limites de novembro de 2026' })).toHaveFocus();
       await user.tab();
-      const monthField = screen.getByLabelText('Mês');
-      expect(monthField).toHaveFocus();
+      const previousMonth = screen.getByRole('button', { name: 'outubro de 2026' });
+      expect(previousMonth).toHaveFocus();
       finishReload();
       expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
       expect(api.delete).toHaveBeenCalledWith('/api/category-limits/2', {
         headers: { 'X-Category-Limit-Version': 'a6bafb84-03ab-4bf6-9415-2adece04a091' },
       });
-      expect(monthField).toHaveFocus();
+      expect(previousMonth).toHaveFocus();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -162,7 +167,7 @@ it('recupera a consulta de limites após um erro sem perder o mês', async () =>
   await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
   expect(screen.getByRole('heading', { name: /^Limites de/ })).toHaveFocus();
   expect(await screen.findByText('Nenhum teto mensal cadastrado.')).toBeVisible();
-  expect(screen.getByLabelText('Mês')).toHaveValue('2026-10');
+  expect(screen.getByRole('heading', { name: 'Limites de outubro de 2026' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Novo limite' })).toBeDisabled();
 });
 

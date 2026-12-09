@@ -5,6 +5,8 @@ using Eora.Api.Enums;
 
 namespace Eora.Api.Services.Interfaces;
 
+internal sealed record ImportReviewSnapshot(IngestionMovementReference Reference, Transaction? Entry, Guid? LatestBatch);
+
 internal interface IImportStore
 {
     Guid WorkspaceId { get; }
@@ -15,7 +17,9 @@ internal interface IImportStore
     void Add(Transaction transaction);
     void Add(CardMonthDecision decision);
     Task<ImportBatch> GetBatchAsync(Guid id, CancellationToken cancellationToken);
-    Task<Guid?> FindBatchByOrderAsync(long order, CancellationToken cancellationToken);
+    Task CloseDuplicateReviewAsync(long order, int number, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<(string Account, string Movement), ImportReviewSnapshot>> ReadReviewSnapshotsAsync(
+        Guid sourceId, IngestionMovementInput[] movements, CancellationToken cancellationToken);
     Task<Guid?> FindSpreadsheetAsync(byte[] key, CancellationToken cancellationToken);
     Task SetSpreadsheetKeyAsync(Guid id, byte[] key, CancellationToken cancellationToken);
     Task<IReadOnlyList<IngestionAccountBinding>> ListAccountKindsAsync(int[] ids, CancellationToken cancellationToken);
@@ -29,7 +33,8 @@ internal interface IImportStore
     Task MarkProvisionalItemsReviewedAsync(int transactionId, CancellationToken cancellationToken);
     Task<int?> FindCategoryAsync(string normalizedName, CancellationToken cancellationToken);
     Task<IReadOnlyList<int?>> FindManualCategoryChoicesAsync(string description, int limit, CancellationToken cancellationToken);
-    Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Transaction>> FindMatchesAsync(Guid sourceId, Guid batchId, Transaction proposed, CancellationToken cancellationToken,
+        int afterId = 0, int? selectedId = null);
     Task<bool> HasBillCoverageAsync(IngestionMovementInput movement, int cardAccountId,
         IngestionBillPaymentInput bill, CancellationToken cancellationToken);
 }

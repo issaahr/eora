@@ -4,6 +4,7 @@ using System.Text.Json;
 using Eora.Api.DTOs.Ingestion;
 using Eora.Api.DTOs.Transaction.Request;
 using Eora.Api.Exceptions;
+using Eora.Api.Rules;
 using Eora.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -26,8 +27,11 @@ internal sealed class ImportedEntryService(AppDbContext db, IImportStore store) 
                 if (entry.Version != version) throw new ConflictException("O lançamento mudou. Consulte o Livro-caixa.");
                 if (request.Amount != entry.Amount && await db.BankLinkedEntryIds.ContainsAsync(id, token))
                     throw new ConflictException("O valor deste lançamento vem do banco.");
+                var purchaseMonth = CardStatementCycle.StartOfMonth(request.TransactionDate);
+                if (entry.BillingDueDate is null && entry.ReviewedBillingMonth is null && entry.BillingForecastMonth < purchaseMonth)
+                    throw new BusinessException("Revise o mês da fatura antes de mover a compra para depois da previsão.");
                 if (entry.BillingDueDate < request.TransactionDate ||
-                    entry.ReviewedBillingMonth < Eora.Api.Rules.CardStatementCycle.StartOfMonth(request.TransactionDate))
+                    entry.ReviewedBillingMonth < purchaseMonth)
                     throw new BusinessException("Confira a data da compra e o mês da fatura.");
 
                 string description = request.Description.Trim();

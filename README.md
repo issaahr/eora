@@ -1,8 +1,29 @@
 # Eora
 
-Gerenciador privado de finanças pessoais.
+O Eora reúne contas e cartões em um Livro-caixa privado. Cada usuário tem seu próprio espaço.
+O aplicativo oferece lançamentos manuais, importação de CSV e Excel, revisão de duplicatas e
+classificação de despesas. O Resumo mostra os totais do mês, os limites por categoria e o
+progresso das metas. Compras de cartão entram nos totais pelo mês revisado ou pelo vencimento confirmado da fatura.
 
-A instalação escolhe como oferecer conexões bancárias em Importar. Para configurar a demonstração pública, o Sandbox, o Meu Pluggy pessoal ou a integração regular, consulte o [guia de perfis e migração](docs/bank-connections.md).
+![Resumo da demonstração com a movimentação de novembro e o progresso da meta de viagem](docs/demo-resumo.png)
+
+## Experimentar a demo local
+
+A demonstração roda no navegador com dados fictícios. Com Node.js 24, inicie o frontend a partir da raiz do repositório.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Abra o [Resumo da demo local](http://localhost:5173/demo/summary). Em **Importar**, escolha **Simular importação** para registrar uma compra de ração de R$ 89,00. Em **Ver resumo do mês**, a movimentação líquida passa de R$ 3.713,50 para R$ 3.624,50. Abra **Ver Livro-caixa do mês** para localizar a compra de 24/11. Recarregar a página reinicia o cenário.
+
+## Decisões de implementação
+
+- Planilhas e conexões bancárias geram lançamentos no mesmo modelo usado pelas entradas manuais. As referências externas permitem reconhecer uma nova leitura da mesma compra. [Identidade e origem](docs/technical-decisions.md#identidade-e-origem)
+- O Livro-caixa preserva a data da compra e acompanha a previsão, a revisão e a confirmação do mês da fatura. [Cobranças de cartão e mês do consolidado](docs/ingestion-contract.md#cobranças-de-cartão-e-mês-do-consolidado)
+- Uma nova observação pode substituir uma revisão de duplicata pendente. A decisão antiga é rejeitada e o lote indica onde está a revisão atual. [Teste de revisão substituída](backend/tests/Eora.Api.Tests/ImportReconciliationTests.DuplicateReviews.cs)
 
 ## Stack
 
@@ -15,16 +36,11 @@ A instalação escolhe como oferecer conexões bancárias em Importar. Para conf
   <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" />
 </p>
 
-## Sobre
-
-O Eora reúne contas e cartões em um Livro-caixa privado. Cada usuário tem seu próprio espaço.
-O aplicativo oferece lançamentos manuais, importação de CSV e Excel, revisão de duplicatas e
-classificação de despesas. O Resumo mostra os totais do mês, os limites por categoria e o
-progresso das metas. Compras de cartão entram nos totais pelo mês de vencimento da fatura confirmada.
-
 As entregas e os critérios de aceite são acompanhados no [GitHub Project](https://github.com/users/issaahr/projects/4).
 
 ## Demonstração
+
+A instalação escolhe como oferecer conexões bancárias em Importar. Para configurar a demonstração pública, o Sandbox, o Meu Pluggy pessoal ou a integração regular, consulte o [guia de perfis e migração](docs/bank-connections.md).
 
 Na entrada do Compose normal, **Experimentar a demonstração** abre um Resumo com dados fictícios no navegador e **Entrar com minha conta** abre o login pessoal. No Compose privado, a raiz abre o Resumo quando a sessão está válida e o formulário de login quando é preciso entrar. O [guia do frontend](frontend/README.md#entrada-de-demonstração) descreve a simulação e seu reinício.
 

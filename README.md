@@ -115,7 +115,7 @@ docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run -
 docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml run --rm --no-deps backend --create-user seu-usuario
 ```
 
-Digite a senha no prompt. O comando cria o login e o espaço pessoal. Depois suba o Compose
+Digite uma senha entre 8 e 1024 caracteres no prompt. O comando cria o login e o espaço pessoal. Depois suba o Compose
 privado conforme os comandos acima e entre em https://localhost:8443 com esse usuário.
 Para adicionar outro usuário com o banco já migrado e a API em execução, use:
 

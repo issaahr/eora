@@ -65,10 +65,54 @@ Para desenvolvimento, a API usa `ASPNETCORE_ENVIRONMENT=Development` em `env/bac
 
 O `.env` da raiz é opcional e pode definir `EORA_FRONTEND_PORT`, `EORA_API_PORT` e `EORA_POSTGRES_PORT` para mudar as portas publicadas no host. As origens HTTP de desenvolvimento para `localhost` e `127.0.0.1` acompanham a porta publicada do frontend. Se trocar a porta pública da API, atualize `VITE_API_URL` em `env/frontend/.env`.
 
-Suba a aplicação:
+### Atalhos com GNU Make no Windows e no Linux
+
+Instale GNU Make e Docker com Compose. No Windows, instale o Make com
+`winget install --id ezwinports.make --exact --source winget` e abra outro terminal.
+No Ubuntu ou Debian, use `sudo apt-get install make`.
+Os comandos abaixo são executados na raiz do checkout.
+
+| Comando | Ação |
+| --- | --- |
+| `make normal` | Valida o Compose e sobe o modo normal com build |
+| `make private` | Valida o Compose e sobe o modo privado com build |
+| `make stop MODE=normal` | Para os serviços do modo normal |
+| `make stop MODE=private` | Para os serviços do modo privado |
+| `make logs MODE=private` | Acompanha as últimas 100 linhas de log e as novas mensagens |
+| `make create-user MODE=private EORA_USERNAME=user` | Solicita a senha e cria o login no backend em execução |
+
+`MODE` aceita `normal` ou `private` e assume `normal` quando omitido nos comandos
+`stop`, `logs` e `create-user`. Para acompanhar logs, use Ctrl+C para encerrar a leitura.
+`make` sem argumentos mostra os comandos disponíveis.
+
+Os dois modos usam o projeto `eora`. Para trocar de modo, execute o alvo desejado.
+O Compose recria os serviços com a configuração escolhida e remove os serviços que
+deixaram de fazer parte dela. Os volumes do banco e das chaves de sessão são preservados.
+Para outra instalação, informe o mesmo `PROJECT` em todas as chamadas, por exemplo
+`make normal PROJECT=eora-teste`.
+
+Cada alvo seleciona os arquivos Compose explicitamente, inclusive quando houver
+`COMPOSE_FILE` no ambiente ou um `docker-compose.override.yml` local.
+Se a validação falhar, o Make interrompe o alvo antes de subir os serviços.
+A ordem de inicialização continua definida no Compose. No modo privado, a API
+aguarda as migrations concluírem com sucesso.
+
+O alvo `private` usa o Compose privado local descrito abaixo. Na primeira instalação,
+prepare os arquivos de ambiente e o certificado TLS antes de chamar `make private`.
+A configuração atual usa `localhost:8443` e o certificado do volume `eora_private-tls`.
+Um deploy com domínio próprio exige a configuração correspondente de HTTPS, origem
+permitida e proxy.
+
+Para subir o modo normal:
 
 ```bash
-docker compose -f docker-compose.yml up --build
+make normal
+```
+
+O comando Docker equivalente é:
+
+```bash
+docker compose -p eora -f docker-compose.yml up -d --build --remove-orphans
 ```
 
 Após a primeira inicialização em um banco vazio, [provisione um usuário](./backend/README.md#acesso-individual). Se já houver dados no Livro-caixa, siga o [procedimento de migração](./backend/README.md#banco-com-livro-caixa-existente) antes de iniciar a API atualizada.
@@ -108,7 +152,7 @@ docker compose -p eora up -d --build
 Depois que o `up` terminar, crie o primeiro login no terminal:
 
 ```powershell
-docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml exec backend dotnet Eora.Api.dll --create-user seu-usuario
+docker compose -p eora -f docker-compose.yml -f docker-compose.private.yml exec backend dotnet Eora.Api.dll --create-user user
 ```
 
 Digite uma senha entre 8 e 1024 caracteres no prompt. O comando cria o login e o espaço
